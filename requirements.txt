@@ -1,0 +1,12 @@
+# Convenient Silver Palace (CSP) v0.1 Beta - source dependencies
+# Python 3.12 recommended (64-bit Windows).
+PySide6-Essentials>=6.7
+opencv-python>=4.10,<5
+numpy>=1.26,<3
+psutil>=5.9
+pywinauto>=0.6.8
+rapidocr_onnxruntime>=1.4.4
+onnxruntime>=1.17
+Pillow>=10
+pywin32>=306
+vgamepad>=0.2.0

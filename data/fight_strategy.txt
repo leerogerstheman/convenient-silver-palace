@@ -1,0 +1,22 @@
+# 白银之城 自动战斗策略（BetterGI 风格 DSL，2026-12-16 编写）
+# 用法：python main.py autofight 90            （只在你已经进入战斗后生效，不主动开怪）
+# 语法：每行 = 角色名 + 步骤列表；角色名写「默认」时对所有角色生效
+#   attack(秒) 连续左键普攻   charge(秒) 长按左键蓄力重击
+#   e 战技/化解   q 绝技   e(hold)/q(hold) 长按
+#   shift / dash(秒) 闪避   w/a/s/d(秒) 移动   switch(1-4) 切人
+#   wait(秒) 等待   check 检查战斗结束   ready 等技能就绪
+#   click 点画面中央   key(f) 等任意键
+#
+# 战斗机制（游戏内教学 + 攻略，官方数值仍待实机校准）：
+#   普攻攒「子弹」(≤6) → E 消耗子弹、积攒「重力势能」(≤100) → 势能满强化 E → 绝技 Q 收尾
+#   敌人黄光攻击 → E 化解（成功可接普攻「化解反击」）；红圈范围 → Shift 闪避（不可化解）
+#   打空韧性 → 处决
+#   光色预判目前靠 detect_warning 的颜色启发式，默认关闭（reactive=False）
+#
+# 参考：BetterGI 的按角色分行 DSL（E:\BetterGI\User\AutoFight\四神.txt 等）
+# 详见 docs/combat-strategy.md
+
+默认  attack(0.35), attack(0.35), attack(0.35), e, wait(0.15), check, attack(0.35), attack(0.35), attack(0.35), e, wait(0.15), check, attack(0.35), attack(0.35), q, wait(0.25), check
+
+# 可选的按角色覆盖（名字要和角色列表里的显示名一致；不写则用「默认」）
+# 侦探  attack(0.35), attack(0.35), attack(0.35), e, attack(0.35), attack(0.35), e, wait(0.15), check, attack(0.35), attack(0.35), q, wait(0.25), check

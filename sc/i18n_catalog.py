@@ -1,0 +1,440 @@
+"""English catalog for the assistant UI (source keys are Chinese literals)."""
+from __future__ import annotations
+
+EN: dict[str, str] = {
+    # ---------------- shell / navigation
+    "Convenient Silver Palace · 每日助手": "Convenient Silver Palace · Daily Assistant",
+    "Convenient Silver Palace": "Convenient Silver Palace",
+    # legacy titles kept so old configs/screenshots/log comparisons still map
+    "Silver Palace 每日助手": "Silver Palace Daily Assistant",
+    "SILVER PALACE · 每日助手": "SILVER PALACE · DAILY ASSISTANT",
+    "显示窗口": "Show window",
+    "立即每日": "Run Daily Now",
+    "退出": "Exit",
+    "概览": "Overview", "每日": "Daily", "任务": "Tasks", "抽卡": "Gacha",
+    "工具": "Tools", "地图": "Map", "日志": "Logs", "设置": "Settings",
+    "常规": "General",
+    "以管理员重启": "Restart as administrator",
+    "● 管理员：否": "● Admin: No",
+    "● 管理员：是": "● Admin: Yes",
+    "就绪": "Ready",
+    "检测中…": "Checking…",
+    "上次运行": "Last run",
+    "游戏窗口": "Game window",
+    "当前画面": "Current screen",
+    "权限": "Permissions",
+    "实时画面": "Live preview",
+    "等待画面…": "Waiting for frame…",
+    "快捷操作": "Quick actions",
+    "提示": "Tips",
+    "说明": "Notes",
+    "运行日志": "Run log",
+    "清空": "Clear",
+    "保存": "Save",
+    "浏览…": "Browse…",
+    "简体中文": "简体中文 (Chinese)",
+    "跟随系统": "Follow system",
+    "English": "English",
+    # ---------------- status / dynamic
+    "界面就绪 · F5 每日流程 · F6 干跑分析 · F8 停止任务":
+        "UI ready · F5 Run Daily · F6 Dry run · F8 Stop task",
+    "已连接": "Connected",
+    "未找到": "Not found",
+    "先打开 SilverPalace": "Start SilverPalace first",
+    "管理员": "Administrator",
+    "普通权限": "Standard user",
+    "可以点击": "Can send clicks",
+    "鼠标会被拦截": "Mouse input will be blocked",
+    "本次会话": "This session",
+    "窗口被遮挡": "Window occluded",
+    "移开助手或开启自动最小化": "Move the assistant aside or enable auto-minimize",
+    "主菜单": "Main menu", "主菜单·第2页": "Main menu · page 2",
+    "Agenda": "Agenda", "City Roaming": "City Roaming",
+    "游戏世界": "Game world", "加载中": "Loading", "大地图": "World map",
+    "地产": "Property", "说明页": "Info page", "未识别": "Not recognized",
+    "正在执行…": "Running…", "正在停止…": "Stopping…",
+    "当前没有运行中的任务": "No task is currently running",
+    "停止按钮": "Stop button",
+    "画面被窗口遮挡\n（把助手窗口移开，或开启“运行时最小化”）":
+        "Preview is covered\n(Move this window aside or enable auto-minimize)",
+    # ---------------- overview
+    "⏻  启动游戏（计划任务，免 UAC）": "⏻  Launch game (scheduled task, no UAC)",
+    "⚡  一键：启动 → 进世界 → 每日流程": "⚡  One-click: launch → enter world → daily flow",
+    "▶  立即执行每日流程": "▶  Run daily flow now",
+    "◇  干跑分析（不点击）": "◇  Dry run (no clicks)",
+    "◈  环境自检": "◈  Self-check",
+    "■  停止当前任务（F8）": "■  Stop current task (F8)",
+    "游戏以管理员运行，点击需要管理员权限。\n"
+    "首次使用建议先「干跑分析」确认识别正确。\n"
+    "「启动游戏」走已注册的计划任务（SilverPalaceAutoLaunch），"
+    "首次需运行 python main.py launch 注册一次。":
+        "The game runs as administrator, so sending clicks requires admin rights.\n"
+        "For the first run, use \"Dry run\" to verify screen recognition.\n"
+        "\"Launch game\" uses the registered task (SilverPalaceAutoLaunch); "
+        "run \"python main.py launch\" once if it is not registered.",
+    # ---------------- daily plan
+    "每日执行计划": "Daily run plan",
+    "在这里勾选今天要执行的项目。点「开始每日」只执行已勾选的日常步骤和采集路线；"
+    "想只按预设路线采集，点路线区的「只运行选中的采集路线」。程序不会购买、充值、分解或出售。":
+        "Tick what should run today. \"Run Daily\" executes only the ticked daily steps and gathering routes. "
+        "To gather with presets only, use \"Run selected routes only\" in the route section. "
+        "The assistant never purchases, tops up, salvages, or sells.",
+    "全选步骤": "Select all steps",
+    "清空步骤": "Clear steps",
+    "① 日常步骤（可多选）": "1. Daily steps (multi-select)",
+    "② 采集路线（预设 · 可多选）": "2. Gathering routes (presets · multi-select)",
+    "③ 运行": "3. Run",
+    "① 查看游戏内今日待办（只读）": "1. Game day's to-do list (read-only)",
+    "② 单独执行某项（立即开始）": "2. Run one task immediately",
+    "领取邮件": "Claim mail",
+    "打开邮件页并点「领取全部」。": "Open Mail and click \"Claim All\".",
+    "每日签到": "Daily sign-in",
+    "城中大事 → 开幕签到 → 领取。": "City Events → Opening Sign In → Claim.",
+    "城中大事 → 开幕签到 → 领取；当前版本开幕签到已结束时自动改领十四日推演。":
+        "City Events → Opening Sign In → Claim (if Opening Sign In has ended, claim the current Fourteen-Day sign-in instead).",
+    "十四日推演签到": "Fourteen-Day Deduction sign-in",
+    "城中大事 → 十四日推演 → 领取。": "City Events → Fourteen-Day Deduction → Claim.",
+    "城中大事补领（实验）": "City Events extras (experimental)",
+    "逐个活动页尝试领取；默认关闭，未完整验证。":
+        "Try claiming on every event tab; off by default and not fully verified.",
+    "送礼": "Send gift",
+    "今日待办有送礼任务时送 1 次；角色用同谋上次档案，礼物规则见下方。":
+        "Send once when today's to-do has a gift task; uses the last accomplice profile. Gift rules below.",
+    "商店（只看不买）": "Store (look only, never buy)",
+    "打开商店后退出，不进行任何购买。": "Open the Store and leave without buying anything.",
+    "城中漫游 · 领取已完成任务": "City Roaming · claim completed tasks",
+    "只领已完成任务的奖励，不点「前往」。": "Only claim completed task rewards; never clicks \"Go\".",
+    "城中漫游 · 快速冲 100": "City Roaming · rush to 100",
+    "执行房产证券/送礼/绝技等任务，达到 100 活跃即停；会消耗精力和 1 份礼物。":
+        "Run property stocks / gift / ultimate tasks and stop at 100 activity; spends stamina and one gift.",
+    "地产收益": "Property income",
+    "领取城市地产当前可领取的收益。": "Claim the currently available City Property income.",
+    "侦探行令": "Detective Warrant",
+    "领取行录、纪事中可领取的奖励。": "Claim available rewards in the warrant records.",
+    "破幕（抽卡）记录录入": "Revelation (gacha) history import",
+    "逐页 OCR 4 个卡池并写入本地记录，约 4 分钟；默认关闭。":
+        "OCR all four banners page by page into the local history (about 4 minutes); off by default.",
+    "送礼偏好（角色走「同谋」上次查看的档案）":
+        "Gift preference (uses the last profile opened under \"Accomplice\")",
+    "礼物": "Gift",
+    "最低默契（默认 ≤400）": "Lowest affinity (default ≤400)",
+    "优先指定礼物（找不到→最低默契）": "Prefer a gift (fallback: lowest affinity)",
+    "只送指定礼物（找不到→跳过不送）": "Only the specified gift (skip if missing)",
+    "指定礼物名，如 永生花束（优先/只送模式生效）":
+        "Gift name, e.g. 永生花束 (used by Prefer/Only modes)",
+    "默认自动选默契增量最低且不超过 400 的可用礼物，避免 +1000 的特殊礼；"
+    "「优先指定」或「只送指定」模式下，明确指定的礼物允许超过 400 默契。":
+        "By default it picks the available gift with the lowest affinity gain at or below 400, "
+        "avoiding +1000 special gifts. In Prefer/Only modes an explicitly named gift may exceed 400.",
+    "还没有路线预设。可用命令行 route-plan / route-record 生成 routes/*.json。":
+        "No route presets yet. Use the CLI commands route_plan / route_record to create routes/*.json.",
+    "路线由网站点位筛选 + 一次实机录制生成。勾选后按预设顺序自动传送到图钉、"
+    "走到采集点并按 F 拾取；不是按网站坐标猜直线。":
+        "Routes come from website point selection plus one in-game recording. When ticked, the assistant "
+        "teleports to the pin, walks the recorded waypoints and presses F. It does not guess straight lines from map coordinates.",
+    "也可以在「开始每日」时连同已勾选的日常步骤一起执行。":
+        "It can also run together with the ticked daily steps when you press \"Run Daily\".",
+    "▶  只运行选中的采集路线": "▶  Run selected routes only",
+    "▶  开始每日（按勾选）": "▶  Run Daily (checked items)",
+    "干跑（不操作）": "Dry run (no actions)",
+    "只冲100（最快）": "Fast 100 only (fastest)",
+    "开始每日 = 已勾选的日常步骤 → 已勾选的采集路线。":
+        "Run Daily = ticked daily steps → ticked gathering routes.",
+    "每天定时执行": "Run on schedule",
+    "· 勾选结果会保存，下次打开仍保留；只执行勾选的项目。\n"
+    "· 干跑只做识别与计划分析，不点击、不移动；会验证已选路线文件但不会进入游戏执行。\n"
+    "· 运行日志、截图和 report_*.md 报告保存在 logs/ 与 shots/。":
+        "· Ticks are saved and restored next time; only ticked items run.\n"
+        "· A dry run only recognizes screens and plans; it does not click or move, and validates selected route files without playing them.\n"
+        "· Logs, screenshots and report_*.md files are saved under logs/ and shots/.",
+    "材料": "Material", "区域": "Region",
+    "不按上方勾选，直接执行城中漫游冲 100：达到 100 活跃即停，会消耗资源。":
+        "Ignores the ticks above and rushes City Roaming to 100 activity; stops at 100 and spends resources.",
+    "尚未勾选任何项目。请勾选日常步骤或采集路线。":
+        "Nothing is ticked. Select daily steps or gathering routes.",
+    "已选 {ns} 个日常步骤、{nr} 条采集路线。":
+        "Selected: {ns} daily steps, {nr} gathering routes. ",
+    "日常步骤（{n}）：{names}": "Daily steps ({n}): {names}",
+    "采集路线（{n}）：{names}": "Gathering routes ({n}): {names}",
+    "将执行：": "Will run: ",
+    "、": ", ", "；": "; ",
+    "没有勾选任何日常步骤或采集路线。": "No daily steps or gathering routes are selected.",
+    "没有勾选任何采集路线。": "No gathering route is selected.",
+    "需要管理员权限：游戏是管理员进程": "Administrator rights are required because the game runs elevated.",
+    "保存步骤勾选失败：": "Failed to save the step selection: ",
+    "保存路线勾选失败：": "Failed to save the route selection: ",
+    "每日流程 + 采集路线": "Daily flow + gathering routes",
+    "每日流程": "Daily flow", "采集路线": "Gathering routes", "干跑分析": "Dry run analysis",
+    "采集路线结束：完成 {ok}/{n} 条，共拾取 {collected} 个，用时 {sec:.0f}s":
+        "Gathering routes finished: {ok}/{n} completed, {collected} items picked, {sec:.0f}s elapsed",
+    # ---------------- tasks page
+    "任务页 · 查看今日任务与单独执行": "Tasks · today's game list and one-off actions",
+    "① 只读查询：打开游戏里的「待办事项 → 城中漫游」，把今日任务、进度、奖励读成表格。"
+    "它只是看板，不会替你完成这些任务，也不会点「领取 / 前往」。\n"
+    "② 单独执行：下面的历练、地产、侦探按钮，点哪个就立刻操作哪个。"
+    "想按顺序跑多项，或每天自动跑，请回「每日」页勾选。":
+        "1. Read-only: opens the in-game To-Do → City Roaming list and OCRs tasks, progress and rewards into a table. "
+        "It is a board only: it does not complete tasks and never clicks Claim / Go.\n"
+        "2. One-off actions: the training, property and warrant buttons below act immediately when clicked. "
+        "To queue several items or run daily, tick them on the Daily page instead.",
+    "⟳  读取今日待办（只读）": "⟳  Read today's to-dos (read-only)",
+    "点按钮后打开 待办事项 → 城中漫游 并 OCR 任务列表；只读，不会点「领取 / 前往」。":
+        "Opens To-Do → City Roaming and OCRs the task list; read-only, never clicks Claim / Go.",
+    "读取今日待办": "Read today's to-dos",
+    "以下按钮不使用上面的任务列表，也不受「每日」页勾选影响。"
+    "例如「开始历练」会立刻进入历练并按所选配置开打，开始前请确认资源。":
+        "The buttons below do not use the list above and ignore the Daily page ticks. "
+        "For example, \"Start training\" enters training immediately with the chosen settings; check your resources first.",
+    "单独执行：历练 · 刷精力": "One-off: Training · spend stamina",
+    "分类": "Category", "副本": "Dungeon", "阶数": "Stage", "轮数": "Runs", "领奖": "Reward",
+    "▶  单独开始历练": "▶  Start training now",
+    "单倍 · 扣 30 精力": "Single · 30 stamina",
+    "双倍 · 扣 60 精力（2 倍奖励）": "Double · 60 stamina (2×)",
+    "检查并开启简化模式+辅助": "Check and enable Simplified mode + assists",
+    "战斗模式：未知（开始历练前会自动自检）":
+        "Combat mode: unknown (checked automatically before training)",
+    "会执行：待办事项 → 历练 → 选择上面的分类/副本/阶数 → 前往 → 快速移动 → "
+    "走近光柱按 F → 进入历练 → 自动战斗 → 回世界。\n"
+    "支持 4 类 20 个普通副本；已实测 实战锻炼·一阶、燃烧实验·一阶，其它副本/阶数待实机验证。"
+    "开始前会自动检查并开启「简化模式+辅助」，认不出所选副本或阶数会中止，不会换成默认档。\n"
+    "每次领奖扣 30 精力，双倍扣 60；进入战斗本身不扣。动机分析/资金筹集若没有快速移动会中止并回世界。":
+        "Flow: To-Do → Training → pick the category/dungeon/stage above → Go → Quick Move → "
+        "approach the pillar and press F → enter training → auto combat → back to world.\n"
+        "Supports 4 categories and 20 normal dungeons; Combat Training · Stage 1 and Combustion Experiment · Stage 1 "
+        "are live-tested, other dungeons/stages are pending. Simplified mode + assists are enabled before combat; "
+        "if the chosen dungeon/stage cannot be recognized, the run aborts rather than using a default.\n"
+        "Each claim costs 30 stamina (60 for double); entering combat alone costs none. Motive Analysis / Fund Raising "
+        "abort and return to the world if Quick Move is not unlocked.",
+    "单独执行：地产收益 · 侦探行令": "One-off: Property income · Detective Warrant",
+    "◈  单独领取地产收益": "◈  Claim property income now",
+    "✦  单独领取侦探行令": "✦  Claim Detective Warrant now",
+    "地产：ESC → 地产（城市地产）→ 点左上「当前可领取」→ 直接到账。\n"
+    "侦探行令：行录 + 纪事（当日/本周/本期）逐个点「领取」，不会点「等级购买」。":
+        "Property: ESC → Property (City Property) → click \"Claimable now\" at the top left.\n"
+        "Detective Warrant: claim records / chronicle entries; never clicks \"Buy levels\".",
+    "这里不保存勾选，也不排队执行；按哪个按钮就立刻开始。批量或定时执行请回「每日」页。":
+        "Nothing is queued or saved here; each button starts immediately. For batch or scheduled runs, use the Daily page.",
+    # ---------------- gauges / stats / tool descriptions
+    "程度": "Progress",
+    "进度": "Progress", "奖励": "Reward", "状态": "Status",
+    "分类": "Category",
+    # ---------------- gacha page
+    "破幕记录": "Revelation records",
+    "抽卡记录 · 本地存档 data/gacha_history.json":
+        "Pull history · local save data/gacha_history.json",
+    "⟳  刷新记录（游戏内读取）": "⟳  Refresh records (from game)",
+    "导出 JSON": "Export JSON", "导出 CSV": "Export CSV", "导入 JSON": "Import JSON",
+    "卡池": "Banner", "类型": "Type", "时间": "Time",
+    "全部卡池": "All banners", "限时剧目": "Limited Play", "限时独白": "Limited Monologue",
+    "固定剧目": "Standard Play", "固定独白": "Standard Monologue",
+    "全部类型": "All types", "角色": "Character", "动机": "Motif",
+    "全部时间": "All time", "近 7 天": "Last 7 days", "近 30 天": "Last 30 days",
+    "总抽数": "Total pulls", "五星（金）": "5★ (gold)", "四星（紫）": "4★ (purple)",
+    "平均出金": "Avg. pulls per 5★", "当前垫抽": "Current pity", "角色数量": "Characters",
+    "出金记录（每根条 = 距上次五星的抽数）": "5★ history (each bar = pulls since the previous 5★)",
+    "高星记录（5★ / 4★）": "High-rarity records (5★ / 4★)",
+    "全部记录": "All records",
+    "稀有度": "Rarity", "距上次五星": "Since last 5★",
+    "名称": "Name",
+    "存档共 {n} 条": "{n} records in save",
+    "按名字颜色推断": "Inferred from name color",
+    "抽 / 金": "pulls / 5★",
+    "暂无金色记录": "No gold records yet",
+    "筛选范围内距上次金": "Pulls since last 5★ in filter",
+    "角色记录数": "Character records",
+    "存档更新：{t} · 显示 {n} 条": "Save updated: {t} · Showing {n}",
+    "抽": "pulls", "抽 {n}": "{n} pulls", "垫 {n}": "pity {n}",
+    "普通": "Normal",
+    "还没有四/五星记录。\n金色/紫色按游戏内名字颜色推断。":
+        "No 4★/5★ records yet.\nGold/purple rarity is inferred from the in-game name color.",
+    "暂无五星记录": "No 5★ records yet",
+    "最近四星（共 {n} 条）": "Recent 4★ ({n})",
+    "其余 {n} 条见图标表格 ↓": "Other {n} in the table below ↓",
+    "星级按游戏内名字颜色推断（金 5★ / 紫 4★ / 蓝 3★ / 普通）；"
+    "「垫 N」= 该卡池内距上一次五星已抽 N 发。来源：游戏内「破幕记录」OCR，约 1 小时延迟。"
+    "四/五星图标为官方立绘/官方卡面（来源见 data/gacha_icons.json），仅本地展示，版权归 Elementa/乐元素 所有。":
+        "Rarity is inferred from the in-game name color (gold 5★ / purple 4★ / blue 3★ / normal). "
+        "\"Pity N\" = pulls since the last 5★ on that banner. Source: in-game Revelation records OCR, about 1 hour delayed. "
+        "4★/5★ icons are official art (see data/gacha_icons.json), shown locally only; copyright Elementa / 乐元素.",
+    "读取抽卡记录失败：": "Failed to read pull history: ",
+    # ---------------- logs/settings shared
+    "项目目录：": "Project folder: ",
+    "截图与临时文件：shots\\（旧截图按保留天数自动清理）；日志与报告：logs\\；模板：templates\\":
+        "Screenshots and scratch files: shots\\ (old program screenshots are pruned by keep-days); logs and reports: logs\\; templates: templates\\",
+    "F8：全局停止当前任务；停止按钮在「概览」页。":
+        "F8: stop the current task globally; the Stop button is on the Overview page.",
+    "界面语言（重启后生效）": "Interface language (takes effect after restart)",
+    "执行任务时自动最小化窗口（避免挡住游戏截图）":
+        "Minimize this window while a task runs (so it does not cover the game capture)",
+    "预览刷新间隔(ms)": "Preview refresh interval (ms)",
+    "游戏启动器 exe": "Game launcher exe",
+    "留空 = 自动检测（默认 F:\\SilverPalaceLauncherGlobal\\…\\SilverPalaceLauncherGlobal.exe / 运行中的启动器）":
+        "Empty = auto-detect (default F:\\SilverPalaceLauncherGlobal\\…\\SilverPalaceLauncherGlobal.exe / running launcher)",
+    "自动清理旧截图（只清本程序生成的，保留最近":
+        "Auto-clean old screenshots (only files generated by this app; keep the newest",
+    " 天": " days",
+    "；手动放入/文档图不删）": "; manually added/document images are kept)",
+    "保存截图时遮住左下角 UID / 延迟（隐私遮挡）":
+        "Mask the UID/latency at bottom-left when saving screenshots (privacy)",
+    "选择游戏启动器（SilverPalaceLauncherGlobal.exe）":
+        "Choose the game launcher (SilverPalaceLauncherGlobal.exe)",
+    "可执行文件 (*.exe)": "Executable (*.exe)",
+    "保存语言设置失败：": "Failed to save language setting: ",
+    # ---------------- tools page
+    "工具": "Tools",
+    "自动战斗模式": "Auto-combat mode",
+    "简化模式（推荐 · 游戏开简化+五辅助；中键锁定+按住左键，只响应化解/闪避提示）":
+        "Simplified (recommended; enable Simplified + five assists in game; middle-click lock + hold left click, reacts to resolve/dodge prompts)",
+    "经典模式（旧 DSL 策略脚本：按 data/fight_strategy.txt 循环 E/Q/切人）":
+        "Classic (old DSL strategy script: loop E/Q/switch from data/fight_strategy.txt)",
+    "启动游戏": "Launch game",
+    "计划任务拉起到进世界（免 UAC），进度见 logs/launch_task.log":
+        "Start via the scheduled task and enter the world (no UAC); progress in logs/launch_task.log",
+    "回世界": "Back to world",
+    "ESC 退出所有菜单/页面，回到游戏世界": "Press ESC through menus/pages until the game world is reached",
+    "自动战斗": "Auto-combat",
+    "按上方所选模式战斗（需已在战斗中，不主动开怪；简化模式会中键锁定+按住左键）":
+        "Fight using the mode above (you must already be in combat; it does not start fights)",
+    "抽卡记录": "Gacha history",
+    "破幕记录：4 个池子逐页 OCR 存到 data/gacha_history.json（约 4 分钟）":
+        "OCR all four banners page by page into data/gacha_history.json (about 4 minutes)",
+    "自动采集3个（实验）": "Auto-gather 3 (experimental)",
+    "当前区域：传送到图钉→地图SIFT定位→走近附近采集物→按 F 拾取；到 3 个停（不跨区；只按 WASD/F，不点购买/领奖）":
+        "Current region: teleport to a pin → SIFT map localization → walk to nearby plants → press F; stops at 3 (never crosses regions; only WASD/F, never buys/claims)",
+    "历练刷精力": "Training · spend stamina",
+    "使用任务页所选分类/副本/阶数/轮数/领奖档；支持 4 类 20 个副本；仅领奖扣精力":
+        "Uses the category/dungeon/stage/runs/reward chosen on the Tasks page; 4 categories, 20 dungeons; only claiming costs stamina",
+    "使用待办页所选分类/副本/阶数/轮数/领奖档；支持 4 类 20 个副本；仅领奖扣精力":
+        "Uses the category/dungeon/stage/runs/reward chosen on the Tasks page; 4 categories, 20 dungeons; only claiming costs stamina",
+    "探索截图": "Explore screenshots",
+    "打开每个面板并截图，用于补全流程": "Open every panel and screenshot it to complete the flow",
+    "战斗探测": "Combat probe",
+    "旧版进副本截战斗界面（进入不扣精力；会留下未领奖励，优先用历练流程）":
+        "Old probe that enters a dungeon to capture the combat UI (entering costs no stamina but leaves unclaimed rewards; prefer Training)",
+    "观战采样": "Spectate sampling",
+    "连续截图 60 秒（不点击、不主动开怪）":
+        "Capture frames for 60 seconds (no clicks, does not start fights)",
+    "录制路线": "Record route",
+    "录下你的跑图操作（F9 停止），可回放": "Record your movement (F9 stops); can be replayed",
+    "回放路线": "Replay route",
+    "回放最近一次录制的路线": "Replay the most recent recorded route",
+    "回主菜单": "Back to main menu",
+    "自动翻回菜单第 1 页": "Flip back to menu page 1",
+    "截图": "Screenshot",
+    "保存当前画面到 shots/（启动时会按保留天数清理旧的程序生成截图）":
+        "Save the current frame to shots/ (old program screenshots are pruned at startup)",
+    "OCR 识别": "OCR",
+    "识别当前画面全部文字": "Recognize all text in the current frame",
+    "打开日志目录": "Open log folder",
+    "查看运行日志与报告": "View run logs and reports",
+    "地图传送": "Map teleport",
+    "思维图钉地点名（留空=当前视野最大锚点），如 及时报亭":
+        "Thought-pin place name (empty = largest pin in view), e.g. 及时报亭",
+    "传送到图钉": "Teleport to pin",
+    "会打开游戏地图 → 点蓝色四角星（思维图钉）→ 右侧面板「快速移动」→ 落地；只识别当前视野里可见的锚点。":
+        "Opens the game map → clicks a blue four-point star (thought pin) → \"Quick Move\" in the right panel → lands. Only pins visible in the current view are recognized.",
+    "红藤秘弈（实验）": "Red Vine Gambit (experimental)",
+    "自动打一局": "Auto-play one match",
+    "自动进入红藤→挑战/继续→自动对局→商店自动买「提升XX等级」的牌型升级→结算领奖→退出回世界。"
+    "领奖次数 0=只玩不领；每次领奖消耗=结算道具数×5 空闲行程（实测 10/20/25）。"
+    "一局约 10~15 分钟；商店升级已接入（实测可打到第 8 回合，仍不保证通关，失败结算也能领奖）；"
+    "遇到不认识画面会停下并截图，不盲点。":
+        "Enters Red Vine → Challenge/Continue → auto-plays → buys \"raise XX level\" upgrades in the shop → claims rewards → exits to world. "
+        "Claims 0 = play only. Each claim costs settlement items × 5 idle trips (observed 10/20/25). "
+        "One match is about 10–15 minutes; shop upgrades are integrated (reached round 8, a win is not guaranteed; failed settlements can still claim). "
+        "Unrecognized screens stop and capture a screenshot instead of blind clicking.",
+    "咖啡工坊（实验）": "Coffee Workshop (experimental)",
+    "自动跑一局": "Auto-play one run",
+    "自动进店（日常营业）→按订单选豆/杯/配料→火候（按住空格看条）→牛奶打发（空格点射）→"
+    "自动出杯到结算→按结算页显示的消耗核对领奖→退出回世界。"
+    "一局约 3~5 分钟、可出 60+ 单；实测早期回目领奖 6→6000，后续回目 20→20000（消耗/奖励均按当次结算显示解析，不写死）；"
+    "次奖预算 0=只玩不领；不认识的图标/页面会停下并截图。":
+        "Enters the shop (daily business) → selects beans/cup/toppings from the order → controls heat (hold Space) → steams milk (tap Space) → serves through settlement → checks the settlement's displayed cost and claims → exits to world. "
+        "One run is 3–5 minutes and can serve 60+ orders; observed claims 6→6000 early and 20→20000 later (cost/reward are parsed from settlement, not hardcoded). "
+        "Claim budget 0 = play only; unknown icons/pages stop and screenshot.",
+    # ---------------- map page (behavior unchanged, text only)
+    "全收集地图": "Collectibles map",
+    "宝箱": "Chests", "探索": "Exploration", "采集": "Gathering", "收集": "Collectibles",
+    "生成路线": "Generate route",
+    "鼠标拖动画布，滚轮缩放。默认点位：korv.top 白银城全收集地图（玩家整理）。"
+    "可导入本地 Gucia Library（Hyperlayer/五号）解压目录：仅本机读取，不随包分发数据与美术素材；"
+    "Gucia 是手动地图，不提供自动寻路。":
+        "Drag to pan, scroll to zoom. Default points: the community korv.top Silver Palace collectibles map. "
+        "You may import a local Gucia Library (Hyperlayer) folder: it is read locally only and its data/art are not redistributed. "
+        "Gucia is a manual map and provides no automatic pathfinding.",
+    "Gucia Library 解压目录（data.js 所在；留空则用默认 korv.top 数据）":
+        "Gucia Library folder (contains data.js; empty = bundled korv.top data)",
+    "选择目录…": "Choose folder…",
+    "导入 Gucia 数据": "Import Gucia data",
+    "图钉附近采集点": "Gather points near pins",
+    "列出每个思维图钉附近的采集物小簇（只读数据；不执行寻路/采集）":
+        "List gathering clusters near each thought pin (read-only data; no pathfinding or gathering)",
+    "显示 {n} / {total} 个点": "Showing {n} / {total} points",
+    "读到 {n} 条 · 重置倒计时 {cd} · 只读，不点领取/前往":
+        "Read {n} entries · Reset in {cd} · Read-only; does not click Claim/Go",
+    # ---------------- route status (also used as log strings)
+    "路线（干跑）：{name} · {summary}": "Route (dry run): {name} · {summary}",
+    "路线：开始预设 {name}": "Route: starting preset {name}",
+    "路线：[{id}] 开始 · 预计 {n} 次拾取，共 {total} 个路径点":
+        "Route: [{id}] starting · {n} pickups expected across {total} waypoints",
+    "路线：前往路径点 {i}/{n} ({x:.1f},{y:.1f})，当前距离 {dist:.1f}":
+        "Route: heading to waypoint {i}/{n} ({x:.1f},{y:.1f}), distance {dist:.1f}",
+    "路线：本步位移 {moved:.1f}，距路径点 {dist:.1f}":
+        "Route: moved {moved:.1f}, distance to waypoint {dist:.1f}",
+    "路线：位移很小，尝试带跳（{n}/2）":
+        "Route: little movement; trying a jump ({n}/2)",
+    "路线：到达路径点 {i}，按 F 拾取": "Route: reached waypoint {i}, pressing F to pick up",
+    "路线：路径点 {i} 已到达": "Route: reached waypoint {i}",
+    "路线：路径点 {i} 已到达（仅走路线，不拾取）":
+        "Route: reached waypoint {i} (walk only, no pickup)",
+    "路线：未确认到新的物品提示（可能已经采集过）":
+        "Route: no new pickup toast observed (may already be collected)",
+    "路线：路径点 {i} 未能到达（{why}），跳过":
+        "Route: could not reach waypoint {i} ({why}); skipping",
+    "路线：[{id}] 完成：拾取 {collected}/{need}，跳过 {missed}，用时 {elapsed:.0f}s":
+        "Route: [{id}] finished: picked {collected}/{need}, skipped {missed}, {elapsed:.0f}s elapsed",
+    "路线：传送到 {pin} 失败（{why}），已停止":
+        "Route: teleport to {pin} failed ({why}); stopped",
+    "路线：目标图钉 {pin} 未能在城市地图中移到可点击区域；"
+    "请确认该图钉已解锁且地图能正常拖动":
+        "Route: could not bring the target pin {pin} into a clickable area on the city map; "
+        "check that the pin is unlocked and the map can be dragged.",
+    "路线：执行异常：": "Route: execution error: ",
+    "路线：未选择任何路线": "Route: no route selected",
+    "路线：读取预设失败：{err}": "Route: failed to load preset: {err}",
+    "路线：录制失败，未写入预设（{err}）": "Route: recording failed; preset not written ({err})",
+    "路线：录制未完整完成（{collected}/{need}），未写入预设":
+        "Route: recording incomplete ({collected}/{need}); preset not written",
+    "路线：已保存 {path}": "Route: saved {path}",
+    # ---------------- dungeon / stage data labels
+    "日常筹备": "Daily Prep", "潜质探索": "Potential Explore",
+    "行装整顿": "Gear Upkeep", "手法积累": "Technique Study",
+    "实战锻炼": "Combat Training", "动机分析": "Motive Analysis", "资金筹集": "Fund Raising",
+    "燃烧实验": "Combustion Experiment", "凝结实验": "Condensation Experiment",
+    "电激实验": "Electroshock Experiment", "重力实验": "Gravity Experiment",
+    "辐射实验": "Radiation Experiment", "纯化实验": "Purification Experiment",
+    "腐化实验": "Corruption Experiment", "狼王的狩猎": "Wolf King's Hunt",
+    "督察的管制": "Inspector's Crackdown", "乱党的骚动": "Rebel Uprising",
+    "滚石的炮火": "Rolling Stone Artillery", "英雄的道路": "Hero's Path",
+    "护卫的刚韧": "Guard's Fortitude", "凶手的执意": "Murderer's Obsession",
+    "亡者的谕示": "The Dead's Oracle", "救星的援手": "Savior's Aid",
+    "证人的裁决": "Witness's Verdict",
+    "一阶": "Stage 1", "二阶": "Stage 2", "三阶": "Stage 3",
+    "四阶": "Stage 4", "五阶": "Stage 5", "六阶": "Stage 6",
+    "一阶（已实测）": "Stage 1 (tested)",
+    "自动（最高已解锁）": "Auto (highest)",
+    "（已实测）": " (tested)",
+    "（未实机验证）": " (untested)",
+    "（快速移动未解锁，需先手动跑一次）": " (Quick Move locked)",
+    "普通": "Normal",
+    " 次领奖": " claims",
+    "简化模式（推荐）": "Simplified (recommended)",
+    "经典模式（旧 DSL）": "Classic (legacy DSL)",
+    "简化模式：在游戏设置里开启「简化+五项辅助」；自动战斗时中键锁定并按住左键，"
+    "只响应化解/闪避提示。\n经典模式：旧 DSL 策略脚本，按 data/fight_strategy.txt 循环 E/Q/切人。":
+        "Simplified: enable Simplified + five assists in game settings; auto-combat locks with middle-click "
+        "and holds left-click, reacting only to resolve/dodge prompts.\n"
+        "Classic: legacy DSL script loops E/Q/switch from data/fight_strategy.txt.",
+    "均 {n}": "avg {n}",
+    "还没有金色记录（名字颜色为金色才算 5★）": "No gold records yet (only gold name color counts as 5★)",
+}

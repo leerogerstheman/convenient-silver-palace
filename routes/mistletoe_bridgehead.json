@@ -1,0 +1,159 @@
+{
+  "schema": 1,
+  "id": "mistletoe_bridgehead",
+  "name": {
+    "zh": "金枝槲寄生 · 桥前区",
+    "en": "Golden Mistletoe · Bridgehead"
+  },
+  "material": {
+    "id": "gather_mistletoe",
+    "zh": "金枝槲寄生",
+    "en": "Golden Mistletoe"
+  },
+  "region": {
+    "zh": "桥前区",
+    "en": "Bridgehead"
+  },
+  "source_sites": [
+    "gucia",
+    "korv.top"
+  ],
+  "data_source_used": "both",
+  "teleport": {
+    "pin_id": "TP0202",
+    "pos": [
+      3304.4,
+      1823.0
+    ]
+  },
+  "recorded": true,
+  "verified": true,
+  "created_at": "2026-12-21 04:35:00",
+  "expected": 3,
+  "waypoints": [
+    {
+      "x": 3293.4,
+      "y": 1806.2,
+      "action": "pickup",
+      "target_id": "GM0205",
+      "tolerance": 4.0
+    },
+    {
+      "x": 3286.82,
+      "y": 1808.26,
+      "action": "pickup",
+      "target_id": "GM0208",
+      "tolerance": 4.0
+    },
+    {
+      "x": 3270.84,
+      "y": 1811.54,
+      "action": "pickup",
+      "target_id": "GM0211",
+      "tolerance": 4.0
+    }
+  ],
+  "site_targets": [
+    {
+      "id": "GM0205",
+      "pos": [
+        3293.4,
+        1806.2
+      ],
+      "item": "金枝槲寄生",
+      "item_id": "gather_mistletoe",
+      "source": "gucia"
+    },
+    {
+      "id": "GM0208",
+      "pos": [
+        3286.82,
+        1808.26
+      ],
+      "item": "金枝槲寄生",
+      "item_id": "gather_mistletoe",
+      "source": "gucia"
+    },
+    {
+      "id": "GM0211",
+      "pos": [
+        3270.84,
+        1811.54
+      ],
+      "item": "金枝槲寄生",
+      "item_id": "gather_mistletoe",
+      "source": "gucia"
+    }
+  ],
+  "notes": {
+    "zh": "金枝槲寄生·桥前区：从任意城区打开城市地图，把 TP0202 图钉拖入视野后传送，再走到花坛依次在 GM0205 → GM0208 → GM0211 按 F 拾取。2026-12-20 三个点已实机采到；2026-12-21 已实测从公司分部跨区传送到 TP0202 并走完 3/3 路径点，但三个点在 16 小时后仍未刷新，拾取提示未出现（用户确认当天未采过）。采集物刷新时间待确认（不是每天 04:00 重置；网上未找到“3 天刷新”的权威来源）。",
+    "en": "Golden Mistletoe in Bridgehead: open the city map from any quarter, pan the TP0202 pin into view, teleport, then walk the flowerbed and press F at GM0205 → GM0208 → GM0211. All three were picked live on 2026-12-20. On 2026-12-21 the presets cross-quarter teleport from 公司分部 and all 3/3 waypoints were replayed, but the nodes had not respawned after ~16 hours (user confirms they were not picked that day). Their respawn interval is unconfirmed (not the 04:00 daily reset; no authoritative 3-day source found online)."
+  },
+  "auto_replay_verified": false,
+  "recorded_at": "2026-12-20 (manual live pick run)",
+  "verification": {
+    "manual_live_pickups": {
+      "date": "2026-12-20",
+      "targets": [
+        "GM0205",
+        "GM0208",
+        "GM0211"
+      ],
+      "logs": [
+        "logs/p0_d2_1.txt",
+        "logs/p0_more1.txt",
+        "logs/p0_third2_1.txt"
+      ],
+      "result": "all 3 picked with F at TP0202 flowerbed after teleport"
+    },
+    "auto_replay": {
+      "status": "walk_verified_pickup_pending_respawn",
+      "tested_at": "2026-12-21 15:20-15:23 (Asia/Shanghai)",
+      "log": "logs/route_live_verify.txt",
+      "start_region": "公司分部",
+      "teleport": {
+        "from_region": "公司分部",
+        "target_pin": "TP0202",
+        "initial_projection": [
+          -410,
+          -76
+        ],
+        "pan_drag": [
+          460,
+          200
+        ],
+        "final_projection": [
+          50,
+          124
+        ],
+        "landed_at": [
+          3308.15,
+          1822.7
+        ],
+        "result": "ok"
+      },
+      "waypoints_reached": 3,
+      "waypoints_total": 3,
+      "collected": 0,
+      "need": 3,
+      "reason_pickup_pending": "All three F presses produced no pickup toast; the user confirms these nodes were not picked on 2026-12-21. Last known pickup was 2026-12-20 ~23:30, so no respawn after ~16 hours. Gathering is not reset by the 04:00 daily reset; exact respawn interval unconfirmed (user suspects 3 days, web research found no authoritative source)."
+    }
+  },
+  "site_selection": {
+    "candidates": [
+      "GM0205",
+      "GM0208",
+      "GM0211",
+      "GM0207",
+      "GM0210",
+      "GM0209"
+    ],
+    "chosen": [
+      "GM0205",
+      "GM0208",
+      "GM0211"
+    ],
+    "note": "Site data offers 6 candidates near TP0202 (GM0205/0208/0211 and GM0207/0210/0209); only the 3 flowerbed markers were live-picked. GM0207/0209/0210 are on the tree-hedge side and are not part of this preset."
+  },
+  "auto_replay_walk_verified": true
+}

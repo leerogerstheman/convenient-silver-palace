@@ -1,0 +1,414 @@
+"""P0 离线测试：不碰游戏、不发真实输入、不注册全局热键。
+
+覆盖：
+  * 停止开关 + w32 输入闸门（新输入抛 StopRequested，松开键不拦）
+  * game_settings.row_value 解析（用实机日志同样的 OCR token）
+  * 历练选阶：面板没有所选阶数时返回 no_stage、按 ESC、绝不降级点一阶
+  * 历练领奖：x60 选 60 档；找不到所选档时 ESC 取消（不默认领奖）
+  * GUI 新控件存在 + 选项数据正确（off-screen 构建，不显示/不跑事件循环）
+"""
+from __future__ import annotations
+
+import os
+import sys
+
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+os.environ["SP_NO_HOTKEY"] = "1"
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(HERE)
+sys.path.insert(0, ROOT)
+
+FAILS = []
+
+
+def check(cond, msg, detail=""):
+    print(("  PASS " if cond else "  FAIL ") + msg + (f"  [{detail}]" if detail and not cond else ""))
+    if not cond:
+        FAILS.append(msg)
+
+
+def test_stop_gate():
+    print("[1] stop gate / w32")
+    from sc import stop, w32
+    orig = w32._send_inputs
+    sent = []
+    w32._send_inputs = lambda inputs: sent.append(len(inputs))
+    try:
+        stop.clear()
+        stop.request("unit-test")
+        raised = []
+        for fn in (lambda: w32.move_mouse(10, 10), lambda: w32.click(10, 10),
+                   lambda: w32.key_down("w"), lambda: w32.mouse_down("left"),
+                   lambda: w32.scroll(10, 10, 1), lambda: w32.press("f"),
+                   lambda: w32.drag(0, 0, 20, 20)):
+            try:
+                fn()
+                raised.append(False)
+            except stop.StopRequested:
+                raised.append(True)
+        check(all(raised), "停止后新输入全部被拦截", raised)
+        check(sent == [], "被拦截时没有实际发送输入", sent)
+        # 松开键不拦（清理逻辑需要）
+        w32.key_up("w")
+        w32.mouse_up("left")
+        check(len(sent) == 2, "停止后 key_up/mouse_up 仍可松键", sent)
+    finally:
+        w32._send_inputs = orig
+        stop.clear()
+
+
+def test_parse():
+    print("[2] game_settings parsing")
+    from tasks.game_settings import (row_value, looks_combat, is_world, is_menu,
+                                     settings_from_text)
+    entries = [
+        # 实机里这句说明文字也会包含「操作模式」，不能把它的 y 当行坐标
+        ("并显示本次攻击的应对提示。操作模式可在后续游戏中随时切换。", 1.0, (507, 201, 433, 21)),
+        ("操作模式", 0.99, (500, 300, 80, 20)),
+        ("简化模式", 0.99, (1300, 300, 90, 20)),
+        ("辅助化解", 0.99, (500, 340, 80, 20)),
+        ("B", 0.99, (1250, 340, 20, 20)),
+        ("关", 0.99, (1300, 340, 20, 20)),
+        ("自动释放切人", 0.99, (500, 700, 120, 20)),
+        ("开", 0.99, (1300, 700, 20, 20)),
+    ]
+    v, c = row_value(entries, "操作模式")
+    check(v == "简化模式", "操作模式 读到 简化模式", (v, c))
+    v2, c2 = row_value(entries, "辅助化解")
+    check(v2 == "关" and c2 is not None, "辅助化解 读到 关 + 点击坐标", (v2, c2))
+    v3, _ = row_value(entries, "自动释放切人")
+    check(v3 == "开", "自动释放切人 读到 开", v3)
+    check(looks_combat("Esc | 02:27.33 | 击败所有敌人 0/10"), "战斗 HUD 识别")
+    check(not looks_combat("召唤马匹 | 功能轮盘"), "世界画面不误判战斗")
+    check(is_world("召唤马匹 功能轮盘") and is_menu("破幕 侦探行令 待办事项"), "世界/菜单判定")
+    s = settings_from_text("操作模式 | 经典模式 | 辅助化解 | 关 | 辅助化解X") if False else \
+        settings_from_text("操作模式 经典模式 辅助化解 关 进攻辅助 开 自动释放处决 关 "
+                           "自动释放大招 开 自动释放切人 关")
+    check(s["mode"] == "经典模式" and s["assists"]["辅助化解"] == "关"
+          and s["assists"]["进攻辅助"] == "开" and s["assists"]["自动释放切人"] == "关",
+          "整段文本状态解析", s)
+
+
+class FakeG:
+    def __init__(self):
+        self.downs, self.ups, self.presses = [], [], []
+
+    def focus(self):
+        return True
+
+    def key_down(self, k):
+        self.downs.append(k)
+
+    def key_up(self, k):
+        self.ups.append(k)
+
+    def press(self, k, *a, **kw):
+        self.presses.append(k)
+
+
+class FakeLive:
+    def __init__(self, texts=None, entries=None, frame=None):
+        self.g = FakeG()
+        self._texts = list(texts or [])
+        self._entries = list(entries or [])
+        self._frame = frame
+        self.last = ""
+        self.clicks, self.text_clicks, self.presses = [], [], []
+        self.frames = 0
+
+    def text(self):
+        if self._texts:
+            self.last = self._texts.pop(0)
+        return self.last
+
+    def frame(self):
+        self.frames += 1
+        return self._frame
+
+    def texts(self, *a, **kw):
+        return list(self._entries)
+
+    def click(self, x, y, button="left", settle=0.0):
+        self.clicks.append((x, y, button))
+
+    def click_text(self, word, region=None, button="left"):
+        self.text_clicks.append(word)
+        return True
+
+    def press(self, key, delay=0.05):
+        self.presses.append(key)
+
+
+def test_no_stage_fallback():
+    print("[3] training stage selection (visual unlock + auto + no fallback)")
+    from tasks import training
+    import numpy as np
+    real_sleep = training.time.sleep
+    training.time.sleep = lambda *_: None
+    try:
+        # 模拟选阶面板：一阶/三阶行亮（已解锁），其余暗（上锁）
+        frame = np.zeros((870, 1538, 3), np.uint8)
+        frame[100:155, 20:245] = 190
+        frame[220:280, 20:245] = 190
+        unlocked = training.detect_unlocked_stages(frame)
+        check(unlocked == ["一阶", "三阶"], "亮度检测已解锁阶位 [一阶,三阶]", unlocked)
+        # 二阶虽然 OCR 文本里有，但视觉是上锁 → stage_locked，不点任何阶位/进入
+        panel = ("实战锻炼·三阶 | 实战锻炼·一阶 | 实战锻炼·二阶 | 48/240 | "
+                 "进入历练")
+        live = FakeLive(
+            ["召唤马匹 开启历练 48/240"] + [panel] * 8,
+            entries=[("实战锻炼", 1.0, (600, 500, 80, 24)),
+                     ("前往", 1.0, (1220, 500, 45, 26)),
+                     ("资金筹集", 1.0, (600, 370, 80, 24)),
+                     ("前往", 1.0, (1220, 370, 45, 26)),
+                     ("动机分析", 1.0, (600, 630, 80, 24)),
+                     ("前往", 1.0, (1220, 630, 45, 26))],
+            frame=frame)
+        waits = iter(["快速移动 | 前往", "召唤马匹", "召唤马匹", panel])
+        logs = []
+        tr = training.Trainer(live, log=lambda m: logs.append(str(m)))
+        tr.goto_todo_lilian = lambda *a, **k: True
+        tr.wait_until = lambda pred, timeout=10.0, interval=0.8: next(waits, panel)
+        res = tr.enter_battle(kind="实战锻炼", stage="二阶")
+        check(res == "stage_locked", "所选二阶上锁 → stage_locked（不进入）", res)
+        check((1242, 513, "left") in live.clicks,
+              "先按 OCR 配对点「实战锻炼」同排的 前往（不是资金筹集那排）", live.clicks)
+        check(not any(c[:2] == training.STAGE_XY[s] for c in live.clicks
+                      for s in ("一阶", "二阶", "三阶")),
+              "上锁/未选定时没有点任何阶位行", live.clicks)
+        check("进入历练" not in live.text_clicks, "没有点进入历练", live.text_clicks)
+        check("esc" in live.presses, "按 ESC 退出选阶面板", live.presses)
+        check(any("上锁" in x for x in logs), "日志说明所选阶位上锁", logs[-4:])
+
+        # auto = 已解锁里最高 三阶；点击第三行并确认标题
+        live2 = FakeLive(["实战锻炼·三阶 | 进入历练", "实战锻炼·三阶 | 进入历练"],
+                         frame=frame, entries=[])
+        tr2 = training.Trainer(live2, log=lambda m: logs.append(str(m)))
+        chosen, err = tr2.choose_stage("实战锻炼", "auto")
+        check(chosen == "三阶" and err == "", "auto 选最高已解锁三阶", (chosen, err))
+        check(live2.clicks and live2.clicks[0][:2] == training.STAGE_XY["三阶"],
+              "auto 点击的是三阶行坐标", live2.clicks)
+        # 面板检测不到任何已解锁行 → no_stage（不盲点）
+        live3 = FakeLive(["实战锻炼·一阶 | 进入历练"], frame=np.zeros((870, 1538, 3), np.uint8))
+        tr3 = training.Trainer(live3, log=lambda m: logs.append(str(m)))
+        chosen3, err3 = tr3.choose_stage("实战锻炼", "一阶")
+        check(chosen3 is None and err3 == "no_stage" and not live3.clicks,
+              "检测不到已解锁行 → no_stage 且不点击", (chosen3, err3, live3.clicks))
+    finally:
+        training.time.sleep = real_sleep
+
+
+def test_claim_cost():
+    print("[4] training claim cost 30/60")
+    from tasks import training
+    import sc.vision as vision
+    real_sleep = training.time.sleep
+    real_ocr = vision.Ocr
+    training.time.sleep = lambda *_: None
+    try:
+        # --- 60：应点 60 那行，再点 领取奖励
+        ocr_q = [
+            [("消耗x30获取奖励", 0.9, (500, 500, 200, 30)),
+             ("消耗x60获取2倍奖励", 0.9, (500, 560, 220, 30))],
+            [("领取奖励", 0.9, (850, 600, 100, 40))],
+        ]
+
+        class FakeOcr:
+            def read(self, img, min_score=0.3):
+                return ocr_q.pop(0) if ocr_q else []
+
+        vision.Ocr = FakeOcr
+        panel = ("可消耗精力领取对应奖励 消耗x30获取奖励 消耗x60获取2倍奖励 放弃奖励 "
+                 "领取奖励 | 精力 100/240")
+        done = "历练成功 获得 1600 消耗：30 退出历练 再来一次"
+        live = FakeLive([panel, done, "召唤马匹 功能轮盘"])
+        logs = []
+        tr = training.Trainer(live, log=lambda m: logs.append(str(m)))
+        tr.wait_until = lambda pred, timeout=10.0, interval=0.8: live.last
+        ok = tr.claim_reward(open_panel=True, cost=60)
+        check(ok is True, "x60 领奖成功返回 True", (ok, logs[-4:]))
+        check(live.clicks and live.clicks[0] == (610, 575, "left"),
+              "x60 点的是「消耗x60获取2倍奖励」中心", live.clicks)
+        check(any(c[:2] == (900, 620) for c in live.clicks), "随后点 领取奖励", live.clicks)
+        check(any("x60" in x for x in logs), "日志记录选中了 x60 档", logs)
+
+        # --- 60 但选项只有 30：必须 ESC 取消，不点领取
+        ocr_q[:] = [[("消耗x30获取奖励", 0.9, (500, 500, 200, 30))]]
+        live2 = FakeLive([panel])
+        tr2 = training.Trainer(live2, log=lambda m: logs.append(str(m)))
+        tr2.wait_until = lambda pred, timeout=10.0, interval=0.8: live2.last
+        ok2 = tr2.claim_reward(open_panel=True, cost=60)
+        check(ok2 is False, "找不到 60 档时返回 False", ok2)
+        check(live2.clicks == [], "找不到 60 档时没有点任何领奖按钮", live2.clicks)
+        check("esc" in live2.presses, "找不到 60 档时按 ESC 取消", live2.presses)
+
+        # --- 30 仍按 30 那行
+        ocr_q[:] = [
+            [("消耗x30获取奖励", 0.9, (500, 500, 200, 30)),
+             ("消耗x60获取2倍奖励", 0.9, (500, 560, 220, 30))],
+            [("领取奖励", 0.9, (850, 600, 100, 40))],
+        ]
+        live3 = FakeLive([panel, done, "召唤马匹 功能轮盘"])
+        tr3 = training.Trainer(live3, log=lambda m: logs.append(str(m)))
+        tr3.wait_until = lambda pred, timeout=10.0, interval=0.8: live3.last
+        ok3 = tr3.claim_reward(open_panel=True, cost=30)
+        check(ok3 is True and live3.clicks and live3.clicks[0] == (600, 515, "left"),
+              "x30 点的是 30 那行", (ok3, live3.clicks))
+    finally:
+        training.time.sleep = real_sleep
+        vision.Ocr = real_ocr
+
+
+def test_shots_policy():
+    print("[6] screenshot retention policy A")
+    import tempfile
+    import shutil
+    import time as _time
+    from sc import shots_cleanup as scn
+    import sc.game as sgame
+    import numpy as np
+    import cv2
+    now = 1_800_000_000.0
+    old = now - 9 * 86400
+    tmp = tempfile.mkdtemp(prefix="sp_shots_")
+    try:
+        for sub in ("af_frames", "combat_mon", "gacha_dbg", "unknown_dir"):
+            os.makedirs(os.path.join(tmp, sub), exist_ok=True)
+        files = {
+            "daily_old.png": old, "daily_new.png": now, "ui_old.png": old,
+            "my_vacation.png": old, "exp0_old.png": old, "shot_old.png": old,
+            "misc_old.png": old, "misc_keep.png": old,
+            "af_frames/af_0001.png": old, "af_frames/keep.txt": old,
+            "combat_mon/live.jpg": old, "gacha_dbg/固定剧目_1.png": old,
+            "unknown_dir/foo.png": old, "protected_doc.png": old,
+        }
+        for rel, ts in files.items():
+            p = os.path.join(tmp, rel)
+            with open(p, "w", encoding="utf-8") as fh:
+                fh.write("x" * 100)
+            os.utime(p, (ts, ts))
+        with open(os.path.join(tmp, scn.MANIFEST_FILE), "w", encoding="utf-8") as fh:
+            fh.write('{"version":1,"files":["misc_old.png","ui_old.png"]}')
+        res = scn.cleanup_old_shots(shots_dir=tmp, keep_days=7, now=now, dry=False)
+        removed = set(res["removed"])
+        expect_removed = {"daily_old.png", "exp0_old.png", "shot_old.png", "misc_old.png",
+                          "af_frames/af_0001.png", "combat_mon/live.jpg",
+                          "gacha_dbg/固定剧目_1.png"}
+        check(removed == expect_removed, "只删过期程序图（含清单内/批次目录）",
+              sorted(removed ^ expect_removed))
+        for keep in ("daily_new.png", "ui_old.png", "my_vacation.png", "af_frames/keep.txt",
+                     "unknown_dir/foo.png", "misc_keep.png", "protected_doc.png"):
+            check(os.path.exists(os.path.join(tmp, keep)), "保留 " + keep)
+        check(not res["dry"], "非干跑")
+        # JPG 小图保存
+        real = sgame.SHOT_DIR
+        sgame.SHOT_DIR = tmp
+        try:
+            g = object.__new__(sgame.Game)
+            frame = np.zeros((870, 1538, 3), np.uint8)
+            pj = g.save("small_test", frame=frame, jpeg=True, scale=0.5, quality=80)
+            check(pj.endswith("small_test.jpg") and os.path.exists(pj), "JPG 小图落盘", pj)
+            im = cv2.imread(pj)
+            check(im is not None and im.shape[:2] == (435, 769), "JPG 为 0.75→0.5 缩放尺寸",
+                  None if im is None else im.shape)
+            pp = g.save("png_test", frame=frame)
+            check(pp.endswith("png_test.png") and os.path.exists(pp), "默认 PNG 行为不变", pp)
+        finally:
+            sgame.SHOT_DIR = real
+        # auto_cleanup 关闭时不删
+        res2 = scn.auto_cleanup(shots_dir=tmp, cfg={"shots": {"auto_cleanup": False}},
+                                force=False, save_log=False)
+        check(res2.get("skip") is True, "auto_cleanup 关闭时跳过")
+        # 隐私遮挡：左下角 UID 条带变黑，其余像素不变
+        im = np.full((870, 1538, 3), 200, np.uint8)
+        masked = scn.mask_uid(im)
+        check(int(masked[850, 100].max()) == 0 and int(masked[800, 100].max()) == 200,
+              "mask_uid 只遮左下角条带", (masked[850, 100], masked[800, 100]))
+        small = scn.mask_uid(np.full((435, 769, 3), 200, np.uint8))
+        check(int(small[425, 50].max()) == 0 and int(small[400, 50].max()) == 200,
+              "mask_uid 按比例作用于 0.5x 网格")
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+
+
+def test_gui():
+    print("[5] GUI controls (offscreen, no event loop)")
+    from PySide6.QtWidgets import QApplication
+    from gui.qt_app import MainWindow
+    app = QApplication.instance() or QApplication(sys.argv)
+    w = MainWindow()
+    w.ensure_game = lambda: None
+    try:
+        for t in (w.t_status, w.t_preview, w.t_sched, w.t_logs):
+            t.stop()
+        check(w.stack.count() == 8, "8 个页面", w.stack.count())
+        check(hasattr(w, "btn_stop") and not w.btn_stop.isEnabled(), "概览有停止按钮且初始禁用")
+        w.on_busy(True)
+        check(w.btn_stop.isEnabled() and not w.btn_training.isEnabled(), "运行中停止可用/开始历练禁用")
+        w.on_busy(False)
+        check(not w.btn_stop.isEnabled() and w.btn_training.isEnabled(), "结束后恢复")
+        check(w.tr_category.count() == 4 and w.tr_category.currentData() == "日常筹备",
+              "历练分类下拉 4 类", (getattr(w, "tr_category", None) and w.tr_category.count()))
+        check(w.tr_kind.currentData() == "实战锻炼" and w.tr_kind.count() == 3,
+              "默认 日常筹备·实战锻炼（3 项）")
+        check(w.tr_kind.model().item(1).isEnabled()
+              and w.tr_kind.model().item(2).isEnabled()
+              and "未解锁" in w.tr_kind.itemText(1) + w.tr_kind.itemText(2),
+              "动机分析/资金筹集标注快速移动未解锁且仍可选（手动跑一次后可用）")
+        w.tr_category.setCurrentIndex(w.tr_category.findData("潜质探索"))
+        check(w.tr_kind.count() == 7 and w.tr_kind.currentData() == "燃烧实验"
+              and w.tr_category.currentData() == "潜质探索",
+              "切到潜质探索 → 7 个副本（燃烧实验…）",
+              (w.tr_kind.count(), w.tr_kind.currentData()))
+        w.tr_category.setCurrentIndex(w.tr_category.findData("行装整顿"))
+        check(w.tr_kind.count() == 4 and w.tr_kind.currentData() == "狼王的狩猎",
+              "行装整顿 4 个副本", (w.tr_kind.count(), w.tr_kind.currentData()))
+        w.tr_category.setCurrentIndex(w.tr_category.findData("手法积累"))
+        check(w.tr_kind.count() == 6 and w.tr_kind.currentData() == "英雄的道路",
+              "手法积累 6 个副本", (w.tr_kind.count(), w.tr_kind.currentData()))
+        w.tr_category.setCurrentIndex(w.tr_category.findData("日常筹备"))
+        check(w.tr_kind.currentData() == "实战锻炼", "切回 日常筹备 仍在 实战锻炼")
+        check(w.tr_stage.currentData() == "一阶" and w.tr_stage.findData("auto") >= 0
+              and "已实测" in w.tr_stage.itemText(0)
+              and any("未实机验证" in w.tr_stage.itemText(i) for i in range(w.tr_stage.count())),
+              "阶数带实测/自动最高已解锁/未验证标注",
+              [w.tr_stage.itemText(i) for i in range(w.tr_stage.count())])
+        check(w.tr_reward.count() == 2 and w.tr_reward.itemData(0) == 30
+              and w.tr_reward.itemData(1) == 60, "领奖档 30/60 可选")
+        check(w.cb_combat_mode.count() == 2 and w.cb_combat_mode.itemData(0) is True
+              and w.cb_combat_mode.itemData(1) is False, "自动战斗 简化/经典 可选")
+        check(hasattr(w, "ed_tp") and hasattr(w, "btn_tp"), "工具页有地图传送输入/按钮")
+        check(hasattr(w, "ed_launcher") and hasattr(w, "btn_launcher_save"),
+              "设置页有启动器路径")
+        check(isinstance(w.cfg.get("launch", {}).get("launcher_exe"), str),
+              "config 有 launch.launcher_exe", w.cfg.get("launch"))
+        check(hasattr(w, "chk_shots") and hasattr(w, "sp_shot_days")
+              and w.sp_shot_days.value() >= 1, "设置页有截图自动清理开关/天数")
+        check(hasattr(w, "chk_mask_uid") and w.chk_mask_uid.isChecked(),
+              "设置页有 UID 遮挡开关（默认开）")
+        check(isinstance(w.cfg.get("shots", {}).get("keep_days"), int),
+              "config 有 shots.keep_days", w.cfg.get("shots"))
+    finally:
+        w.close()
+        app.processEvents()
+
+
+def main():
+    for fn in (test_stop_gate, test_parse, test_no_stage_fallback, test_claim_cost,
+               test_shots_policy, test_gui):
+        try:
+            fn()
+        except Exception as e:  # noqa: BLE001
+            import traceback
+            traceback.print_exc()
+            FAILS.append(f"{fn.__name__}: {e}")
+    print()
+    if FAILS:
+        print("FAILED:", FAILS)
+        sys.exit(1)
+    print("ALL P0 OFFLINE TESTS OK")
+
+
+if __name__ == "__main__":
+    main()

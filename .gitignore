@@ -1,0 +1,58 @@
+# ---------------------------------------------------------------------------
+# Convenient Silver Palace (CSP) - local-only / private / build artifacts
+# ---------------------------------------------------------------------------
+# Runtime data (logs, screenshots, user config, personal gacha archive)
+/logs/
+/shots/
+/config.json
+/config.json.tmp
+/elev_job.txt
+/probe.flag
+/data/gacha_history.json
+/data/gacha_history.json.tmp
+/data/*.tmp
+
+# Local archives / dev scratch
+/_dev/
+/docs/_dev/
+
+# Build outputs and caches
+/build/
+/build_ui/
+/dist/
+/dist_ui/
+__pycache__/
+*.py[cod]
+*.log
+*.tmp
+
+# Legacy / dev-only entry points not part of the public app
+/gui/app.py
+/gui_tk.bat
+/combat_probe.bat
+/explore.bat
+/SilverPalaceDaily.spec
+
+# ---------------------------------------------------------------------------
+# tools: keep curated public tests/scripts, ignore local automation jobs/logs
+# ---------------------------------------------------------------------------
+/tools/*
+!/tools/gui_screenshots.py
+!/tools/setup_launch_task.py
+!/tools/test_i18n_offline.py
+!/tools/test_routes_offline.py
+!/tools/test_gui_i18n_offline.py
+!/tools/test_gui_responsive_offline.py
+!/tools/test_gui_actions_offline.py
+!/tools/test_gather_offline.py
+!/tools/test_gucia_offline.py
+!/tools/test_worldmap_offline.py
+!/tools/test_minimap_offline.py
+!/tools/test_map_waypoint.py
+!/tools/test_p0_offline.py
+!/tools/test_vine_offline.py
+!/tools/test_todo.py
+!/tools/test_fast100.py
+!/tools/test_gacha_icons.py
+!/tools/test_screens_focus.py
+!/tools/test_fightdsl.py

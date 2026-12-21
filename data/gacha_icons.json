@@ -1,0 +1,38 @@
+{
+  "source": {
+    "characters": "https://www.eryou-wiki.com/baiyin/codex.html（立绘版权归 Elementa/乐元素 所有）",
+    "石中流火之谜": "https://www.taptap.cn/moment/880752629909556957",
+    "心跳率之谜": "https://www.bilibili.com/video/BV1iWx962Eig"
+  },
+  "note": "官方公开物料，内置仅供本地助手抽卡记录页展示；版权归 Elementa/乐元素 所有。缺失名字自动退回文字卡片。",
+  "updated": "2026-12-19",
+  "icons": {
+    "侦探": "char_detective_f.jpg",
+    "侦探（女）": "char_detective_f.jpg",
+    "侦探（男）": "char_detective_m.jpg",
+    "劳伦警长": "char_laolun.jpg",
+    "古科": "char_guke.jpg",
+    "咯噔队长": "char_gedeng.jpg",
+    "咯队长": "char_gedeng.jpg",
+    "尔阁": "char_erge.jpg",
+    "尔阁酒保": "char_erge.jpg",
+    "库拉蒂": "char_kuladi.jpg",
+    "心跳率之谜": "motive_xintiaolv.jpg",
+    "摩戈": "char_morgane.jpg",
+    "格林": "char_gelin.jpg",
+    "梭闪": "char_suoshan.jpg",
+    "汀思黎": "char_tingsili.jpg",
+    "法索": "char_fasuo.jpg",
+    "灰姑娘": "char_huiguniang.jpg",
+    "石中流火之谜": "motive_shizhongliuhuo.jpg",
+    "红蔷薇": "char_hongqiangwei.jpg",
+    "考狄莱": "char_kaodilai.jpg",
+    "菲斯": "char_feisi.jpg",
+    "蓝舌": "char_lanshe.jpg",
+    "边沁": "char_bianqin.jpg",
+    "阿芙": "char_afu.jpg",
+    "阿芙女仆": "char_afu.jpg",
+    "馨西亚二世": "char_xinxiya.jpg",
+    "馨西亚二世·千金": "char_xinxiya.jpg"
+  }
+}
