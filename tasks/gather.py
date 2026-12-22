@@ -381,7 +381,14 @@ class GatherCollector:
                 for w in ("确认", "确定", "是"):
                     if L.click_text(w, region=(500, 380, 600, 300)):
                         break
-            ok = L.wait_text("召唤马匹", timeout=25)
+            # Live 2026-12-22: 首冠区/教堂南区 loads took ~25-35s; the old
+            # 25s OCR timeout reported failure even though 快速移动 had landed.
+            # Wait longer and accept either world HUD prompt before giving up.
+            ok = L.wait_text("召唤马匹", timeout=45)
+            if not ok:
+                ok = L.wait_text("功能轮盘", timeout=8)
+            if not ok:
+                self._log("采集：快速移动后仍未确认世界界面，按 ESC 恢复")
             return {"ok": bool(ok), "name": hint.get("pin", ""), "text": t[:160]}
         finally:
             try:
@@ -463,24 +470,45 @@ class GatherCollector:
                 out["attempted"].append(tid)
                 self._log(f"采集：目标 {tid} {tgt['name']} @{tgt['pos']}")
                 stuck = 0
-                for step in range(5):
+                # Live 2026-12-22: map-localization noise made the loop hover
+                # at 4.5-5.6m from a reachable site (never <=3.0), so this
+                # target was reported "not reached" without ever pressing F.
+                # Try the interaction once within pickup range, keep closing
+                # if no prompt appears, and allow a few more small steps.
+                PICK_TRY_DIST = 4.0
+                for step in range(10):
                     _stop.check()
                     dx, dy = tgt["pos"][0] - loc["x"], tgt["pos"][1] - loc["y"]
                     dist = math.hypot(dx, dy)
                     out["last_dist"] = round(dist, 1)
-                    if dist <= 3.0:
+                    if dist <= PICK_TRY_DIST:
                         if self._pickup():
                             out["collected"] += 1
                             out["picked"].append(tid)
-                            # Record the real reached position (not the site
-                            # marker) so it can be replayed as a preset.
-                            out["waypoints"].append({
-                                "x": round(float(loc["x"]), 2),
-                                "y": round(float(loc["y"]), 2),
-                                "action": "pickup", "target_id": tid, "tolerance": 3.0,
-                            })
-                        break
-                    plan = self._move((dx, dy))
+                            if dist <= 3.0:
+                                # Old tight behaviour: record where we stood.
+                                wp = {"x": round(float(loc["x"]), 2),
+                                      "y": round(float(loc["y"]), 2),
+                                      "action": "pickup", "target_id": tid,
+                                      "tolerance": 3.0}
+                            else:
+                                # Picked from a little farther out; replay can
+                                # stop near the site itself with matching tol.
+                                wp = {"x": round(float(tgt["pos"][0]), 2),
+                                      "y": round(float(tgt["pos"][1]), 2),
+                                      "action": "pickup", "target_id": tid,
+                                      "tolerance": 4.5}
+                            out["waypoints"].append(wp)
+                            break
+                        if dist <= 2.5:
+                            # Close enough that F should have worked; do not
+                            # keep grinding into the object.
+                            break
+                    # Map-localization steps near a node used to overshoot
+                    # (4.5 -> 7.0m in one press).  Half-size steps below 9m
+                    # let the loop settle inside the ~3m interaction range.
+                    scale = 0.55 if dist < 9.0 else 1.0
+                    plan = self._move((dx * scale, dy * scale))
                     wsec = min(plan["w_sec"], self.max_key_sec)
                     asec = min(plan["a_sec"], self.max_key_sec)
                     self._log(f"采集：移动 Δ=({dx:.1f},{dy:.1f}) → {plan['w_key']}{wsec:.2f}s + "
@@ -506,8 +534,6 @@ class GatherCollector:
                             self._log(f"采集：跳跃后位置 ({hoploc['x']:.1f},{hoploc['y']:.1f})")
                     else:
                         stuck = 0
-                    if step == 4:
-                        self._log("采集：到达次数上限仍未拿到")
             out["ok"] = out["collected"] >= self.need
         except Exception as e:  # noqa: BLE001
             if type(e).__name__ == "StopRequested" or "停止" in str(e):

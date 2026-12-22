@@ -103,7 +103,8 @@ EN: dict[str, str] = {
     "商店（只看不买）": "Store (look only, never buy)",
     "打开商店后退出，不进行任何购买。": "Open the Store and leave without buying anything.",
     "城中漫游 · 领取已完成任务": "City Roaming · claim completed tasks",
-    "只领已完成任务的奖励，不点「前往」。": "Only claim completed task rewards; never clicks \"Go\".",
+    "只领已完成任务奖励与活跃档位礼包，不点「前往」。":
+        "Claim completed-task rewards and activity-tier gifts only; never clicks \"Go\".",
     "城中漫游 · 快速冲 100": "City Roaming · rush to 100",
     "执行房产证券/送礼/绝技等任务，达到 100 活跃即停；会消耗精力和 1 份礼物。":
         "Run property stocks / gift / ultimate tasks and stop at 100 activity; spends stamina and one gift.",

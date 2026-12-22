@@ -235,5 +235,22 @@ from sc import config as _config
 check(_config.DEFAULTS["gift_pref"] == {"mode": "lowest", "preferred": ""},
       f"config 默认 gift_pref -> {_config.DEFAULTS.get('gift_pref')}")
 
+# ---- 活跃度档位礼包红点检测（2026-12-22 实机坐标）
+import numpy as np
+from tasks.daily import activity_tier_has_red, ACTIVITY_TIER_CENTERS, ACTIVITY_RED_OFFSET
+
+blank = np.zeros((870, 1538, 3), dtype=np.uint8)
+check(not any(activity_tier_has_red(blank, t) for t in ACTIVITY_TIER_CENTERS),
+      "空画面无活跃礼包红点")
+for tier, (ix, iy) in ACTIVITY_TIER_CENTERS.items():
+    img = blank.copy()
+    cx = ix + ACTIVITY_RED_OFFSET[0]
+    cy = iy + ACTIVITY_RED_OFFSET[1]
+    img[cy - 5:cy + 5, cx - 5:cx + 5] = (0, 0, 240)   # BGR red dot
+    hit = [t for t in ACTIVITY_TIER_CENTERS if activity_tier_has_red(img, t)]
+    check(hit == [tier], f"活跃礼包红点只命中 {tier} -> {hit}")
+check(activity_tier_has_red(np.zeros((720, 1280, 3), dtype=np.uint8), 20) is False,
+      "非 1538x870 画面不盲判红点")
+
 print("\nALL FAST100 OFFLINE TESTS OK" if ok else "\nSOME FAST100 TESTS FAILED")
 sys.exit(0 if ok else 1)

@@ -66,6 +66,113 @@ def close_popup(a: Actions) -> bool:
     return False
 
 
+# City Roaming activity milestones (BASE 1538x870).  Gift icons run from
+# 100 at the top to 20 at the bottom; a claimable gift carries a red dot at
+# about (+19,-14) from the icon centre.  Verified against live 1538x870 frames
+# on 2026-12-22 (tier 20 red dot at (282,537); claimed tiers show blue ticks).
+ACTIVITY_TIER_CENTERS = {
+    100: (263, 275),
+    80: (263, 344),
+    60: (263, 414),
+    40: (263, 482),
+    20: (263, 551),
+}
+ACTIVITY_RED_OFFSET = (19, -14)
+
+
+def activity_tier_has_red(frame, tier: int) -> bool:
+    """True when the given activity-tier gift shows its red claimable dot."""
+    import cv2
+    pos = ACTIVITY_TIER_CENTERS.get(int(tier))
+    if frame is None or pos is None:
+        return False
+    h, w = frame.shape[:2]
+    if (h, w) != (870, 1538):
+        return False
+    cx = pos[0] + ACTIVITY_RED_OFFSET[0]
+    cy = pos[1] + ACTIVITY_RED_OFFSET[1]
+    box = frame[max(0, cy - 9):min(h, cy + 10), max(0, cx - 9):min(w, cx + 10)]
+    if box.size == 0:
+        return False
+    hsv = cv2.cvtColor(box, cv2.COLOR_BGR2HSV)
+    mask = cv2.inRange(hsv, (0, 130, 140), (12, 255, 255)) | \
+        cv2.inRange(hsv, (168, 130, 140), (180, 255, 255))
+    return int(cv2.countNonZero(mask)) >= 12
+
+
+def claim_activity_tiers(a: Actions, dry: bool = False, open_page: bool = True) -> list[int]:
+    """Claim 20/40/60/80/100 City Roaming activity milestone gifts.
+
+    Only gifts currently showing a red dot are clicked.  Each click must make
+    that red dot disappear (after dismissing a possible 已获得 overlay) before
+    the next tier is touched; a tier that cannot be confirmed is never
+    clicked a second time.  Free rewards only — no 前往/领取任务 buttons here.
+    """
+    a.log("== 活跃度档位奖励 ==")
+    if dry:
+        a.log("(dry) 跳过")
+        return []
+    if open_page and not ensure_roaming(a, dry):
+        a.log("进不去城中漫游，跳过活跃档位奖励")
+        return []
+    time.sleep(0.6)
+    try:
+        frame = a.frame()
+    except Exception as e:  # noqa: BLE001
+        a.log(f"活跃档位：取画面失败 {e!r}")
+        return []
+    claimable = [t for t in (20, 40, 60, 80, 100) if activity_tier_has_red(frame, t)]
+    if not claimable:
+        a.log("活跃档位奖励：没有带红点的可领取礼包（可能今日已领完或活跃不足）")
+        if open_page:
+            ensure_menu(a, dry)
+        return []
+    a.log(f"活跃档位奖励：发现可领取 {claimable}")
+    claimed: list[int] = []
+    for tier in claimable:
+        try:
+            frame = a.frame()
+        except Exception:  # noqa: BLE001
+            break
+        if not activity_tier_has_red(frame, tier):
+            continue
+        a.log(f"点击活跃礼包 {tier} @ {ACTIVITY_TIER_CENTERS[tier]}")
+        a.g.click(*ACTIVITY_TIER_CENTERS[tier])
+        time.sleep(1.2)
+        a.shot(f"daily_activity_{tier}")
+        # A reward overlay may cover the page; dismiss it before checking the
+        # red dot.  Never click a random claim/confirm button here.
+        for _ in range(2):
+            t = " ".join(h.text for h in a.texts())
+            if any(k in t for k in ("已获得", "点击空白", "道具详情")):
+                a.log("活跃礼包出现奖励弹层，ESC 关闭")
+                a.press("esc")
+                time.sleep(0.8)
+            else:
+                break
+        gone = False
+        for _ in range(6):
+            time.sleep(0.55)
+            try:
+                if not activity_tier_has_red(a.frame(), tier):
+                    gone = True
+                    break
+            except Exception:  # noqa: BLE001
+                pass
+        if gone:
+            claimed.append(tier)
+            a.log(f"活跃礼包 {tier}：已领取（红点消失）")
+        else:
+            a.log(f"活跃礼包 {tier}：点击后红点未消失，停止且不重复点击")
+            a.shot(f"daily_activity_{tier}_unconfirmed")
+            break
+    a.log(f"活跃档位奖励：领取 {len(claimed)} 个" +
+          (f"（{claimed}）" if claimed else ""))
+    if open_page:
+        ensure_menu(a, dry)
+    return claimed
+
+
 # ---------------------------------------------------------------- 导航
 def ensure_menu(a: Actions, dry: bool = False, max_steps: int = 6) -> bool:
     for i in range(max_steps):
@@ -424,6 +531,9 @@ def do_roaming_tasks(a: Actions, dry: bool) -> None:
         time.sleep(1.2)
     a.log(f"漫游任务：领取了 {claimed} 次")
     a.shot("daily_roaming_after")
+    # Also claim City Roaming's 20-100 activity milestone gifts.  Kept inside
+    # the roaming step so existing configs need no new mandatory checkbox.
+    claim_activity_tiers(a, dry, open_page=False)
     ensure_menu(a, dry)
 
 
