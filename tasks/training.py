@@ -7,11 +7,13 @@
   → OCR 出现「开启历练」→ 按 F → 选阶面板（一阶…六阶）→ 点「进入历练」
   → 进入限时 2:30 的战斗：**进入不扣精力**（HUD：`Esc | 02:27.33 | 击败所有敌人：0/10 | 锁定 | 化解 | 闪避Shift`）
   → 战斗交给 tasks.autofight.AutoFight；10/10 后直接回世界（没有结算页，实测）
-  → 回世界后再走一遍「前往→快速移动→走近沙漏」：沙漏提示变成「领取奖励」→ F
+  → 回世界后原地领奖（2026-12-22 实机）：先按 F；站在沙漏光柱里时提示/光柱会隐藏，
+    后退 S 离开再原路小步 W 走回、每步按 F，走到触发圈时打开面板（不重新传送）
     → 面板「可消耗精力领取对应奖励 | 消耗x30获取奖励 | 消耗x60获取2倍奖励 | 放弃奖励 | 领取奖励」
     → 选中 x30 → 点右下「领取奖励」→ 「历练成功」结算页（获得/消耗：30/退出历练/再来一次）→ 点「退出历练」回世界
   → **在 ∞（沙漏）处选「消耗x30」才扣 30 精力**（也才计入城中漫游「累计消耗150点精力」；
      选 x60 是双倍奖励，自动化只选 x30；进入战斗本身不扣精力）
+  → 战斗设置默认不调整：只在显式 ensure_settings=True / 勾选任务页选项时才进设置页
 
 安全约定：
   * 默认只跑 1 轮；每轮开始前用 OCR 读「N/240」精力，< 30 就不进（领奖要 30）。
@@ -20,10 +22,12 @@
 """
 from __future__ import annotations
 
+import os
 import re
 import time
 
 from sc import stop as _stop
+from sc import w32
 
 STAMINA_CAP = 240
 COST = 30
@@ -66,6 +70,106 @@ def detect_unlocked_stages(frame) -> list[str]:
 STAMINA_RE = re.compile(r"(\d{1,3})\s*/\s*240")
 TIMER_RE = re.compile(r"\d{1,2}[:：]\d{2}\.\d{2}")
 
+# ---- 战后原地领奖：沙漏模板 + 视角/走位（思路参考 BetterGI AutoDomain）
+# 沙漏（历练光柱）在 1538x870 基准帧里是白色/淡蓝沙漏，领取奖励/开启历练都在它脚下。
+# 战斗结束后没必要重走菜单→快速移动：转视角找到沙漏，对准屏幕中心后按 W 走近，
+# 等 OCR 出现「领取奖励」再按 F。模板放在 templates/，随安装包分发。
+HOURGLASS_TEMPLATE_DIR = os.path.join(
+    os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "templates")
+HOURGLASS_FILES = {"far": "hourglass_far.png", "near": "hourglass_near.png"}
+HOURGLASS_SCALES = {"far": (0.45, 2.05), "near": (0.45, 1.40)}
+HOURGLASS_SCALE_STEP = 0.10
+HOURGLASS_MIN_SCORE = 0.70
+HOURGLASS_CENTER_X = 768.0
+HOURGLASS_CENTER_TOL = 75.0
+# 小步相对鼠标事件（每次 20 counts）实测旋转；大致 0.12 屏幕像素 / count。
+CAMERA_CHUNK = 20
+CAMERA_SWEEP_COUNTS = 2400
+CAMERA_SWEEP_MAX_STEPS = 24
+CAMERA_PX_PER_COUNT = 0.12
+_HOURGLASS_TPL: dict = {}
+_HOURGLASS_SCALED: dict = {}
+
+
+def _hourglass_template(name: str, scale: float):
+    """读取并缓存半尺寸模板（扫描统一在半尺寸帧上做，速度快 ~4 倍）。"""
+    import cv2
+    key = (name, round(float(scale), 3))
+    if key in _HOURGLASS_SCALED:
+        return _HOURGLASS_SCALED[key]
+    if name not in _HOURGLASS_TPL:
+        path = os.path.join(HOURGLASS_TEMPLATE_DIR, HOURGLASS_FILES[name])
+        tpl = cv2.imread(path)
+        if tpl is None:
+            raise FileNotFoundError(path)
+        tpl = cv2.resize(tpl, (max(1, tpl.shape[1] // 2), max(1, tpl.shape[0] // 2)),
+                         interpolation=cv2.INTER_AREA)
+        _HOURGLASS_TPL[name] = tpl
+    tt = cv2.resize(_HOURGLASS_TPL[name], None, fx=float(scale), fy=float(scale),
+                    interpolation=cv2.INTER_AREA)
+    _HOURGLASS_SCALED[key] = tt
+    return tt
+
+
+def find_hourglass(frame, min_score: float = HOURGLASS_MIN_SCORE):
+    """在当前 1538x870 游戏画面里找沙漏。
+
+    返回 ``{score, cx, cy, template, scale}``（cx/cy 为全尺寸基准帧坐标）；
+    找不到/分数不足返回 None。调用方只在找到时才尝试走近领奖，找不到就走回退流程。
+    """
+    if frame is None:
+        return None
+    try:
+        import cv2
+        if frame.shape[0] != 870 or frame.shape[1] != 1538:
+            frame = cv2.resize(frame, (1538, 870), interpolation=cv2.INTER_AREA)
+        small = cv2.resize(frame, (769, 435), interpolation=cv2.INTER_AREA)
+        best = (0.0, None)
+
+        def scan(name: str, s: float):
+            nonlocal best
+            tt = _hourglass_template(name, s)
+            if tt.shape[0] > small.shape[0] or tt.shape[1] > small.shape[1]:
+                return
+            res = cv2.matchTemplate(small, tt, cv2.TM_CCOEFF_NORMED)
+            _, mx, _, loc = cv2.minMaxLoc(res)
+            if mx > best[0]:
+                cx = int((loc[0] + tt.shape[1] // 2) * 2)
+                cy = int((loc[1] + tt.shape[0] // 2) * 2)
+                best = (float(mx), {"cx": cx, "cy": cy, "template": name,
+                                    "scale": round(s, 2)})
+
+        for name, (smin, smax) in HOURGLASS_SCALES.items():
+            s = float(smin)
+            while s <= float(smax) + 1e-9:
+                scan(name, s)
+                s += HOURGLASS_SCALE_STEP
+        # 粗扫之后在最佳模板附近细化一步，真正沙漏通常能到 0.8~0.95；避免阈值附近误检
+        if best[1] is not None:
+            name = best[1]["template"]
+            s0 = float(best[1]["scale"])
+            smin, smax = HOURGLASS_SCALES[name]
+            for ds in (-0.06, -0.03, -0.015, 0.015, 0.03, 0.06):
+                s = round(s0 + ds, 3)
+                if float(smin) <= s <= float(smax):
+                    scan(name, s)
+        if best[1] is not None and best[0] >= float(min_score):
+            out = dict(best[1])
+            out["score"] = round(best[0], 3)
+            return out
+        return None
+    except Exception:
+        return None
+
+
+def camera_turn_counts(error_px: float, px_per_count: float = CAMERA_PX_PER_COUNT) -> int:
+    """把「沙漏中心 - 屏幕中心」转成相对鼠标 counts（正值使画面物体左移）。"""
+    try:
+        v = float(error_px) / max(0.01, float(px_per_count))
+    except (TypeError, ValueError):
+        return 0
+    return int(max(-3200, min(3200, v)))
+
 
 def read_stamina(text: str):
     m = STAMINA_RE.search(text)
@@ -79,6 +183,9 @@ def _hold(L, key, seconds):
 
 
 class Trainer:
+    # 交互面板识别词：选阶面板 / 精力领奖面板
+    PANEL_WORDS = ("进入历练", "可消耗精力领取", "消耗x30", "消耗x60")
+
     def __init__(self, live, log=None):
         self.L = live
         self.log = log or live.log
@@ -209,6 +316,236 @@ class Trainer:
                 self._log(f"点击按钮「{w}」@ ({cx},{cy})")
                 return w
         return None
+
+    # ---- 战后原地视角/走位领奖（BetterGI 思路）
+    def _rotate_camera(self, counts: int) -> None:
+        """用多枚小相对鼠标事件转视角（单次大 delta 在这个游戏里转得很少）。"""
+        n = int(round(float(counts)))
+        if n == 0:
+            return
+        sign = 1 if n > 0 else -1
+        left = abs(n)
+        while left > 0:
+            step = min(CAMERA_CHUNK, left)
+            w32.move_rel(sign * step, 0)
+            left -= step
+            time.sleep(0.004)
+
+    def _tap_f(self) -> None:
+        """短按 F（只在交互提示可用时起作用；没有提示时无副作用）。"""
+        g = self.L.g
+        _stop.check()
+        g.key_down("f")
+        try:
+            time.sleep(0.12)
+        finally:
+            g.key_up("f")
+        # 面板有 0.2~0.5s 淡入，太早 OCR 会把已打开的面板误判成“没开”
+        time.sleep(0.28)
+
+    def _walk_and_press_f(self, budget: float = 2.5, pulse: float = 0.08) -> str:
+        """小步 W 靠近沙漏，每步按一次 F；一旦 OCR 认出选阶/领奖面板就停。
+
+        不再依赖 OCR 读「开启历练/领取奖励」提示再按 F：站进光柱后提示会消失，
+        提示出现的触发圈也很窄，连续走很容易跨过去（会看起来像朝远处蓝点走）。
+        """
+        g = self.L.g
+
+        def is_panel(txt: str) -> bool:
+            return any(w in txt for w in self.PANEL_WORDS)
+
+        self._tap_f()
+        t = self.text()
+        if is_panel(t):
+            return t
+
+        t = self._walk_dir_press_f("w", float(budget), pulse=pulse)
+        if t:
+            return t
+        # 走过头/已经进了光柱：小步后退，每步也按 F（触发圈里按 F 才会开面板）
+        return self._walk_dir_press_f("s", 1.5, pulse=pulse)
+
+    def _walk_dir_press_f(self, key: str, max_walk_s: float, pulse: float = 0.10) -> str:
+        """朝一个方向小步走，每步按 F；识别到选阶/领奖面板就返回 OCR。"""
+        g = self.L.g
+        walked = 0.0
+        guard = time.time() + max_walk_s * 8.0 + 6.0
+        while walked < max_walk_s and time.time() < guard:
+            _stop.check()
+            g.key_down(key)
+            try:
+                time.sleep(pulse)
+            finally:
+                g.key_up(key)
+            walked += pulse
+            time.sleep(0.06)
+            self._tap_f()
+            t = self.text()
+            if any(w in t for w in self.PANEL_WORDS):
+                return t
+        return ""
+
+    def approach_hourglass_and_press_f(self, budget: float = 2.5) -> str:
+        """到沙漏旁并按 F 打开交互面板；返回面板 OCR，失败返回空串。"""
+        t = self.text()
+        if any(w in t for w in self.PANEL_WORDS):
+            return t
+        # 可能已经站在提示圈内：先原地按一次 F，并等面板淡入（最多 2s）
+        self._tap_f()
+        t = self.wait_until(lambda s: any(w in s for w in self.PANEL_WORDS),
+                            timeout=2.0, interval=0.35)
+        if any(w in t for w in self.PANEL_WORDS):
+            return t
+        hit = find_hourglass(self.L.frame())
+        if not hit:
+            hit = self._back_out_of_hourglass()
+        if not hit:
+            hit = self._sweep_hourglass()
+        if not hit:
+            return ""
+        hit = self._center_hourglass(hit)
+        if not hit:
+            return ""
+        return self._walk_and_press_f(budget=budget)
+
+    def _back_out_of_hourglass(self, pulses: int = 4, pulse_s: float = 0.25):
+        """战斗结束时常站在沙漏原位，光柱在脚下/身边会隐藏；先按 S 后退几步。"""
+        g = self.L.g
+        for i in range(pulses):
+            _stop.check()
+            g.key_down("s")
+            time.sleep(pulse_s)
+            g.key_up("s")
+            time.sleep(0.25)
+            hit = find_hourglass(self.L.frame())
+            if hit:
+                self._log(f"战后原地：后退 {i + 1} 步后看到沙漏 score={hit['score']} @x={hit['cx']}")
+                return hit
+        self._log("战后原地：后退几步后还没看到沙漏，开始转视角扫描")
+        return None
+
+    def _sweep_hourglass(self):
+        """先看当前画面；不是则小步右转找沙漏，最多转约一圈多。"""
+        frame = self.L.frame()
+        hit = find_hourglass(frame)
+        if hit:
+            self._log(f"战后原地：起始视角即命中沙漏 score={hit['score']}")
+            return hit
+        debug = bool(os.environ.get("SP_TRAIN_DEBUG_SWEEP"))
+        if debug:
+            try:
+                self.L.save("postbattle_sweep_000")
+            except Exception:
+                pass
+        for i in range(CAMERA_SWEEP_MAX_STEPS):
+            _stop.check()
+            self._rotate_camera(CAMERA_SWEEP_COUNTS)
+            time.sleep(0.32)
+            frame = self.L.frame()
+            if debug:
+                try:
+                    self.L.save(f"postbattle_sweep_{i + 1:03d}")
+                except Exception:
+                    pass
+            hit = find_hourglass(frame)
+            if hit:
+                self._log(f"战后原地：右转 {i + 1} 步后命中沙漏 score={hit['score']}")
+                return hit
+            if (i + 1) % 6 == 0:
+                self._log(f"战后原地：已右转 {i + 1} 步，尚未发现沙漏")
+        return None
+
+    def _center_hourglass(self, hit, tries: int = 8):
+        """根据模板中心与屏幕中心的偏差转视角，把沙漏移到画面中间。"""
+        for _ in range(tries):
+            _stop.check()
+            ex = float(hit.get("cx", HOURGLASS_CENTER_X)) - HOURGLASS_CENTER_X
+            if abs(ex) <= HOURGLASS_CENTER_TOL:
+                return hit
+            counts = camera_turn_counts(ex * 0.75)
+            if abs(counts) < 80:
+                counts = 80 if ex > 0 else -80
+            self._log(f"战后原地：对准 x={hit['cx']} 偏差 {ex:+.0f}px → 转 {counts} counts")
+            self._rotate_camera(counts)
+            time.sleep(0.30)
+            new = find_hourglass(self.L.frame())
+            if not new:
+                # 可能转过了头：小步回转再看一眼
+                self._log("战后原地：对准后暂时丢失模板，回转半步重找")
+                self._rotate_camera(-(counts // 2) if abs(counts) >= 2 else (-60 if counts > 0 else 60))
+                time.sleep(0.28)
+                new = find_hourglass(self.L.frame())
+                if not new:
+                    return None
+            hit = new
+        return hit if abs(float(hit.get("cx", 0)) - HOURGLASS_CENTER_X) <= 150 else None
+
+    def claim_after_battle(self, cost: int = COST, category: str | None = None):
+        """战斗结束回世界后：原地退开、再走回沙漏，每步按 F，不重新传送。
+
+        实机（2026-12-22）：战斗结束站在沙漏中心，光柱和交互提示都隐藏；后退约 3s
+        再原路走回，第 10 个 0.25s 步按 F 打开领奖面板。成功返回 "claimed"；
+        后退/走回/视角找沙漏都失败时返回 None，调用方回退旧菜单→快速移动流程。
+        """
+        self._log("== 战后原地领奖（退开再走回 + 按 F）==")
+        try:
+            self.L.g.ensure_foreground()
+        except Exception:
+            pass
+        def is_claim_panel(txt: str) -> bool:
+            return ("可消耗精力领取" in txt or "消耗x30" in txt or "消耗x60" in txt)
+
+        def finish_panel(txt: str):
+            if not txt:
+                return None
+            if not is_claim_panel(txt):
+                self._log("战后原地：打开的是选阶面板而不是领奖面板 → ESC 回退")
+                self.L.press("esc")
+                time.sleep(0.8)
+                return None
+            self._log("战后原地：已打开领奖面板 → 选择档位并领取")
+            try:
+                self.L.save("postbattle_reward_panel")
+            except Exception:
+                pass
+            ok = self.claim_reward(open_panel=True, cost=cost)
+            return "claimed" if ok else None
+
+        try:
+            # 1) 战斗刚结束时人在沙漏中心，光柱/提示会隐藏：先原地按 F 试一次
+            self._log("战后原地：先原地按 F 试一次")
+            self._tap_f()
+            t = self.wait_until(lambda s: any(w in s for w in self.PANEL_WORDS),
+                                timeout=1.2, interval=0.35)
+            if not any(w in t for w in self.PANEL_WORDS):
+                # 2) 后退离开光柱，再原路小步走回；每步按 F（本次实测第 10 步开领奖面板）
+                self._log("战后原地：后退离开沙漏中心，每步按 F")
+                p = self._walk_dir_press_f("s", 3.0, pulse=0.25)
+                if not p:
+                    self._log("战后原地：原路按 W 走回沙漏，每步按 F")
+                    p = self._walk_dir_press_f("w", 5.0, pulse=0.25)
+                if not p:
+                    # 3) 后退/走回都没开面板：再用沙漏模板找位置做一次视角/走位兜底
+                    self._log("战后原地：后退与走回未开面板，转视角找沙漏兜底")
+                    hit = self._sweep_hourglass()
+                    if hit:
+                        hit = self._center_hourglass(hit)
+                    if hit:
+                        try:
+                            self.L.save("postbattle_hourglass_centered")
+                        except Exception:
+                            pass
+                        p = self._walk_and_press_f(budget=2.5)
+                t = p
+            if not any(w in t for w in self.PANEL_WORDS):
+                self._log("战后原地：未打开领奖面板 → 回退菜单重进领奖")
+                return None
+            return finish_panel(t)
+        except _stop.StopRequested:
+            raise
+        except Exception as e:  # noqa: BLE001
+            self._log("战后原地领奖异常：", repr(e))
+            return None
 
     def claim_reward(self, open_panel: bool = False, cost: int = COST) -> bool:
         """沙漏处领奖：面板选「消耗x30获取奖励」或「消耗x60获取2倍奖励」→ 点右下「领取奖励」→ 处理确认。
@@ -411,50 +748,51 @@ class Trainer:
         if "召唤马匹" not in t and "功能轮盘" not in t:
             self._log("历练：快速移动后没落地")
             return "no_landing"
-        # 走近沙漏（提示可能是「开启历练」，或上一轮遗留的「领取奖励」）
-        if "开启历练" not in t and "领取奖励" not in t:
+        # 到沙漏前后：交互提示在站进光柱后会消失，触发圈也很窄。参考 BetterGI
+        # WalkToPressF：小步靠近并每步按 F，直接等选阶/领奖面板出现，不再先读提示。
+        def is_panel(txt: str) -> bool:
+            return any(w in txt for w in self.PANEL_WORDS)
+
+        def is_claim_panel(txt: str) -> bool:
+            return ("可消耗精力领取" in txt or "消耗x30" in txt or "消耗x60" in txt)
+
+        if not is_panel(t):
+            self._log("沙漏交互：小步靠近并按 F 打开面板")
+            t = self.approach_hourglass_and_press_f(budget=2.5) or t
+        if not is_panel(t):
+            # 极少数画面 OCR 认不出：保留旧版“盲走等提示再按 F”兜底
             for _i in range(12):
                 _hold(self.L, "w", 0.2)
                 time.sleep(0.35)
                 t = self.text()
                 if "开启历练" in t or "领取奖励" in t:
                     break
-        if "领取奖励" in t and "开启历练" not in t:
+            if "开启历练" in t or "领取奖励" in t:
+                self._tap_f()
+                t = self.wait_until(is_panel, timeout=4.0, interval=0.4)
+        if not is_panel(t):
+            self._log("历练：走近并按 F 后没出现选阶/领奖面板", t[:80])
+            return "no_panel"
+
+        if is_claim_panel(t):
             self._log(f"沙漏处有未领奖励 → 先领（消耗 {cost} 精力）")
-            self.claim_reward(cost=cost)
-            if claim_only:
-                return "claimed"
-            t = self.wait_until(lambda s: "开启历练" in s, timeout=6)
-            if "开启历练" not in t:
-                for _i in range(4):
-                    _hold(self.L, "w", 0.2)
-                    time.sleep(0.35)
-                    t = self.text()
-                    if "开启历练" in t:
-                        break
-        if claim_only:
-            self._log("没有待领奖励")
-            return "no_reward"
-        if "开启历练" not in t:
-            self._log("历练：没走到光柱（没有『开启历练』提示）")
-            return "no_prompt"
-        self.L.g.key_down("f")
-        time.sleep(0.12)
-        self.L.g.key_up("f")
-        t = self.wait_until(lambda s: "进入历练" in s or "可消耗精力领取" in s, timeout=6)
-        if "可消耗精力领取" in t:
-            # F 打开的其实是领奖面板（提示文字没认出来）
             self.claim_reward(open_panel=True, cost=cost)
             if claim_only:
                 return "claimed"
-            t = self.wait_until(lambda s: "开启历练" in s, timeout=6)
-            if "开启历练" in t:
-                self.L.g.key_down("f")
-                time.sleep(0.12)
-                self.L.g.key_up("f")
-                t = self.wait_until(lambda s: "进入历练" in s, timeout=6)
+            # 领奖后仍在沙漏旁；小步靠近并按 F 打开选阶面板
+            t = self.approach_hourglass_and_press_f(budget=2.5) or self.text()
+            if is_claim_panel(t) and "进入历练" not in t:
+                self._log("历练：领奖后再次出现领奖面板，关闭并中止")
+                self.L.press("esc")
+                time.sleep(0.8)
+                return "no_reward"
+        elif claim_only:
+            self._log("没有待领奖励（打开的是选阶面板）")
+            self.L.press("esc")
+            time.sleep(0.8)
+            return "no_reward"
         if "进入历练" not in t:
-            self._log("历练：按 F 后没出现选阶面板", t[:80])
+            self._log("历练：面板不是选阶面板", t[:80])
             return "no_panel"
         st = read_stamina(t)
         self._log(f"选阶面板 精力：{st}")
@@ -537,15 +875,18 @@ class Trainer:
 
     def run(self, kind="实战锻炼", stage="一阶", runs=1, max_fight=180.0,
             strategy=None, reactive=False, dry=False, dump_dir=None, simple_mode=True,
-            cost: int = COST, category: str | None = None):
+            cost: int = COST, category: str | None = None, ensure_settings: bool = False):
         """跑 N 轮历练。返回 dict(summary)。dry=True 只导航到选阶面板前（当前实现仍会进入战斗，勿用）。
 
         kind = 4 类 20 个普通副本之一；category 可省略（自动按副本名归类）。
-        cost=30 单倍 / 60 双倍（每轮领奖扣对应精力）。simple_mode=True 时会先自检并
-        开启游戏「简化模式 + 五项辅助」，无法确认时中止（不按错误模式开打）。
+        cost=30 单倍 / 60 双倍（每轮领奖扣对应精力）。
+        simple_mode=True 用简化模式 AutoFight（默认）；ensure_settings=False（默认）
+        不进入游戏设置、不修改任何战斗选项，按游戏当前设置直接开打。只有显式
+        ensure_settings=True 才先自检并开启「简化模式 + 五项辅助」。
         """
         results = []
         t0 = time.time()
+        mode_checked = None
         cost = 60 if int(cost) == 60 else COST
         category = category or KIND_CATEGORY.get(kind)
         if kind not in SUPPORTED_KINDS or category not in DUNGEONS or kind not in DUNGEONS[category]:
@@ -554,7 +895,7 @@ class Trainer:
             self._log(msg)
             return {"results": ["kind_unsupported"], "stamina_before": read_stamina(self.text()),
                     "elapsed": round(time.time() - t0, 1), "error": msg}
-        if simple_mode and not dry:
+        if simple_mode and ensure_settings and not dry:
             from tasks.game_settings import ensure_simple_mode
             ms = ensure_simple_mode(self.L, enable=True, log=self._log)
             if not ms.get("ok"):
@@ -563,6 +904,10 @@ class Trainer:
                 return {"results": ["mode_unverified"], "stamina_before": None,
                         "elapsed": round(time.time() - t0, 1), "error": msg, "mode": ms}
             self._log("战斗设置自检通过：" + str(ms.get("summary", "")))
+            mode_checked = ms
+        elif simple_mode and not dry:
+            self._log("战斗设置：默认不调整（沿用当前游戏设置，不进入设置页；"
+                      "需要自动切换时请在任务页勾选或点「检查并开启简化模式+辅助」）")
         t = self.text()
         st = read_stamina(t)
         stamina_before = st
@@ -602,27 +947,44 @@ class Trainer:
                 break
             # 每轮打完立刻领奖：不领就再开一轮的话，上一轮的奖励会丢（实测：多轮时只领到最后一轮）
             try:
-                r2 = self.enter_battle(kind=kind, stage=stage, claim_only=True, cost=cost,
-                                       category=category)
-                self._log(f"第 {i+1} 轮领奖：{r2}")
-                results.append(f"claim:{r2}")
+                direct = self.claim_after_battle(cost=cost, category=category)
             except _stop.StopRequested:
                 raise
             except Exception as e:  # noqa: BLE001
-                self._log(f"第 {i+1} 轮领奖异常：{e}")
-                results.append("claim:error")
+                self._log(f"第 {i+1} 轮战后原地领奖异常：{e}")
+                direct = None
+            if direct:
+                self._log(f"第 {i+1} 轮领奖（战后原地）：{direct}")
+                results.append(f"claim:{direct}")
+            else:
+                self._log(f"第 {i+1} 轮：战后原地未完成，回退菜单重进领奖")
+                try:
+                    r2 = self.enter_battle(kind=kind, stage=stage, claim_only=True, cost=cost,
+                                           category=category)
+                    self._log(f"第 {i+1} 轮领奖：{r2}")
+                    results.append(f"claim:{r2}")
+                except _stop.StopRequested:
+                    raise
+                except Exception as e:  # noqa: BLE001
+                    self._log(f"第 {i+1} 轮领奖异常：{e}")
+                    results.append("claim:error")
             time.sleep(1.0)
         self._log(f"历练结束，用时 {time.time()-t0:.0f}s，结果 {results}")
-        return {"results": results, "stamina_before": stamina_before,
-                "elapsed": round(time.time() - t0, 1), "cost": cost}
+        out = {"results": results, "stamina_before": stamina_before,
+               "elapsed": round(time.time() - t0, 1), "cost": cost}
+        if mode_checked is not None:
+            out["mode"] = mode_checked
+        return out
 
 
 def run_training(g=None, kind="实战锻炼", stage="一阶", runs=1, max_fight=180.0,
                  strategy=None, reactive=False, dry=False, log=None, dump_dir=None,
-                 simple_mode=True, cost: int = COST, category: str | None = None):
+                 simple_mode=True, cost: int = COST, category: str | None = None,
+                 ensure_settings: bool = False):
     from sc.live import Live
     L = Live(game=g) if g is not None else Live()
     tr = Trainer(L, log=log)
     return tr.run(kind=kind, stage=stage, runs=runs, max_fight=max_fight,
                   strategy=strategy, reactive=reactive, dry=dry, dump_dir=dump_dir,
-                  simple_mode=simple_mode, cost=cost, category=category)
+                  simple_mode=simple_mode, cost=cost, category=category,
+                  ensure_settings=ensure_settings)

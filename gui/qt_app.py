@@ -922,17 +922,24 @@ class MainWindow(QMainWindow):
         self.btn_combat_check = QPushButton("检查并开启简化模式+辅助")
         self.btn_combat_check.clicked.connect(self.do_ensure_simple)
         row2c.addWidget(self.btn_combat_check)
-        self.lbl_combat_mode = QLabel("战斗模式：未知（开始历练前会自动自检）")
+        self.lbl_combat_mode = QLabel("战斗模式：默认沿用当前设置（不自动修改）")
         self.lbl_combat_mode.setObjectName("Muted")
         self.lbl_combat_mode.setWordWrap(True)
         row2c.addWidget(self.lbl_combat_mode, 1)
         cl2.addLayout(row2c)
+        row2d = QHBoxLayout()
+        self.cb_train_auto_settings = QCheckBox(
+            "开始前自动检查并开启简化模式+辅助（默认不调整，沿用当前设置）")
+        self.cb_train_auto_settings.setChecked(False)
+        row2d.addWidget(self.cb_train_auto_settings)
+        row2d.addStretch(1)
+        cl2.addLayout(row2d)
 
         hint2 = QLabel(
             "会执行：待办事项 → 历练 → 选择上面的分类/副本/阶数 → 前往 → 快速移动 → "
-            "走近光柱按 F → 进入历练 → 自动战斗 → 回世界。\n"
+            "走近光柱按 F → 进入历练 → 自动战斗 → 原地转视角找沙漏并走位领奖（找不到才回退菜单重进）。\n"
             "支持 4 类 20 个普通副本；已实测 实战锻炼·一阶、燃烧实验·一阶，其它副本/阶数待实机验证。"
-            "开始前会自动检查并开启「简化模式+辅助」，认不出所选副本或阶数会中止，不会换成默认档。\n"
+            "开始前默认不调整游戏战斗设置（沿用当前设置）；需要自动切换简化模式+辅助时，勾选上方选项或点左侧按钮。\n"
             "每次领奖扣 30 精力，双倍扣 60；进入战斗本身不扣。动机分析/资金筹集若没有快速移动会中止并回世界。")
         hint2.setObjectName("Muted")
         hint2.setWordWrap(True)
@@ -1888,8 +1895,8 @@ class MainWindow(QMainWindow):
         self.busy = busy
         for name in ("btn_daily", "btn_run", "btn_dry", "btn_run2", "btn_training", "btn_todo",
                      "btn_estate_now", "btn_detective_now", "btn_g_refresh", "btn_g_json",
-                     "btn_g_csv", "btn_g_import", "btn_combat_check", "btn_tp", "btn_vine",
-                     "btn_coffee", "btn_fast100", "btn_routes_run"):
+                     "btn_g_csv", "btn_g_import", "btn_combat_check", "cb_train_auto_settings",
+                     "btn_tp", "btn_vine", "btn_coffee", "btn_fast100", "btn_routes_run"):
             wdg = getattr(self, name, None)
             if wdg is not None:
                 wdg.setEnabled(not busy)
@@ -2236,11 +2243,15 @@ class MainWindow(QMainWindow):
         cost = 30
         if hasattr(self, "tr_reward"):
             cost = int(self.tr_reward.currentData() or 30)
+        ensure_settings = False
+        if hasattr(self, "cb_train_auto_settings"):
+            ensure_settings = bool(self.cb_train_auto_settings.isChecked())
 
         def task():
             from tasks.training import run_training
             res = run_training(g, kind=kind, stage=stage, runs=runs, cost=cost,
-                               category=category, log=self._log_any)
+                               category=category, log=self._log_any,
+                               ensure_settings=ensure_settings)
             mode = res.get("mode") if isinstance(res, dict) else None
             if isinstance(mode, dict):
                 self.bridge.combat_mode.emit(

@@ -211,6 +211,8 @@ def main() -> None:
                     help="历练领奖档：30 单倍 / 60 双倍（2 倍奖励）")
     ap.add_argument("--mode", default="simple", choices=["simple", "classic"],
                     help="自动战斗模式：simple 简化（默认）/ classic 旧 DSL 策略")
+    ap.add_argument("--auto-settings", action="store_true",
+                    help="历练开始前自动检查并开启简化模式+辅助（默认不进入设置、不修改战斗选项）")
     ap.add_argument("--claims", type=int, default=1,
                     help="活动自动领奖次数预算（红藤/咖啡 0~10；0=只玩不领；红藤单次=道具数×5 空闲行程，咖啡按结算页显示核对）")
     ap.add_argument("--speed", type=float, default=1.0)
@@ -382,7 +384,7 @@ def main() -> None:
         runs = int(args.arg) if args.arg.isdigit() else 1
         res = run_training(g, kind=args.kind, stage=args.stage, runs=runs,
                            cost=args.cost, strategy=args.script or None, dry=args.dry,
-                           log=print)
+                           log=print, ensure_settings=bool(args.auto_settings))
         print("training:", res)
     elif args.command == "teleport":
         from tasks.teleport import teleport_to

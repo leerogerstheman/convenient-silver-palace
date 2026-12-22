@@ -260,6 +260,81 @@ def test_claim_cost():
         vision.Ocr = real_ocr
 
 
+def test_hourglass_and_direct_claim():
+    print("[4b] hourglass detection + post-battle direct claim")
+    import cv2
+    import numpy as np
+    from tasks import training
+    # 沙漏模板匹配：把 far 模板贴到纯色画面已知位置，应该能找回中心附近
+    tpl = cv2.imread(training.HOURGLASS_TEMPLATE_DIR + r"\hourglass_far.png")
+    check(tpl is not None, "hourglass_far.png 模板可读")
+    frame = np.full((870, 1538, 3), 28, np.uint8)
+    fw, fh = int(tpl.shape[1] * 0.9), int(tpl.shape[0] * 0.9)
+    tt = cv2.resize(tpl, (fw, fh), interpolation=cv2.INTER_AREA)
+    px, py = 640, 350
+    frame[py:py + fh, px:px + fw] = tt
+    hit = training.find_hourglass(frame)
+    ecx, ecy = px + fw // 2, py + fh // 2
+    check(hit is not None and abs(hit["cx"] - ecx) <= 28 and abs(hit["cy"] - ecy) <= 28,
+          "沙漏模板定位到贴入位置附近", hit if hit else None)
+    check(training.find_hourglass(np.zeros((870, 1538, 3), np.uint8)) is None,
+          "空白画面不误判为沙漏")
+    check(training.camera_turn_counts(120) > 0 and training.camera_turn_counts(-120) < 0
+          and training.camera_turn_counts(99999) == 3200,
+          "视角偏差 → 鼠标 counts 方向/限幅", (training.camera_turn_counts(120),
+                                      training.camera_turn_counts(-120)))
+    # 原地领奖成功路径：原地按 F 没开 → 后退 → 走回按 F 开领奖面板；不走菜单传送
+    logs = []
+    live = FakeLive(["召唤马匹"])
+    tr = training.Trainer(live, log=lambda m: logs.append(str(m)))
+    tr.wait_until = lambda pred, timeout=10.0, interval=0.35: "召唤马匹"
+    walks = []
+    panel = "可消耗精力领取对应奖励 消耗x30获取奖励 领取奖励"
+    tr._walk_dir_press_f = lambda key, max_walk_s, pulse=0.1: (
+        walks.append((key, max_walk_s)) or (panel if key == "w" else ""))
+    calls = []
+    tr.claim_reward = lambda open_panel=False, cost=30: (calls.append((open_panel, cost)) or True)
+    r2 = tr.claim_after_battle(cost=30)
+    check(r2 == "claimed" and [w[0] for w in walks] == ["s", "w"] and calls == [(True, 30)],
+          "战后原地：先按 F，再后退 S→走回 W→按 F 开领奖面板（不传送）", (r2, walks, calls))
+    # 后退/走回/找沙漏都不成功 → None（调用方回退原流程）
+    tr2 = training.Trainer(FakeLive(["召唤马匹"]), log=lambda m: None)
+    tr2.wait_until = lambda pred, timeout=10.0, interval=0.35: "召唤马匹"
+    tr2._walk_dir_press_f = lambda key, max_walk_s, pulse=0.1: ""
+    tr2._sweep_hourglass = lambda: None
+    check(tr2.claim_after_battle(cost=30) is None, "找不到沙漏/开不了面板时返回 None 供回退")
+
+
+def test_default_no_settings_adjust():
+    print("[4c] training default keeps current game combat settings")
+    from tasks import training
+    import tasks.game_settings as gs
+    real_sleep = training.time.sleep
+    training.time.sleep = lambda *_: None
+    calls = []
+    orig = gs.ensure_simple_mode
+    gs.ensure_simple_mode = lambda *a, **k: (calls.append((a, k)) or {"ok": True, "summary": "simplified"})
+    try:
+        live = FakeLive(["召唤马匹 精力 120/240"])
+        tr = training.Trainer(live, log=lambda m: None)
+        tr.enter_battle = lambda **k: "stage_locked"
+        logs = []
+        tr.log = lambda *a: logs.append(" ".join(str(x) for x in a))
+        res = tr.run(kind="实战锻炼", stage="一阶", runs=1, dry=False, simple_mode=True)
+        check(not calls and not res.get("mode"),
+              "ensure_settings 默认 False → 不调用 ensure_simple_mode", (calls, res))
+        check(any("默认不调整" in x for x in logs), "日志明确写了默认不调整战斗设置", logs[:3])
+        tr2 = training.Trainer(FakeLive(["召唤马匹 精力 120/240"]), log=lambda m: None)
+        tr2.enter_battle = lambda **k: "stage_locked"
+        res2 = tr2.run(kind="实战锻炼", stage="一阶", runs=1, dry=False,
+                       simple_mode=True, ensure_settings=True)
+        check(len(calls) == 1 and res2.get("mode", {}).get("ok") is True,
+              "显式 ensure_settings=True → 才调用简化模式自检", (calls, res2))
+    finally:
+        training.time.sleep = real_sleep
+        gs.ensure_simple_mode = orig
+
+
 def test_shots_policy():
     print("[6] screenshot retention policy A")
     import tempfile
@@ -378,6 +453,9 @@ def test_gui():
               and w.tr_reward.itemData(1) == 60, "领奖档 30/60 可选")
         check(w.cb_combat_mode.count() == 2 and w.cb_combat_mode.itemData(0) is True
               and w.cb_combat_mode.itemData(1) is False, "自动战斗 简化/经典 可选")
+        check(hasattr(w, "cb_train_auto_settings") and not w.cb_train_auto_settings.isChecked()
+              and "默认不调整" in w.cb_train_auto_settings.text(),
+              "任务页自动切换简化模式默认不勾选")
         check(hasattr(w, "ed_tp") and hasattr(w, "btn_tp"), "工具页有地图传送输入/按钮")
         check(hasattr(w, "ed_launcher") and hasattr(w, "btn_launcher_save"),
               "设置页有启动器路径")
@@ -396,6 +474,7 @@ def test_gui():
 
 def main():
     for fn in (test_stop_gate, test_parse, test_no_stage_fallback, test_claim_cost,
+               test_hourglass_and_direct_claim, test_default_no_settings_adjust,
                test_shots_policy, test_gui):
         try:
             fn()

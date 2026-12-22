@@ -293,9 +293,11 @@ def test_task_page_actions():
         assert "auto" in [w.tr_stage.itemData(j) for j in range(w.tr_stage.count())]
 
         training_calls = []
-        def fake_training(g, kind="实战锻炼", stage="一阶", runs=1, cost=30, category=None, log=None):
+        def fake_training(g, kind="实战锻炼", stage="一阶", runs=1, cost=30, category=None,
+                          log=None, ensure_settings=False):
             training_calls.append({"g": g, "kind": kind, "stage": stage, "runs": runs,
-                                   "cost": cost, "category": category, "log": bool(log)})
+                                   "cost": cost, "category": category, "log": bool(log),
+                                   "ensure_settings": bool(ensure_settings)})
             return {"results": ["finished"], "mode": {"ok": True, "summary": "简化模式已开启"}}
         stack.enter_context(mock.patch.object(tasks.training, "run_training", fake_training))
 
@@ -309,6 +311,12 @@ def test_task_page_actions():
         assert training_calls and training_calls[-1]["kind"] == "实战锻炼"
         assert training_calls[-1]["category"] == "日常筹备"
         assert training_calls[-1]["stage"] == "一阶" and training_calls[-1]["runs"] == 1 and training_calls[-1]["cost"] == 30
+        assert training_calls[-1]["ensure_settings"] is False, training_calls[-1]
+        assert hasattr(w, "cb_train_auto_settings") and w.cb_train_auto_settings.isChecked() is False
+        w.cb_train_auto_settings.setChecked(True)
+        w.btn_training.click()
+        assert training_calls[-1]["ensure_settings"] is True, training_calls[-1]
+        w.cb_train_auto_settings.setChecked(False)
 
         # Change every control: category → its dungeon, stage, runs, double reward.
         w.tr_category.setCurrentIndex(w.tr_category.findData("潜质探索"))

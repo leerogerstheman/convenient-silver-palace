@@ -192,18 +192,21 @@ EN: dict[str, str] = {
     "单倍 · 扣 30 精力": "Single · 30 stamina",
     "双倍 · 扣 60 精力（2 倍奖励）": "Double · 60 stamina (2×)",
     "检查并开启简化模式+辅助": "Check and enable Simplified mode + assists",
-    "战斗模式：未知（开始历练前会自动自检）":
-        "Combat mode: unknown (checked automatically before training)",
+    "战斗模式：默认沿用当前设置（不自动修改）":
+        "Combat mode: current game settings kept (no automatic change)",
+    "开始前自动检查并开启简化模式+辅助（默认不调整，沿用当前设置）":
+        "Check and enable Simplified mode + assists before each run (off by default; keep current settings)",
     "会执行：待办事项 → 历练 → 选择上面的分类/副本/阶数 → 前往 → 快速移动 → "
-    "走近光柱按 F → 进入历练 → 自动战斗 → 回世界。\n"
+    "走近光柱按 F → 进入历练 → 自动战斗 → 原地转视角找沙漏并走位领奖（找不到才回退菜单重进）。\n"
     "支持 4 类 20 个普通副本；已实测 实战锻炼·一阶、燃烧实验·一阶，其它副本/阶数待实机验证。"
-    "开始前会自动检查并开启「简化模式+辅助」，认不出所选副本或阶数会中止，不会换成默认档。\n"
+    "开始前默认不调整游戏战斗设置（沿用当前设置）；需要自动切换简化模式+辅助时，勾选上方选项或点左侧按钮。\n"
     "每次领奖扣 30 精力，双倍扣 60；进入战斗本身不扣。动机分析/资金筹集若没有快速移动会中止并回世界。":
         "Flow: To-Do → Training → pick the category/dungeon/stage above → Go → Quick Move → "
-        "approach the pillar and press F → enter training → auto combat → back to world.\n"
+        "approach the pillar and press F → enter training → auto combat → rotate the camera and walk to the hourglass "
+        "to claim (falling back to menu navigation only if not found).\n"
         "Supports 4 categories and 20 normal dungeons; Combat Training · Stage 1 and Combustion Experiment · Stage 1 "
-        "are live-tested, other dungeons/stages are pending. Simplified mode + assists are enabled before combat; "
-        "if the chosen dungeon/stage cannot be recognized, the run aborts rather than using a default.\n"
+        "are live-tested, other dungeons/stages are pending. Game combat settings are left untouched by default; "
+        "tick the option above or press the button on the left to switch to Simplified mode + assists automatically.\n"
         "Each claim costs 30 stamina (60 for double); entering combat alone costs none. Motive Analysis / Fund Raising "
         "abort and return to the world if Quick Move is not unlocked.",
     "单独执行：地产收益 · 侦探行令": "One-off: Property income · Detective Warrant",
