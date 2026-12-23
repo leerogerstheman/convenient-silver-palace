@@ -198,13 +198,13 @@ EN: dict[str, str] = {
         "Check and enable Simplified mode + assists before each run (off by default; keep current settings)",
     "会执行：待办事项 → 历练 → 选择上面的分类/副本/阶数 → 前往 → 快速移动 → "
     "走近光柱按 F → 进入历练 → 自动战斗 → 原地转视角找沙漏并走位领奖（找不到才回退菜单重进）。\n"
-    "支持 4 类 20 个普通副本；已实测 实战锻炼·一阶、燃烧实验·一阶，其它副本/阶数待实机验证。"
+    "支持 4 类 24 个普通副本；已实测 实战锻炼·一阶、动机分析·一阶、燃烧实验·一阶，其它副本/阶数待实机验证。"
     "开始前默认不调整游戏战斗设置（沿用当前设置）；需要自动切换简化模式+辅助时，勾选上方选项或点左侧按钮。\n"
     "每次领奖扣 30 精力，双倍扣 60；进入战斗本身不扣。动机分析/资金筹集若没有快速移动会中止并回世界。":
         "Flow: To-Do → Training → pick the category/dungeon/stage above → Go → Quick Move → "
         "approach the pillar and press F → enter training → auto combat → rotate the camera and walk to the hourglass "
         "to claim (falling back to menu navigation only if not found).\n"
-        "Supports 4 categories and 20 normal dungeons; Combat Training · Stage 1 and Combustion Experiment · Stage 1 "
+        "Supports 4 categories and 24 normal dungeons; Combat Training · Stage 1, Motive Analysis · Stage 1 and Combustion Experiment · Stage 1 "
         "are live-tested, other dungeons/stages are pending. Game combat settings are left untouched by default; "
         "tick the option above or press the button on the left to switch to Simplified mode + assists automatically.\n"
         "Each claim costs 30 stamina (60 for double); entering combat alone costs none. Motive Analysis / Fund Raising "
@@ -306,10 +306,10 @@ EN: dict[str, str] = {
     "当前区域：传送到图钉→地图SIFT定位→走近附近采集物→按 F 拾取；到 3 个停（不跨区；只按 WASD/F，不点购买/领奖）":
         "Current region: teleport to a pin → SIFT map localization → walk to nearby plants → press F; stops at 3 (never crosses regions; only WASD/F, never buys/claims)",
     "历练刷精力": "Training · spend stamina",
-    "使用任务页所选分类/副本/阶数/轮数/领奖档；支持 4 类 20 个副本；仅领奖扣精力":
-        "Uses the category/dungeon/stage/runs/reward chosen on the Tasks page; 4 categories, 20 dungeons; only claiming costs stamina",
-    "使用待办页所选分类/副本/阶数/轮数/领奖档；支持 4 类 20 个副本；仅领奖扣精力":
-        "Uses the category/dungeon/stage/runs/reward chosen on the Tasks page; 4 categories, 20 dungeons; only claiming costs stamina",
+    "使用任务页所选分类/副本/阶数/轮数/领奖档；支持 4 类 24 个副本；仅领奖扣精力":
+        "Uses the category/dungeon/stage/runs/reward chosen on the Tasks page; 4 categories, 24 dungeons; only claiming costs stamina",
+    "使用待办页所选分类/副本/阶数/轮数/领奖档；支持 4 类 24 个副本；仅领奖扣精力":
+        "Uses the category/dungeon/stage/runs/reward chosen on the Tasks page; 4 categories, 24 dungeons; only claiming costs stamina",
     "探索截图": "Explore screenshots",
     "打开每个面板并截图，用于补全流程": "Open every panel and screenshot it to complete the flow",
     "战斗探测": "Combat probe",

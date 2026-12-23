@@ -987,13 +987,10 @@ class MainWindow(QMainWindow):
         prev = self.tr_kind.currentData()
         self.tr_kind.blockSignals(True)
         self.tr_kind.clear()
-        no_quick = {"动机分析", "资金筹集"} if cat == "日常筹备" else set()
         for name in names:
-            if name in no_quick:
-                label = T(name) + T("（快速移动未解锁）")
-            else:
-                label = T(name)
-            self.tr_kind.addItem(label, name)
+            # 快速移动是否解锁取决于账号进度（首次手动到入口后解锁），
+            # 不能写死成固定副本；未解锁时由运行时 no_quickmove 提示并跳过。
+            self.tr_kind.addItem(T(name), name)
         if prev:
             i = self.tr_kind.findData(prev)
             if i >= 0:

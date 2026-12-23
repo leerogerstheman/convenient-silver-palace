@@ -234,6 +234,36 @@ def test_no_stage_fallback():
         check(clicked5 and -4 in live5.scrolls
               and any(c[:2] == (699, 642) for c in live5.clicks),
               "首屏按钮不可见时下滚列表再点同列 前往", (live5.scrolls, live5.clicks))
+
+        # 行装整顿：横向卡片条，第二屏的副本要拖动后才能点到
+        class DragFakeLive(FakeLive):
+            def __init__(self):
+                super().__init__()
+                self.drags = []
+                self.view = 0
+                self.views = [
+                    [("狼王的狩猎", 1.0, (444, 249, 98, 24)),
+                     ("前往", 1.0, (519, 664, 42, 23))],
+                    [("逃犯的计谋", 1.0, (1104, 249, 98, 24)),
+                     ("前往", 1.0, (1182, 664, 42, 23))],
+                ]
+
+            def texts(self, *a, **kw):
+                return list(self.views[self.view])
+
+            def drag(self, x1, y1, x2, y2, duration=0.4):
+                self.drags.append((x1, y1, x2, y2))
+                if x2 < x1:
+                    self.view = min(len(self.views) - 1, self.view + 1)
+                else:
+                    self.view = max(0, self.view - 1)
+
+        live6 = DragFakeLive()
+        tr6 = training.Trainer(live6, log=lambda m: logs.append(str(m)))
+        clicked6 = tr6._click_dungeon_card("逃犯的计谋")
+        check(clicked6 and (1203, 675, "left") in live6.clicks
+              and any(d[2] < d[0] for d in live6.drags),
+              "行装整顿横向拖动后点第二屏副本的 前往", (live6.drags, live6.clicks))
     finally:
         training.time.sleep = real_sleep
 
@@ -469,16 +499,17 @@ def test_gui():
               "历练分类下拉 4 类", (getattr(w, "tr_category", None) and w.tr_category.count()))
         check(w.tr_kind.currentData() == "实战锻炼" and w.tr_kind.count() == 3,
               "默认 日常筹备·实战锻炼（3 项）")
-        check("未解锁" in w.tr_kind.itemText(1) + w.tr_kind.itemText(2),
-              "动机分析/资金筹集标注快速移动未解锁且仍可选（手动跑一次后可用）")
+        check(all("未解锁" not in w.tr_kind.itemText(i) for i in range(w.tr_kind.count())),
+              "副本下拉不写死快速移动解锁状态（运行时 no_quickmove 兜底）")
         w.tr_category.setCurrentIndex(w.tr_category.findData("潜质探索"))
         check(w.tr_kind.count() == 7 and w.tr_kind.currentData() == "燃烧实验"
               and w.tr_category.currentData() == "潜质探索",
               "切到潜质探索 → 7 个副本（燃烧实验…）",
               (w.tr_kind.count(), w.tr_kind.currentData()))
         w.tr_category.setCurrentIndex(w.tr_category.findData("行装整顿"))
-        check(w.tr_kind.count() == 4 and w.tr_kind.currentData() == "狼王的狩猎",
-              "行装整顿 4 个副本", (w.tr_kind.count(), w.tr_kind.currentData()))
+        check(w.tr_kind.count() == 8 and w.tr_kind.currentData() == "狼王的狩猎",
+              "行装整顿 8 个副本（含异国的挑战、骑士的决斗、飞驰的灯影、逃犯的计谋）",
+              (w.tr_kind.count(), w.tr_kind.currentData()))
         w.tr_category.setCurrentIndex(w.tr_category.findData("手法积累"))
         check(w.tr_kind.count() == 6 and w.tr_kind.currentData() == "英雄的道路",
               "手法积累 6 个副本", (w.tr_kind.count(), w.tr_kind.currentData()))

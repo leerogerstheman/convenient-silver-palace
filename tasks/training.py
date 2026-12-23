@@ -35,7 +35,8 @@ KINDS = {"实战锻炼": 699, "动机分析": 1003, "资金筹集": 1307}   # �
 DUNGEONS = {
     "日常筹备": ("实战锻炼", "动机分析", "资金筹集"),
     "潜质探索": ("燃烧实验", "凝结实验", "电激实验", "重力实验", "辐射实验", "纯化实验", "腐化实验"),
-    "行装整顿": ("狼王的狩猎", "督察的管制", "乱党的骚动", "滚石的炮火"),
+    "行装整顿": ("狼王的狩猎", "督察的管制", "乱党的骚动", "滚石的炮火",
+                 "异国的挑战", "骑士的决斗", "飞驰的灯影", "逃犯的计谋"),
     "手法积累": ("英雄的道路", "护卫的刚韧", "凶手的执意", "亡者的谕示", "救星的援手", "证人的裁决"),
 }
 CATEGORIES = tuple(DUNGEONS)
@@ -235,26 +236,17 @@ class Trainer:
     def _click_dungeon_card(self, name: str) -> bool:
         """在当前分类页面按 OCR 找到副本标题，点同一张卡下方的那个「前往」。
 
-        实机（2026-12-23）：潜质探索是 3 列多行卡片，标题在卡片上方、按钮在卡片
-        底部；按「最近的 前往」配对会点到上一行卡片的按钮（如点重力实验却进了
-        燃烧实验）。必须只配对标题下方、同一列的按钮。潜质探索第 3 行的腐化实验
-        首屏按钮被列表视口裁掉，需要向下滚动才能看到，所以找不到时逐屏下滚。
+        实机（2026-12-23）：
+        * 潜质探索是 3 列多行卡片，标题在卡片上方、按钮在卡片底部；按「最近的
+          前往」配对会点到上一行卡片的按钮（如点重力实验却进了燃烧实验）。
+          必须只配对标题下方、同一列的按钮；腐化实验首屏按钮被裁掉，需要下滚。
+        * 行装整顿是横向卡片条（8 张，一屏 4 张），只能左右拖动；鼠标移到
+          卡片区向左/向右拖，每次约移动一张卡。
         """
         want = name.replace(" ", "")
+        strip = KIND_CATEGORY.get(name) == "行装整顿" and hasattr(self.L, "drag")
 
-        def scroll(notches):
-            fn = getattr(self.L, "scroll", None)
-            if fn is not None:
-                try:
-                    fn(800, 500, notches)
-                    time.sleep(0.5)
-                except Exception:
-                    time.sleep(0.7)
-            else:
-                time.sleep(0.7)
-
-        scroll(20)  # 先回到列表顶部，避免上次调用留下的滚动位置
-        for attempt in range(8):
+        def find_go():
             ents = []
             try:
                 ents = self.L.texts()
@@ -280,11 +272,70 @@ class Trainer:
                     d = (gcx - tcx) ** 2 + (gcy - tcy) ** 2
                     if best is None or d < best[0]:
                         best = (d, (gcx, gcy))
+            return best
+
+        def click(best):
+            self._log(f"副本「{name}」的 前往 @ {best[1]}（距标题 {best[0] ** 0.5:.0f}px）")
+            self.L.click(*best[1])
+            time.sleep(1.1)
+            return True
+
+        def scroll(notches):
+            fn = getattr(self.L, "scroll", None)
+            if fn is not None:
+                try:
+                    fn(800, 500, notches)
+                    time.sleep(0.5)
+                except Exception:
+                    time.sleep(0.7)
+            else:
+                time.sleep(0.7)
+
+        if strip:
+            # 当前页先找：游戏会保留上次拖动位置，同一张卡可直接命中。
+            best = find_go()
             if best:
-                self._log(f"副本「{name}」的 前往 @ {best[1]}（距标题 {best[0] ** 0.5:.0f}px）")
-                self.L.click(*best[1])
-                time.sleep(1.1)
-                return True
+                return click(best)
+
+            def drag(direction):
+                x1, x2 = (650, 1150) if direction > 0 else (1150, 650)
+                try:
+                    self.L.drag(x1, 480, x2, 480, duration=0.6)
+                    time.sleep(2.0)  # 卡片条有惯性/吸附动画，等它停稳再 OCR
+                except Exception:
+                    time.sleep(0.7)
+
+            def at_leftmost():
+                try:
+                    ents = self.L.texts()
+                except Exception:
+                    return False
+                for ent in ents:
+                    tt = str(ent[0]).strip().replace(" ", "")
+                    box = ent[-1]
+                    if tt == "狼王的狩猎" and box[0] < 520 and box[1] < 320:
+                        return True
+                return False
+
+            # 拖回最左（每次约一张卡；最多 6 次，避免从保留位置开始漏掉前几张）。
+            for _ in range(6):
+                if at_leftmost():
+                    break
+                drag(1)
+            for attempt in range(7):
+                best = find_go()
+                if best:
+                    return click(best)
+                if attempt < 6:
+                    drag(-1)
+            self._log(f"没找到副本「{name}」的标题/前往按钮（横向卡片条移动后仍未见）")
+            return False
+
+        scroll(20)  # 先回到列表顶部，避免上次调用留下的滚动位置
+        for attempt in range(8):
+            best = find_go()
+            if best:
+                return click(best)
             if attempt < 7:
                 scroll(-4)  # 按钮被视图裁掉 / 目标在下一屏
         self._log(f"没找到副本「{name}」的标题/前往按钮（当前页面可能有变动）")
@@ -735,7 +786,7 @@ class Trainer:
         cost = 60 if int(cost) == 60 else COST
         category = category or KIND_CATEGORY.get(kind)
         if kind not in SUPPORTED_KINDS or category not in DUNGEONS or kind not in DUNGEONS[category]:
-            self._log(f"历练：不支持的副本「{kind}」（分类 {category}）；只支持 4 类 20 个普通副本")
+            self._log(f"历练：不支持的副本「{kind}」（分类 {category}）；只支持 4 类 24 个普通副本")
             return "kind_unsupported"
         if not self.goto_todo_lilian(category):
             return "no_todo"
@@ -907,7 +958,7 @@ class Trainer:
             cost: int = COST, category: str | None = None, ensure_settings: bool = False):
         """跑 N 轮历练。返回 dict(summary)。dry=True 只导航到选阶面板前（当前实现仍会进入战斗，勿用）。
 
-        kind = 4 类 20 个普通副本之一；category 可省略（自动按副本名归类）。
+        kind = 4 类 24 个普通副本之一；category 可省略（自动按副本名归类）。
         cost=30 单倍 / 60 双倍（每轮领奖扣对应精力）。
         simple_mode=True 用简化模式 AutoFight（默认）；ensure_settings=False（默认）
         不进入游戏设置、不修改任何战斗选项，按游戏当前设置直接开打。只有显式
@@ -921,7 +972,7 @@ class Trainer:
         category = category or KIND_CATEGORY.get(kind)
         if kind not in SUPPORTED_KINDS or category not in DUNGEONS or kind not in DUNGEONS[category]:
             msg = (f"历练：不支持的副本「{kind}」（分类 {category}）；"
-                   "只支持 日常筹备/潜质探索/行装整顿/手法积累 的 20 个普通副本，重案回顾暂不支持")
+                   "只支持 日常筹备/潜质探索/行装整顿/手法积累 的 24 个普通副本，重案回顾暂不支持")
             self._log(msg)
             return {"results": ["kind_unsupported"], "stamina_before": read_stamina(self.text()),
                     "elapsed": round(time.time() - t0, 1), "error": msg}
