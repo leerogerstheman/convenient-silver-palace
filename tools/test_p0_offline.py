@@ -158,12 +158,13 @@ def test_no_stage_fallback():
                  "进入历练")
         live = FakeLive(
             ["召唤马匹 开启历练 48/240"] + [panel] * 8,
+            # 实机卡片布局：标题在上、同列的「前往」在卡片底部
             entries=[("实战锻炼", 1.0, (600, 500, 80, 24)),
-                     ("前往", 1.0, (1220, 500, 45, 26)),
-                     ("资金筹集", 1.0, (600, 370, 80, 24)),
-                     ("前往", 1.0, (1220, 370, 45, 26)),
-                     ("动机分析", 1.0, (600, 630, 80, 24)),
-                     ("前往", 1.0, (1220, 630, 45, 26))],
+                     ("前往", 1.0, (618, 556, 45, 26)),
+                     ("资金筹集", 1.0, (900, 500, 80, 24)),
+                     ("前往", 1.0, (918, 556, 45, 26)),
+                     ("动机分析", 1.0, (1200, 500, 80, 24)),
+                     ("前往", 1.0, (1218, 556, 45, 26))],
             frame=frame)
         waits = iter(["快速移动 | 前往", "召唤马匹", "召唤马匹", panel])
         logs = []
@@ -172,8 +173,8 @@ def test_no_stage_fallback():
         tr.wait_until = lambda pred, timeout=10.0, interval=0.8: next(waits, panel)
         res = tr.enter_battle(kind="实战锻炼", stage="二阶")
         check(res == "stage_locked", "所选二阶上锁 → stage_locked（不进入）", res)
-        check((1242, 513, "left") in live.clicks,
-              "先按 OCR 配对点「实战锻炼」同排的 前往（不是资金筹集那排）", live.clicks)
+        check((640, 569, "left") in live.clicks,
+              "按 OCR 配对点「实战锻炼」自己卡片下方的 前往（不是别的卡）", live.clicks)
         check(not any(c[:2] == training.STAGE_XY[s] for c in live.clicks
                       for s in ("一阶", "二阶", "三阶")),
               "上锁/未选定时没有点任何阶位行", live.clicks)
@@ -195,6 +196,44 @@ def test_no_stage_fallback():
         chosen3, err3 = tr3.choose_stage("实战锻炼", "一阶")
         check(chosen3 is None and err3 == "no_stage" and not live3.clicks,
               "检测不到已解锁行 → no_stage 且不点击", (chosen3, err3, live3.clicks))
+
+        # 实机多行卡片：自动配对必须排除标题上方的上一行按钮
+        live4 = FakeLive([], entries=[
+            ("前往", 1.0, (676, 358, 45, 28)),
+            ("亡者的谕示", 1.0, (623, 416, 98, 24)),
+            ("前往", 1.0, (676, 524, 45, 27)),
+        ])
+        tr4 = training.Trainer(live4, log=lambda m: logs.append(str(m)))
+        clicked4 = tr4._click_dungeon_card("亡者的谕示")
+        check(clicked4 and (698, 537, "left") in live4.clicks,
+              "多行卡片点自己下方的 前往，不点上方的上一行按钮", live4.clicks)
+
+        # 潜质探索第 3 行：按钮在首屏视口外 → 下滚后配对同列按钮
+        class ScrollFakeLive(FakeLive):
+            def __init__(self):
+                super().__init__()
+                self.scrolls = []
+                self.views = [
+                    [("腐化实验", 1.0, (643, 583, 77, 25)),
+                     ("前往", 1.0, (676, 524, 45, 27))],
+                    [("腐化实验", 1.0, (642, 521, 80, 27)),
+                     ("前往", 1.0, (677, 628, 44, 28))],
+                ]
+
+            def texts(self, *a, **kw):
+                return list(self.views[0])
+
+            def scroll(self, x, y, notches):
+                self.scrolls.append(notches)
+                if notches < 0 and len(self.views) > 1:
+                    self.views.pop(0)
+
+        live5 = ScrollFakeLive()
+        tr5 = training.Trainer(live5, log=lambda m: logs.append(str(m)))
+        clicked5 = tr5._click_dungeon_card("腐化实验")
+        check(clicked5 and -4 in live5.scrolls
+              and any(c[:2] == (699, 642) for c in live5.clicks),
+              "首屏按钮不可见时下滚列表再点同列 前往", (live5.scrolls, live5.clicks))
     finally:
         training.time.sleep = real_sleep
 

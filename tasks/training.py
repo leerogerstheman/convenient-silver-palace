@@ -233,9 +233,28 @@ class Trainer:
         return "破幕" in t and "侦探行令" in t
 
     def _click_dungeon_card(self, name: str) -> bool:
-        """在当前分类页面按 OCR 找到副本标题，点最近的那个「前往」（不再用旧固定坐标）。"""
+        """在当前分类页面按 OCR 找到副本标题，点同一张卡下方的那个「前往」。
+
+        实机（2026-12-23）：潜质探索是 3 列多行卡片，标题在卡片上方、按钮在卡片
+        底部；按「最近的 前往」配对会点到上一行卡片的按钮（如点重力实验却进了
+        燃烧实验）。必须只配对标题下方、同一列的按钮。潜质探索第 3 行的腐化实验
+        首屏按钮被列表视口裁掉，需要向下滚动才能看到，所以找不到时逐屏下滚。
+        """
         want = name.replace(" ", "")
-        for _ in range(6):
+
+        def scroll(notches):
+            fn = getattr(self.L, "scroll", None)
+            if fn is not None:
+                try:
+                    fn(800, 500, notches)
+                    time.sleep(0.5)
+                except Exception:
+                    time.sleep(0.7)
+            else:
+                time.sleep(0.7)
+
+        scroll(20)  # 先回到列表顶部，避免上次调用留下的滚动位置
+        for attempt in range(8):
             ents = []
             try:
                 ents = self.L.texts()
@@ -254,6 +273,10 @@ class Trainer:
                 tcx, tcy = tb[0] + tb[2] // 2, tb[1] + tb[3] // 2
                 for gb in gos:
                     gcx, gcy = gb[0] + gb[2] // 2, gb[1] + gb[3] // 2
+                    # 同一张卡：按钮在标题下方，且位于同一列；多行卡片中
+                    # 上一行的按钮虽然离标题更近，但它在标题上方，必须排除。
+                    if gcy <= tcy or abs(gcx - tcx) > 120:
+                        continue
                     d = (gcx - tcx) ** 2 + (gcy - tcy) ** 2
                     if best is None or d < best[0]:
                         best = (d, (gcx, gcy))
@@ -262,7 +285,8 @@ class Trainer:
                 self.L.click(*best[1])
                 time.sleep(1.1)
                 return True
-            time.sleep(0.7)
+            if attempt < 7:
+                scroll(-4)  # 按钮被视图裁掉 / 目标在下一屏
         self._log(f"没找到副本「{name}」的标题/前往按钮（当前页面可能有变动）")
         return False
 
