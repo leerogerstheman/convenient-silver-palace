@@ -1,4 +1,4 @@
-"""Convenient Silver Palace (CSP) - CLI entry point (v0.1 Beta).
+"""Convenient Silver Palace (CSP) - CLI entry point (v0.2 Beta dev).
 
 Usage:
   python main.py selftest          # 环境自检（窗口/截图/OCR/管理员/输入）
@@ -92,7 +92,7 @@ def cmd_selftest(g: Game) -> None:
     from sc.actions import Actions
 
     print("=" * 60)
-    print("Convenient Silver Palace (CSP) 自检 · v0.1 Beta")
+    print("Convenient Silver Palace (CSP) 自检 · v0.2 Beta (dev)")
     print("=" * 60)
     print(f"管理员: {is_admin()}   (游戏是管理员进程，鼠标注入需要管理员)")
     x, y, w, h = g.client()
@@ -197,7 +197,7 @@ def main() -> None:
     ap = argparse.ArgumentParser(description="Convenient Silver Palace (CSP) daily assistant")
     ap.add_argument("command", nargs="?", default="selftest",
                     choices=["selftest", "shot", "ocr", "daily", "explore", "combat_probe",
-                             "combat_watch", "combat_monitor", "estate", "launch", "autofight", "gacha", "training", "roaming", "fast100", "teleport", "gather", "combat_mode", "record_move", "play_move", "map", "vine", "coffee",
+                             "combat_watch", "combat_monitor", "estate", "launch", "autofight", "gacha", "training", "roaming", "fast100", "teleport", "gather", "combat_mode", "record_move", "play_move", "map", "vine", "coffee", "hotel",
                              "gucia", "routes", "route_run", "route_plan", "route_record",
                              "record", "replay", "pad", "elevate", "admin"])
     ap.add_argument("arg", nargs="?", default="")
@@ -230,6 +230,12 @@ def main() -> None:
     ap.add_argument("--need", type=int, default=-1, help="route_run 最多拾取次数（-1=按预设）")
     ap.add_argument("--targets", default="",
                     help="route_record 指定站点 target id（逗号分隔，按顺序录制；省略=该图钉周围全部）")
+    ap.add_argument("--difficulty", type=int, default=1, choices=[1, 2, 3, 4],
+                    help="hotel：难度 I~IV（默认 1）")
+    ap.add_argument("--rooms", type=int, default=1,
+                    help="hotel：本次结算前通关的房间数 1~12（默认 1）")
+    ap.add_argument("--hotel-runs", type=int, default=1,
+                    help="hotel：连续刷取次数（默认 1）")
     args = ap.parse_args()
 
     if args.command == "elevate":
@@ -244,7 +250,7 @@ def main() -> None:
         return
     if args.command in ("daily", "training", "roaming", "fast100", "gacha", "autofight", "teleport", "gather",
                         "combat_mode", "launch", "record_move", "play_move", "combat_probe",
-                        "combat_watch", "combat_monitor", "explore", "vine", "coffee",
+                        "combat_watch", "combat_monitor", "explore", "vine", "coffee", "hotel",
                         "route_run", "route_record"):
         # 截图保留策略（方案 A）：程序启动时清理超过 keep_days 的程序生成截图
         try:
@@ -522,6 +528,20 @@ def main() -> None:
         claims = max(0, min(10, int(args.claims)))
         res = run_coffee(Live(game=g), log=print, claims=claims, enter=True, exit_world=True)
         print("coffee:", res)
+    elif args.command == "hotel":
+        from tasks.hotel import run_hotel
+        from sc.live import Live
+        if not is_admin():
+            print("希尔伯特旅馆自动化需要管理员权限（游戏以管理员运行）。")
+            if relaunch_admin():
+                return
+            return
+        tier = int(args.arg) if args.arg.isdigit() else 1
+        res = run_hotel(Live(game=g), log=print, tier=tier,
+                        difficulty=max(1, min(4, int(args.difficulty))),
+                        rooms=max(1, min(12, int(args.rooms))),
+                        runs=max(1, min(5, int(args.hotel_runs))))
+        print("hotel:", res)
     elif args.command == "launch":
         # 已注册计划任务（最高权限）→ 无弹窗启动；没注册过则请求 UAC 注册一次
         r = subprocess.run(["schtasks", "/Query", "/TN", "SilverPalaceAutoLaunch"],

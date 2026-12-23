@@ -42,8 +42,8 @@ def main() -> None:
     w.show()
     app.processEvents()
     os.makedirs(os.path.join(ROOT, "shots"), exist_ok=True)
-    pages = [(0, "overview"), (1, "daily"), (2, "tasks"), (3, "gacha"),
-             (4, "tools"), (6, "log"), (7, "settings")]
+    pages = [(0, "overview"), (1, "daily"), (2, "gacha"), (3, "independent"),
+             (4, "log"), (5, "settings")]
     for idx, name in pages:
         w.goto(idx)
         app.processEvents()

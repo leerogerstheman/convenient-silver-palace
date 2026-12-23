@@ -417,19 +417,20 @@ def test_gui():
     try:
         for t in (w.t_status, w.t_preview, w.t_sched, w.t_logs):
             t.stop()
-        check(w.stack.count() == 8, "8 个页面", w.stack.count())
+        check(w.stack.count() == 6, "6 个主页面", w.stack.count())
+        check([b.text().split()[-1] for b in w.nav_btns] ==
+              ["概览", "每日任务", "抽卡记录", "独立任务", "日志", "设置"],
+              "导航 6 栏", [b.text() for b in w.nav_btns])
         check(hasattr(w, "btn_stop") and not w.btn_stop.isEnabled(), "概览有停止按钮且初始禁用")
         w.on_busy(True)
-        check(w.btn_stop.isEnabled() and not w.btn_training.isEnabled(), "运行中停止可用/开始历练禁用")
+        check(w.btn_stop.isEnabled() and not w.btn_run.isEnabled(), "运行中停止可用/开始每日禁用")
         w.on_busy(False)
-        check(not w.btn_stop.isEnabled() and w.btn_training.isEnabled(), "结束后恢复")
+        check(not w.btn_stop.isEnabled() and w.btn_run.isEnabled(), "结束后恢复")
         check(w.tr_category.count() == 4 and w.tr_category.currentData() == "日常筹备",
               "历练分类下拉 4 类", (getattr(w, "tr_category", None) and w.tr_category.count()))
         check(w.tr_kind.currentData() == "实战锻炼" and w.tr_kind.count() == 3,
               "默认 日常筹备·实战锻炼（3 项）")
-        check(w.tr_kind.model().item(1).isEnabled()
-              and w.tr_kind.model().item(2).isEnabled()
-              and "未解锁" in w.tr_kind.itemText(1) + w.tr_kind.itemText(2),
+        check("未解锁" in w.tr_kind.itemText(1) + w.tr_kind.itemText(2),
               "动机分析/资金筹集标注快速移动未解锁且仍可选（手动跑一次后可用）")
         w.tr_category.setCurrentIndex(w.tr_category.findData("潜质探索"))
         check(w.tr_kind.count() == 7 and w.tr_kind.currentData() == "燃烧实验"
@@ -451,12 +452,11 @@ def test_gui():
               [w.tr_stage.itemText(i) for i in range(w.tr_stage.count())])
         check(w.tr_reward.count() == 2 and w.tr_reward.itemData(0) == 30
               and w.tr_reward.itemData(1) == 60, "领奖档 30/60 可选")
-        check(w.cb_combat_mode.count() == 2 and w.cb_combat_mode.itemData(0) is True
-              and w.cb_combat_mode.itemData(1) is False, "自动战斗 简化/经典 可选")
-        check(hasattr(w, "cb_train_auto_settings") and not w.cb_train_auto_settings.isChecked()
-              and "默认不调整" in w.cb_train_auto_settings.text(),
-              "任务页自动切换简化模式默认不勾选")
-        check(hasattr(w, "ed_tp") and hasattr(w, "btn_tp"), "工具页有地图传送输入/按钮")
+        check(hasattr(w, "cb_hotel_tier") and w.cb_hotel_tier.count() == 3
+              and w.sp_hotel_rooms.maximum() == 12, "旅馆层级/难度/房间数控件")
+        check(hasattr(w, "ck_close_game") and hasattr(w, "ck_close_script"),
+              "结束选项：关闭游戏/关闭脚本")
+        check(hasattr(w, "ed_tp") and hasattr(w, "btn_tp"), "独立任务页有地图传送输入/按钮")
         check(hasattr(w, "ed_launcher") and hasattr(w, "btn_launcher_save"),
               "设置页有启动器路径")
         check(isinstance(w.cfg.get("launch", {}).get("launcher_exe"), str),

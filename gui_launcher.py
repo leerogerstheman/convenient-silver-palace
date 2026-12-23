@@ -1,6 +1,6 @@
 """Convenient Silver Palace (CSP) —— EXE 入口（PyInstaller）。
 
-CSP 是 PC 版《白银之城》的每日任务与采集自动化助手（v0.1 Beta）。
+CSP 是 PC 版《白银之城》的每日任务与采集自动化助手（v0.2 Beta dev）。
 
 冻结后 gui.qt_app 里的 ROOT 会是 _internal 目录（PyInstaller 的 sys._MEIPASS），
 data / templates / vendor / gui/assets / routes / logs / shots / config.json 都在它下面。
@@ -24,7 +24,7 @@ def _selftest() -> int:
 
     # 冻结后资源在 _internal（sys._MEIPASS）；开发模式脚本就在项目根目录
     root = getattr(sys, "_MEIPASS", None) or _here
-    lines = ["CSP Convenient Silver Palace v0.1 Beta",
+    lines = ["CSP Convenient Silver Palace v0.2 Beta (dev)",
              f"frozen={getattr(sys, 'frozen', False)} root={root}",
              f"meipass={getattr(sys, '_MEIPASS', '')}"]
     mods = ["sc.w32", "sc.game", "sc.vision", "sc.actions", "sc.screens", "sc.uikit", "sc.live",
@@ -35,7 +35,8 @@ def _selftest() -> int:
             "tasks.teleport", "tasks.game_settings", "tasks.autofight", "tasks.gather",
             "tasks.gather_route", "tasks.gift", "tasks.gucia", "tasks.estate", "tasks.launch",
             "tasks.launch_task", "tasks.combat", "tasks.combat_oksp", "tasks.vine",
-            "tasks.coffee", "sc.shots_cleanup"]
+            "tasks.coffee", "tasks.hotel", "tasks.hub", "tasks.rewards", "tasks.runner",
+            "sc.shots_cleanup"]
     for m in mods:
         try:
             importlib.import_module(m)

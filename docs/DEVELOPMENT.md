@@ -36,6 +36,7 @@ tasks/
   daily.py, training.py, roaming.py, todo.py, gift.py, estate.py, teleport.py
   gacha.py, gather.py, gather_route.py, combat.py, combat_oksp.py, autofight.py
   vine.py, coffee.py, game_settings.py, launch.py, launch_task.py
+  hotel.py, hub.py, runner.py, rewards.py     v0.2: 旅馆/F2 待办/每日流程与核对
 routes/mistletoe_bridgehead.json   内置采集路线
 data/                       地图、点位、图标映射、战斗策略（不含个人抽卡历史）
 templates/                  画面识别模板
@@ -52,9 +53,11 @@ ConvenientSilverPalace.spec PyInstaller 打包配置
 1. `Game`/`Live` 负责找到 `SilverPalace` 窗口、按 BASE 1538×870 归一化截图，并把基准坐标按实际窗口尺寸换算成屏幕坐标。
 2. 每次发送输入/截图前 `ensure_foreground()` 会确认游戏在前台；不是前台时尝试切回，失败就抛错中止，避免输入落到其他窗口。
 3. `Actions` 提供 OCR、文本查找与白名单点击（`safe_click_text` 只接受完整按钮词，降低误点风险）。
-4. `tasks/*` 是按画面状态推进的任务；GUI 只通过 `MainWindow` 的勾选状态和按钮把用户选择传给这些任务。
-5. `sc/routelib.py` 管理路线 JSON 与站点数据；`tasks/gather_route.py` 回放预设（地图对齐 → 拖动寻找图钉 → 传送 → 闭环走位 → F 拾取）。
-6. 后台状态轮询在独立线程中只做模板匹配；中文/异分辨率下若模板未命中，再用右下角 HUD 的局部 OCR（约 0.3 秒）识别世界画面，不阻塞界面。
+4. `gui/qt_app.py` 是六页外壳（概览/每日任务/抽卡记录/独立任务/日志/设置）。「每日任务」页只负责收集勾选/参数并渲染状态表；真正的流程在 `tasks/runner.py`。
+5. `tasks/runner.py`（`DailyRunner`）按 `enabled_items(plan)` 顺序执行步骤，发出 `start/update/result/done` 事件（GUI 状态表 & 底部状态栏消费），每项对比预期与实际；写 `logs/daily_*.md/json` 报告。`tasks/hub.py` 封装 F2 待办页（页签、精力读取、旅馆每周积分）；`tasks/rewards.py` 封装地产与 F2 城中漫游奖励领取；`tasks/hotel.py` 是希尔伯特旅馆状态机。
+6. `tasks/training.py` 返回 `claimed_costs`（结算页 OCR 的「消耗：N」）；`DailyRunner` 以它核对精力消耗，原始精力前后值只作为附带信息（自然恢复会改变读数）。
+7. `sc/routelib.py` 管理路线 JSON 与站点数据；`tasks/gather_route.py` 回放预设（地图对齐 → 拖动寻找图钉 → 传送 → 闭环走位 → F 拾取）；结果逐路线返回 expected/collected 供 GUI 标红。
+8. 后台状态轮询在独立线程中只做模板匹配；中文/异分辨率下若模板未命中，再用右下角 HUD 的局部 OCR（约 0.3 秒）识别世界画面，不阻塞界面。
 
 ## 运行与自检
 
@@ -90,17 +93,34 @@ python tools/test_fast100.py
 python tools/test_gacha_icons.py
 python tools/test_screens_focus.py
 python tools/test_fightdsl.py
+python tools/test_runner_offline.py
+python tools/test_gui_actions_offline.py
+python tools/test_gui_i18n_offline.py
+python tools/test_gui_responsive_offline.py
 ```
 
 说明：
 
 - 依赖本机实机截图/日志的测试会在缺少素材时自动跳过对应断言；纯函数与合成数据测试仍会执行。
 - 公开仓库不包含 `shots/`、`logs/`、个人抽卡历史与 Gucia Library 数据。
-- `tools/test_gui_actions_offline.py` 是 v0.1 新增的用户端交互回归测试：用真实的 Qt 控件点击/勾选/下拉/输入，检查每日页、任务页、工具页、抽卡、设置与一键菜单是否按用户选择分发，并用临时目录保存配置，不修改真实配置。
+- `tools/test_runner_offline.py`（v0.2）覆盖每日流程分发顺序、结果核对（完成/跳过/不符）、结算消耗与自然恢复、干跑、旅馆解析器。
+- `tools/test_gui_actions_offline.py` 用真实 Qt 控件检查六页导航、每日任务勾选/参数持久化、父项门控、运行/干跑/单项分发、状态表与红色不符、独立任务采集结果标红、抽卡导入导出、设置与日志筛选。
+- `tools/test_gui_i18n_offline.py` 检查英文界面无漏翻中文（含状态表动态文本）。
 - `tools/test_gui_responsive_offline.py` 检验慢检测（0.4 秒）时界面定时器仍能在约 30 毫秒触发。
-- `tools/test_gui_i18n_offline.py` 检查英文界面无漏翻中文（游戏专名/示例名称/抽卡数据除外）。
 
 开发机上的额外测试夹具脚本（`job_*.py` 等）不随公开仓库分发。
+
+## 实机验证记录（v0.2 开发中，2026-12-23 04:00 重置后）
+
+- **希尔伯特旅馆**（04:29–04:32）：F2 → 旅馆页签读 80/3000 → 卡片 → 大厅 → 摩登时代层级 → 推荐搭档应用第 2 套（4 人）→ 登记入住 → 房间 1 战斗（简化模式 6/6）→ 催化剂/礼宾卡选中间卡 → 达到 1 间 → ESC → 退出战斗 → 确认 → 结算（每周报酬 +40、积分兑换 +10）→ 退出 → 右上角返回两次回大世界 → F2 旅馆页读 120/3000。**每周积分 80→120，用时 215.9s**。跨房间找门未验证。
+- **地产**（04:33）：ESC 菜单 → 地产 → 「当前可领取」→ 领取成功（徽标消失/倒计时）。
+- **F2 城中漫游**（04:34）：F2 → 城中漫游，领取 1 个已完成任务奖励、20 档活跃礼包；活跃度 0→50。页面任务：累计消耗 150 精力 / 释放 3 次绝技 / 送出 1 份礼物 / 通关 1 次希尔伯特旅馆 / 获取 3 个采集物。
+- **送礼**（04:35）：同谋 → 上次档案 → 赠礼 → 事务所对话 → 礼物面板；选最低默契「永生花束 +200」，可接受次数 3→2，成功（82.8s）。
+- **精力读取**：F2 的「城中漫游」页签不显示精力，「历练」页签右上角才显示 `X/240`；`hub.read_stamina` 切到历练页签读取。实测 144。
+- **刷取体力**（04:39–04:43）：`DailyRunner` 单项 stamina：日常筹备·实战锻炼·一阶 ×1；简化战斗 10/10，战后原地领奖未打开面板（后退/走回/转视角兜底失败），自动回退菜单重进领奖成功；结算页「消耗：30」，结果 `['finished','claim:claimed']`。原始精力 144→115（自然恢复 +1），现以结算页消耗为准，不再误报。
+- **采集路线**（04:45–04:48）：金枝槲寄生·桥前区传送/拖动/走位 3/3 路径点到达；3 个节点均未出现拾取提示（0/3，节点未刷新）；结果 expected 3 / collected 0 → 标红。
+
+**未覆盖或待验证**：希尔伯特旅馆多房间自动找门与 12 间通关；红藤/咖啡完整实跑；关闭游戏（WM_CLOSE）实测；英文客户端逐屏 OCR；采集物刷新周期。
 
 ## 实机验证记录（v0.1）
 
@@ -133,11 +153,11 @@ python -m PyInstaller --noconfirm --clean ConvenientSilverPalace.spec
 
 - `dist\ConvenientSilverPalace\ConvenientSilverPalace.exe` 加 `_internal\`（整个文件夹分发）。
 - `ConvenientSilverPalace.exe --selftest` 在管理员上下文运行自检。
-- 发布压缩包命名：`CSP-v0.1-beta-win64.zip`（只压缩 `dist\ConvenientSilverPalace`，不含 `logs/`、`shots/`、个人配置或 `data/gacha_history.json`）。
+- 发布压缩包命名：已发布版为 `CSP-v0.1-beta-win64.zip`；当前开发构建为 `CSP-v0.2-beta-win64.zip`（只压缩 `dist\ConvenientSilverPalace`，不含 `logs/`、`shots/`、个人配置或 `data/gacha_history.json`）。
 - 公开构建的 spec 显式列出 `data/` 下的 4 个文件，**不会打包你的 gacha_history.json**。首次运行默认配置由 `sc/config.py` 生成。
 - 不要把 `dist/`、`build/`、`logs/`、`shots/`、`config.json` 提交到 Git；`.gitignore` 已处理。
 
-版本信息：v0.1 Beta / 2026-12-22；内部包入口 `ConvenientSilverPalace.exe`。计划任务兼容名仍为 `SilverPalaceAutoLaunch`（由 `python main.py launch` 首次注册）。
+版本信息：v0.2 Beta（开发中）/ 2026-12-23；已发布基线为 v0.1 Beta / 2026-12-22；内部包入口 `ConvenientSilverPalace.exe`。计划任务兼容名仍为 `SilverPalaceAutoLaunch`（由 `python main.py launch` 首次注册）。
 
 ## 发布前检查清单
 

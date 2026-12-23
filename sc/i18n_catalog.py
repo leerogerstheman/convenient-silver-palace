@@ -441,4 +441,166 @@ EN: dict[str, str] = {
         "Classic: legacy DSL script loops E/Q/switch from data/fight_strategy.txt.",
     "均 {n}": "avg {n}",
     "还没有金色记录（名字颜色为金色才算 5★）": "No gold records yet (only gold name color counts as 5★)",
+    # ---------------- new daily-flow UI (v0.2)
+    "采集结束：{n} 条路线，预期拾取 {e}，实际拾取 {a}":
+        "Gathering done: {n} routes, expected {e}, collected {a}",
+    "界面就绪 · F5 开始每日任务 · F6 干跑 · F8 停止任务":
+        "Ready · F5 start daily tasks · F6 dry run · F8 stop",
+    "抽卡记录 · 破幕": "Gacha Records · Pomu",
+    "抽卡记录仅保存在本机 data/gacha_history.json；布局参考 Starward（统计卡片 / 出金条 / 高星记录 / 明细表）。":
+        "The gacha archive is stored only locally in data/gacha_history.json; layout inspired by Starward "
+        "(stat cards / gold pull bars / rare list / record table).",
+    "星级按游戏内名字颜色推断（金 5★ / 紫 4★ / 蓝 3★ / 普通）；「垫 N」= 该卡池内距上一次五星已抽 N 发。来源：游戏内「破幕记录」OCR，约 1 小时延迟。":
+        "Rarity is inferred from the in-game name color (gold 5★ / purple 4★ / blue 3★ / normal); "
+        "“pity N” = pulls since the last 5★ in that pool. Source: in-game Pomu history OCR, ~1 h delay.",
+    "正在运行采集路线…": "Running gathering routes…",
+    "；{b} 条与预期不符（标红）": "; {b} routes differ from expected (red)",
+    "准备执行：{n} 项": "Preparing {n} items",
+    "准备执行…": "Preparing…",
+    "每日任务": "Daily Tasks",
+    "干跑分析：只读，不点击、不移动。": "Dry run: read-only, no clicking or movement.",
+    "步骤": "Step", "预期": "Expected", "实际 / 说明": "Actual / Notes",
+    "尚未启用任何步骤。勾选后点「开始每日任务」。":
+        "No steps enabled. Tick the ones you want, then press Start Daily Tasks.",
+    "将执行 {n} 项：": "Will run {n} items: ",
+    "空闲": "Idle",
+    "少拾取 {n} 个（节点可能未刷新/被阻挡）":
+        "{n} fewer than expected (nodes may not have respawned/be blocked)",
+    "采集未产生结果：": "Gathering produced no result: ",
+    "全局停止快捷键：F8。": "Global stop hotkey: F8.",
+    "正在执行：{t}（{i}/{n}）": "Running: {t} ({i}/{n})",
+    "没有启用任何步骤。请先勾选要执行的项目。":
+        "No steps enabled. Please tick the items you want first.",
+    "需要管理员权限：游戏以管理员运行，正在请求提权":
+        "Administrator rights required (the game runs elevated); requesting elevation",
+    "该单项任务没有启用（请到每日任务页勾选对应项目）。":
+        "That item is not enabled (tick it on the Daily Tasks page).",
+    "（快速移动未解锁）": " (Quick Move locked)",
+    "还没有路线预设。": "No route presets yet.",
+    "完成": "Done", "不符": "Mismatch",
+    "正在执行：{t}（{i}/{n}）· {d}": "Running: {t} ({i}/{n}) · {d}",
+    "保存失败：": "Save failed: ",
+    "截图：shots\\；日志与报告：logs\\；模板：templates\\；配置：config.json":
+        "Screenshots: shots\\; logs & reports: logs\\; templates: templates\\; config: config.json",
+    "{t}：{s} · {a}": "{t}: {s} · {a}",
+    "本次结束：": "Finished: ",
+    "每日任务结束：": "Daily tasks finished: ",
+    "报告：{p}": "Report: {p}",
+    "等待": "Pending", "运行中": "Running", "跳过": "Skipped", "注意": "Warning",
+    "失败": "Failed", "计划": "Planned",
+    "启动游戏": "Launch game", "刷取体力": "Spend stamina", "红藤秘弈": "Scarlet Gambit",
+    "咖啡工坊": "Coffee House", "送礼": "Gift", "奖励领取": "Rewards",
+    "希尔伯特旅馆": "Hilbert Hotel", "结束": "Finish", "自动日常": "Auto dailies",
+    "地产收益": "Property income", "城中漫游（F2）": "City Roaming (F2)",
+    "关闭游戏": "Close game", "关闭脚本": "Close script",
+    "全部": "All", "信息": "Info", "成功": "Success", "警告": "Warning", "错误": "Error",
+    "独立任务": "Independent Tasks",
+    "干跑分析（不操作）": "Dry run (read-only)",
+    # ---------------- page body strings (v0.2)
+    " 次": " times",
+    "① 启动游戏": "1  Launch game",
+    "② 自动日常": "2  Auto dailies",
+    "③ 送礼": "3  Gift",
+    "④ 奖励领取": "4  Rewards",
+    "⑤ 希尔伯特旅馆": "5  Hilbert Hotel",
+    "⑥ 结束": "6  Finish",
+    "■  停止": "■  Stop",
+    "▶  开始每日任务": "▶  Start Daily Tasks",
+    "▶  开始每日任务（按勾选）": "▶  Start Daily Tasks (checked)",
+    "▶  运行选中采集路线": "▶  Run selected gathering routes",
+    "任务状态（预期 / 实际）": "Task Status (expected / actual)",
+    "全选": "Select all",
+    "关闭脚本（CSP）": "Close script (CSP)",
+    "其他工具": "Other tools",
+    "刷取体力一次": "Spend stamina once",
+    "咖啡工坊一局": "Coffee House once",
+    "红藤秘弈一局": "Scarlet Gambit once",
+    "送礼一次": "Gift once",
+    "希尔伯特旅馆一次": "Hilbert Hotel once",
+    "领取地产收益": "Claim property income",
+    "城中漫游领取（F2）": "Claim City Roaming (F2)",
+    "地产收益（左上角「当前可领取」）": "Property income (top-left \"Claimable\")",
+    "城中漫游（F2 → 待办事项 → 城中漫游）": "City Roaming (F2 → To-do → City Roaming)",
+    "√": "√",
+    "勾选「每日任务」后点「开始每日任务」。": "Tick items on Daily Tasks, then press Start Daily Tasks.",
+    "勾选要执行的步骤；没有勾选的不会执行。顺序固定为：启动游戏 → 自动日常 → 送礼 → 奖励领取 → 希尔伯特旅馆 → 结束。每项完成后核对预期与实际，不符或失败会标红。":
+        "Tick the steps to run; unchecked items are not executed. Fixed order: Launch → Auto dailies → Gift → "
+        "Rewards → Hilbert Hotel → Finish. Each item's expected vs actual result is checked afterwards; "
+        "mismatches and failures are shown in red.",
+    "单独运行的采集与单项任务。这里不改变「每日任务」的勾选，但会沿用每日任务页里单项的参数（副本/阶数/次数、红藤与咖啡领奖次数、送礼偏好、旅馆配置）。运行结束后同样核对预期与实际。":
+        "Standalone gathering and one-off tasks. This page does not change Daily Tasks ticks, but reuses the "
+        "per-item parameters from Daily Tasks (dungeon/stage/runs, claim counts, gift preference, hotel config). "
+        "Results are checked against expectations the same way.",
+    "单项执行": "Run a single task",
+    "单项执行只运行所选的一项（不执行启动游戏/结束等）；参数与每日任务页共用。结果会显示在「每日任务」页的运行状态表中。":
+        "Runs only the selected item (no launch/finish); parameters are shared with Daily Tasks and results "
+        "appear in the Daily Tasks status table.",
+    "双倍 · 扣 60 精力": "Double · 60 stamina",
+    "启动参数（可选）": "Launch arguments (optional)",
+    "游戏启动": "Game launch",
+    "立即启动游戏": "Launch game now",
+    "追加给启动器的命令行参数；一般留空": "Extra command-line arguments for the launcher; usually empty",
+    "游戏已在世界时跳过启动；否则调用游戏启动/登录流程并等待进入世界。":
+        "Skips launch if the game is already in world; otherwise runs the launch/login flow and waits for the world.",
+    "每轮领奖扣 30 精力（双倍 60）；战斗设置默认不调整，沿用游戏当前设置。需要开启简化模式+辅助时，到「设置 → 游戏」或手动先检查。":
+        "Each claim costs 30 stamina (60 for double); combat settings are NOT auto-changed and follow the current "
+        "game settings. To enable Simplified mode + assists, do it manually or via the helper.",
+    "今日待办有送礼任务时送 1 次；角色走「同谋」上次查看的档案。默认自动选默契增量最低且 ≤400 的礼物；明确指定的礼物允许超过 400。未完成任务/送礼次数用完会跳过，不会重复送。":
+        "Sends 1 gift when today's to-do list has a gift task, using the last-viewed profile under "
+        "Associate. By default picks the lowest-trust gift ≤ 400; an explicitly named gift may exceed 400. "
+        "Skips when the task is done or limits are used up, never sends twice.",
+    "自动打一局（约 10–15 分钟）；每次领奖消耗结算道具数×5 空闲行程。0=只玩不领。":
+        "Plays one run (~10–15 min); each claim costs the number of settlement items × 5 idle trips. 0 = play only.",
+    "自动完成一局日常营业（约 3–5 分钟，可出 60+ 单）；领奖消耗按结算页显示。0=只玩不领。":
+        "Completes one daily business run (~3–5 min, 60+ orders); claims cost as shown on the settlement page. "
+        "0 = play only.",
+    "地产：ESC → 地产 → 点左上角「当前可领取」，点后徽标消失才算领到。城中漫游：按 F2 打开待办事项 → 城中漫游，领取已完成任务与 20/40/60/80/100 活跃档位礼包（只点领取，不点前往）。":
+        "Property: ESC → Property → click \"Claimable\" at top-left; claimed only when the badge disappears. "
+        "City Roaming: press F2 → To-do → City Roaming, claim finished tasks and 20/40/60/80/100 activity gifts "
+        "(only Claim buttons, never Go).",
+    "F2 → 待办事项 → 希尔伯特旅馆 → 旅馆卡片 → 大厅 → 选层级/难度 → 登记入住。阵容未满 4 人时先应用「推荐搭档」；已有进行中的进度会继续而不会终止。主控角色在场战斗，其余 3 名协战角色由简化战斗的奇袭技辅助。每间房战斗后选催化剂/礼宾卡；达到房间数后退出战斗并结算。每次结算按当前进度给每周积分（周上限 3000）；流程结束会重新读取 F2 旅馆页核对积分是否增加。":
+        "F2 → To-do → Hilbert Hotel → hotel card → lobby → pick tier/difficulty → check in. When fewer than 4 "
+        "characters are set, applies the recommended lineup first; an in-progress run is resumed, not aborted. "
+        "The main character fights on field while the 3 assists help through the simplified combat's surprise "
+        "skills. After each room fight, pick a catalyst/courtesy card; after the planned rooms, leave the fight "
+        "and settle. Settlement grants weekly points by progress (weekly cap 3000); the F2 hotel tab is re-read "
+        "afterwards to check whether the points increased.",
+    "流程全部结束后的收尾动作；可单独选、同时选或都不选。关闭游戏先于关闭脚本执行。":
+        "Clean-up after all steps finish; pick either, both, or neither. The game is closed before the script.",
+    "状态颜色：绿=完成，灰=跳过，黄=注意，红=与预期不符/失败。":
+        "Status colors: green = done, grey = skipped, amber = warning, red = mismatch/failed.",
+    "清空状态": "Clear status",
+    "当前任务进度": "Current task progress",
+    "运行状态（预期 / 实际）": "Run status (expected / actual)",
+    "每日任务流程": "Daily task flow",
+    "自动日常（刷取体力 / 红藤秘弈 / 咖啡工坊）": "Auto dailies (Spend stamina / Scarlet Gambit / Coffee House)",
+    "层级": "Tier", "难度": "Difficulty", "次数": "Runs", "每次房间数": "Rooms per run",
+    "领奖次数": "Claims", "级别": "Level", "结果": "Result", "路线": "Route",
+    "实际拾取": "Collected", "预期拾取": "Expected",
+    "选择路线后运行；完成后按路线列出预期拾取与实际拾取数量。":
+        "Select routes and run; results list expected and actual pickups per route.",
+    "采集材料（路线预设）": "Gather materials (route presets)",
+    "正在进行中": "In progress",
+    "其他采集物研究结论（2026-12-22~23）：小罐螺 / 可回收白砂 / 短效电激核心 的大量节点位于屋顶、屋顶花园、平台或檐口，现有地面 2D 路线器无法到达；未把未拾取成功的路线写入预设。金枝槲寄生 · 桥前区 已有 3 点实采路线，节点未刷新时预期会有缺口并在结果中标红。":
+        "Findings (2026-12-22~23): many nodes for Snail / Reclaimable White Sand / Short-lived Electro Core are on "
+        "roofs, roof gardens, platforms or ledges unreachable by the current 2D ground route runner; no unverified "
+        "route was saved. Golden Mistletoe · Bridgehead has a 3-point live-tested route; if nodes have not "
+        "respawned, the expected shortfall is shown in red.",
+    "截图与日志": "Screenshots & logs",
+    "自动清理旧截图（保留最近": "Auto-clean old screenshots (keep latest",
+    "；只清理本程序生成的截图）": "; only CSP-generated screenshots)",
+    "自动滚动到最新": "Auto-scroll to latest",
+    "导出日志…": "Export logs…",
+    "摩登时代层级": "Modern Era Tier",
+    "窃语与秘辛层级": "Whisper & Secret Tier",
+    "辉煌岁月层级": "Glorious Years Tier",
+    "难度 I": "Difficulty I", "难度 II": "Difficulty II",
+    "难度 III": "Difficulty III", "难度 IV": "Difficulty IV",
+    "留空 = 自动检测（默认 F:\\SilverPalaceLauncherGlobal\\…\\SilverPalaceLauncherGlobal.exe）":
+        "Empty = auto-detect (default F:\\SilverPalaceLauncherGlobal\\…\\SilverPalaceLauncherGlobal.exe)",
+    "启动游戏时优先使用这里的启动器路径；留空则自动检测默认安装位置或正在运行的启动器。游戏窗口/登录由游戏启动器自行处理（参考 BetterGI / Star Rail Assistant 的路径设置）。游戏与助手都需要管理员权限；按 F8 可随时停止。":
+        "The launcher path is preferred when launching; empty auto-detects the default install or a running "
+        "launcher. The launcher handles the game window/login (like BetterGI / Star Rail Assistant path "
+        "settings). Both the game and CSP need administrator rights; F8 stops at any time.",
+    "思维图钉地点名（留空=当前视野最大锚点）": "Thought-pin location name (empty = largest anchor in view)",
 }

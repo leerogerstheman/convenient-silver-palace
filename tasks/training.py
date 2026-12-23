@@ -189,6 +189,7 @@ class Trainer:
     def __init__(self, live, log=None):
         self.L = live
         self.log = log or live.log
+        self.last_settlement_cost = None
 
     def _log(self, *a):
         """多参数日志：兼容 GUI 的单参数 log 回调。"""
@@ -555,6 +556,7 @@ class Trainer:
         """
         from sc.vision import Ocr
         cost = 60 if int(cost) == 60 else COST
+        self.last_settlement_cost = None
         if open_panel:
             t = self.text()
         else:
@@ -625,6 +627,9 @@ class Trainer:
         t = self.wait_until(lambda s: "历练成功" in s, timeout=6)
         if "历练成功" in t:
             self._log("结算页「历练成功」：", t[:180])
+            m = re.search(r"消耗[:：]?\s*(\d{1,3})", t.replace(" ", ""))
+            if m:
+                self.last_settlement_cost = int(m.group(1))
             if self.L.click_text("退出历练"):
                 self._log("点「退出历练」")
                 time.sleep(1.5)
@@ -885,6 +890,7 @@ class Trainer:
         ensure_settings=True 才先自检并开启「简化模式 + 五项辅助」。
         """
         results = []
+        claimed_costs = []
         t0 = time.time()
         mode_checked = None
         cost = 60 if int(cost) == 60 else COST
@@ -968,10 +974,15 @@ class Trainer:
                 except Exception as e:  # noqa: BLE001
                     self._log(f"第 {i+1} 轮领奖异常：{e}")
                     results.append("claim:error")
+            if results and str(results[-1]) == "claim:claimed":
+                sc_cost = getattr(self, "last_settlement_cost", None)
+                claimed_costs.append(sc_cost if sc_cost is not None else cost)
             time.sleep(1.0)
         self._log(f"历练结束，用时 {time.time()-t0:.0f}s，结果 {results}")
         out = {"results": results, "stamina_before": stamina_before,
-               "elapsed": round(time.time() - t0, 1), "cost": cost}
+               "elapsed": round(time.time() - t0, 1), "cost": cost,
+               "claimed_costs": claimed_costs,
+               "planned_cost": sum(1 for r in results if str(r) == "claim:claimed") * cost}
         if mode_checked is not None:
             out["mode"] = mode_checked
         return out

@@ -245,15 +245,41 @@ def launcher_running() -> bool:
         return False
 
 
+def launch_game_via_task(log=log) -> bool:
+    """通过计划任务 SilverPalaceAutoLaunch 拉起游戏（管理员上下文、免 UAC）。"""
+    import subprocess
+    nw = getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000)
+    q = subprocess.run(["schtasks", "/Query", "/TN", "SilverPalaceAutoLaunch"],
+                       capture_output=True, text=True, creationflags=nw)
+    if q.returncode != 0:
+        log("计划任务 SilverPalaceAutoLaunch 未注册：先运行 python main.py launch 注册一次")
+        return False
+    r = subprocess.run(["schtasks", "/Run", "/TN", "SilverPalaceAutoLaunch"],
+                       capture_output=True, text=True, creationflags=nw)
+    ok = r.returncode == 0
+    log("已请求启动游戏（进度见 logs/launch_task.log）" if ok
+        else "启动请求失败：" + (r.stderr or r.stdout or "").strip())
+    return ok
+
+
 def start_launcher(exe: str | None = None) -> bool:
     """启动器没开时按配置路径/自动检测拉起它（给首次启动用）。"""
     exe = exe or find_launcher_exe()
     if not exe or not os.path.exists(exe):
         log("启动器未运行，也找不到启动器路径：到助手「设置 → 游戏启动器路径」填写")
         return False
+    args = [exe]
     try:
-        subprocess.Popen([exe], cwd=os.path.dirname(exe), env=_clean_env())
-        log(f"已拉起启动器：{exe}")
+        import shlex
+        from sc import config as _cfg
+        extra = str((_cfg.load().get("launch") or {}).get("extra_args") or "").strip()
+        if extra:
+            args += shlex.split(extra, posix=False)
+    except Exception:
+        pass
+    try:
+        subprocess.Popen(args, cwd=os.path.dirname(exe), env=_clean_env())
+        log(f"已拉起启动器：{exe}" + ("（含追加参数）" if len(args) > 1 else ""))
         return True
     except Exception as e:  # noqa: BLE001
         log(f"拉起启动器失败：{e}")

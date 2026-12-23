@@ -303,7 +303,7 @@ class AutoFight:
             pass
 
     def run_simple(self, max_seconds: float = 200.0, dry: bool = False,
-                   press_q: bool = True) -> str:
+                   press_q: bool = True, claim: bool = True) -> str:
         """简化模式：中键锁定一次 → 按住左键（自动连段）→ 只响应中下方临时提示（右键化解 / Shift 闪避）。
 
         技能/处决/大招/切人由游戏辅助（设置→战斗，五项辅助）自己放；不按 E。
@@ -364,7 +364,7 @@ class AutoFight:
                     if hud["finished"] or hud["claim_prompt"]:
                         self.log(f"战斗结束/可领奖：{text[:80]}")
                         self._hold_left(False)
-                        if not dry:
+                        if claim and not dry:
                             self.g.press("f")
                             time.sleep(0.3)
                             self.g.press("f")

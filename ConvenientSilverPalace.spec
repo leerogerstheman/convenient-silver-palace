@@ -47,6 +47,7 @@ hiddenimports += [
     "tasks.autofight", "tasks.coffee", "tasks.combat", "tasks.combat_oksp",
     "tasks.daily", "tasks.estate", "tasks.gacha", "tasks.game_settings",
     "tasks.gather", "tasks.gather_route", "tasks.gift", "tasks.gucia",
+    "tasks.hotel", "tasks.hub", "tasks.rewards", "tasks.runner",
     "tasks.launch", "tasks.launch_task", "tasks.roaming", "tasks.teleport",
     "tasks.todo", "tasks.training", "tasks.vine",
     "sc.actions", "sc.config", "sc.fightdsl", "sc.game_lang", "sc.gp",

@@ -1,0 +1,638 @@
+"""每日任务执行器：按勾选的流程逐项执行并核对「预期 / 实际」。
+
+流程（可在界面逐项勾选，不勾选的不执行）：
+
+    启动游戏
+    自动日常 → 刷取体力（自选副本）/ 红藤秘弈 / 咖啡工坊
+    送礼
+    奖励领取 → 地产收益 / 城中漫游（F2）
+    希尔伯特旅馆
+    结束 → 关闭游戏 / 关闭脚本
+
+每个步骤完成后发出 ``result`` 事件，包含 ``status``：
+
+    ok / skip（无可做，如任务已完成）/ warn / mismatch（与预期不符，红色）/ fail
+
+事件通过 ``emit(dict)`` 回调交给 GUI/CLI。
+"""
+from __future__ import annotations
+
+import json
+import os
+import time
+import traceback
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+STAGE_DEFS = [
+    ("launch", "启动游戏", []),
+    ("auto", "自动日常", [("stamina", "刷取体力"), ("vine", "红藤秘弈"),
+                          ("coffee", "咖啡工坊")]),
+    ("gift", "送礼", []),
+    ("reward", "奖励领取", [("estate", "地产收益"), ("roaming", "城中漫游（F2）")]),
+    ("hotel", "希尔伯特旅馆", []),
+    ("end", "结束", [("close_game", "关闭游戏"), ("close_script", "关闭脚本")]),
+]
+
+ITEM_TITLES = {
+    "launch": "启动游戏",
+    "auto.stamina": "刷取体力",
+    "auto.vine": "红藤秘弈",
+    "auto.coffee": "咖啡工坊",
+    "gift": "送礼",
+    "reward.estate": "地产收益",
+    "reward.roaming": "城中漫游（F2）",
+    "hotel": "希尔伯特旅馆",
+    "end.close_game": "关闭游戏",
+    "end.close_script": "关闭脚本",
+}
+ITEM_GROUP = {
+    "launch": "launch", "auto.stamina": "auto", "auto.vine": "auto",
+    "auto.coffee": "auto", "gift": "gift", "reward.estate": "reward",
+    "reward.roaming": "reward", "hotel": "hotel",
+    "end.close_game": "end", "end.close_script": "end",
+}
+
+
+def is_world_text(t: str) -> bool:
+    t = t or ""
+    return (("功能轮盘" in t or "召唤马匹" in t)
+            and "会员特权" not in t
+            and not ("进度" in t and ("层级" in t or "难度" in t)))
+
+
+# ---------------------------------------------------------------- 选择/预期
+def enabled_items(plan: dict) -> list[str]:
+    """Return enabled execution item ids in execution order."""
+    out: list[str] = []
+    if plan.get("launch"):
+        out.append("launch")
+    if plan.get("auto"):
+        sub = plan.get("auto_sub") or {}
+        for k in ("stamina", "vine", "coffee"):
+            if sub.get(k):
+                out.append("auto." + k)
+    if plan.get("gift"):
+        out.append("gift")
+    if plan.get("reward"):
+        sub = plan.get("reward_sub") or {}
+        for k in ("estate", "roaming"):
+            if sub.get(k):
+                out.append("reward." + k)
+    if plan.get("hotel"):
+        out.append("hotel")
+    if plan.get("end"):
+        sub = plan.get("end_sub") or {}
+        if sub.get("close_game"):
+            out.append("end.close_game")
+        if sub.get("close_script"):
+            out.append("end.close_script")
+    return out
+
+
+def expected_text(item: str, plan: dict) -> str:
+    if item == "launch":
+        return "检测到游戏世界；未启动时启动并进入世界"
+    if item == "auto.stamina":
+        c = plan.get("stamina") or {}
+        runs = int(c.get("runs", 1) or 1)
+        cost = int(c.get("cost", 30) or 30)
+        return (f"{c.get('category', '日常筹备')}·{c.get('kind', '实战锻炼')}·"
+                f"{c.get('stage', '一阶')} ×{runs}：完成 {runs} 轮并领奖，精力 -{runs * cost}")
+    if item == "auto.vine":
+        n = int((plan.get("vine") or {}).get("claims", 1) or 0)
+        return f"完成 1 局红藤秘弈" + (f"并领奖 {n} 次" if n else "（不领奖）")
+    if item == "auto.coffee":
+        n = int((plan.get("coffee") or {}).get("claims", 1) or 0)
+        return f"完成 1 局咖啡工坊" + (f"并领奖 {n} 次" if n else "（不领奖）")
+    if item == "gift":
+        return "送出 1 份礼物；角色今日可接受次数应减少"
+    if item == "reward.estate":
+        return "领取地产收益（「当前可领取」应消失）"
+    if item == "reward.roaming":
+        return "F2 城中漫游：领取已完成任务与活跃档位礼包"
+    if item == "hotel":
+        h = plan.get("hotel_cfg") or {}
+        return (f"{h.get('tier', 1)} 层级·难度 {h.get('difficulty', 1)}·"
+                f"每次 {h.get('rooms', 1)} 间 ×{h.get('runs', 1)} 次：结算后每周积分应增加"
+                f"（周上限 3000）")
+    if item == "end.close_game":
+        return "关闭游戏窗口/进程"
+    if item == "end.close_script":
+        return "本次流程结束后关闭 CSP"
+    return ""
+
+
+def plan_rows(plan: dict) -> list[dict]:
+    """Rows for the GUI status table (enabled items in execution order)."""
+    rows = []
+    for iid in enabled_items(plan):
+        rows.append({"id": iid, "group": ITEM_GROUP.get(iid, ""),
+                     "title": ITEM_TITLES.get(iid, iid),
+                     "expected": expected_text(iid, plan), "status": "pending",
+                     "actual": "", "detail": ""})
+    return rows
+
+
+# ---------------------------------------------------------------- runner
+class DailyRunner:
+    def __init__(self, ctx, plan: dict, log=None, emit=None, dry: bool = False):
+        self.ctx = ctx
+        self.plan = plan
+        self.log = log or (lambda *a: None)
+        self.emit = emit or (lambda e: None)
+        self.dry = bool(dry)
+        self.results: list[dict] = []
+        self.game = None
+        self._t0 = time.time()
+
+    # ------------------------------------------------ events
+    def _start(self, item):
+        self.emit({"type": "start", "id": item, "title": ITEM_TITLES.get(item, item),
+                   "expected": expected_text(item, self.plan)})
+
+    def _result(self, item, status, actual, detail="", expected=None):
+        ev = {"type": "result", "id": item, "group": ITEM_GROUP.get(item, ""),
+              "title": ITEM_TITLES.get(item, item),
+              "expected": expected or expected_text(item, self.plan),
+              "status": status, "actual": actual, "detail": detail}
+        self.results.append(ev)
+        self.emit(ev)
+        self.log(f"[{ITEM_TITLES.get(item, item)}] {status}: {actual}"
+                 + (f"（{detail}）" if detail else ""))
+
+    def _update(self, item, detail):
+        self.emit({"type": "update", "id": item, "detail": detail})
+
+    # ------------------------------------------------ helpers
+    def _get_game(self):
+        try:
+            self.game = self.ctx.get_game() or self.game
+        except Exception as e:  # noqa: BLE001
+            self.log(f"获取游戏窗口失败：{e}")
+            self.game = None
+        return self.game
+
+    def _ensure_world(self, g=None, tries: int = 8) -> bool:
+        from sc.live import Live
+        g = g or self._get_game()
+        if not g:
+            return False
+        try:
+            L = Live(game=g)
+        except Exception:
+            return False
+        for _ in range(tries):
+            t = L.text()
+            if is_world_text(t):
+                return True
+            # F2 页/菜单/其他界面统一 ESC 退回
+            L.press("esc")
+            time.sleep(1.0)
+        return is_world_text(L.text())
+
+    # ------------------------------------------------ step impls
+    def _run_launch(self):
+        if self.dry:
+            self._result("launch", "planned", "干跑：未启动游戏")
+            return True
+        g = self._get_game()
+        if g and self._ensure_world(g, tries=1):
+            self._result("launch", "ok", "游戏已在世界，无需启动")
+            return True
+        ok = False
+        try:
+            if g and not self._ensure_world(g):
+                # 已在游戏里（菜单/弹窗）时先不重新拉起
+                pass
+            ok = bool(self.ctx.launch())
+        except Exception as e:  # noqa: BLE001
+            self._result("launch", "fail", f"启动失败：{e}")
+            return False
+        g = self._get_game()
+        world = bool(g and self._ensure_world(g, tries=6))
+        if ok and world:
+            self._result("launch", "ok", "已启动游戏并进入世界")
+            return True
+        self._result("launch", "fail",
+                     "启动后未确认进入游戏世界" if ok else "启动游戏失败（看日志）")
+        return False
+
+    def _run_stamina(self):
+        from sc.live import Live
+        from tasks import hub
+        from tasks.training import run_training
+        g = self._get_game()
+        if not g:
+            self._result("auto.stamina", "fail", "没有游戏窗口")
+            return
+        if self.dry:
+            self._result("auto.stamina", "planned", "干跑：未进入历练")
+            return
+        c = self.plan.get("stamina") or {}
+        kind = c.get("kind", "实战锻炼")
+        category = c.get("category", "日常筹备")
+        stage = c.get("stage", "一阶")
+        runs = int(c.get("runs", 1) or 1)
+        cost = int(c.get("cost", 30) or 30)
+        ensure = bool(c.get("ensure_settings", False))
+        self._ensure_world(g)
+        L = Live(game=g)
+        before = hub.read_stamina(L)
+        try:
+            res = run_training(g, kind=kind, stage=stage, runs=runs, cost=cost,
+                               category=category, log=self.log,
+                               ensure_settings=ensure)
+        except Exception as e:  # noqa: BLE001
+            self._result("auto.stamina", "fail", f"历练异常：{e}")
+            return
+        results = [str(x) for x in (res.get("results") or [])]
+        fin = results.count("finished")
+        claims = results.count("claim:claimed")
+        after = None
+        try:
+            self._ensure_world(g)
+            after = hub.read_stamina(Live(game=g))
+        except Exception:
+            pass
+        exp_cost = runs * cost
+        delta = (before - after) if (before is not None and after is not None) else None
+        claimed_costs = [c for c in (res.get("claimed_costs") or []) if isinstance(c, int)]
+        if claimed_costs:
+            # 结算页 OCR 的「消耗：N」最可靠；原始精力差会被自然恢复干扰。
+            total_settled = sum(claimed_costs)
+            cost_ok = total_settled == exp_cost
+            cost_txt = f"结算页确认消耗 {total_settled}（预期 {exp_cost}）"
+            if delta is not None and delta != total_settled:
+                regen = total_settled - delta
+                if 0 < regen <= 15:
+                    cost_txt += f"；期间自然恢复约 +{regen}"
+                else:
+                    cost_txt += f"；精力读数 {before}→{after}"
+        else:
+            cost_ok = delta is None or delta == exp_cost
+            if delta is None:
+                cost_txt = "精力 未读到"
+            elif delta >= 0:
+                cost_txt = f"精力 {before}→{after}（消耗 {delta}）"
+            else:
+                cost_txt = f"精力 {before}→{after}（增加 {-delta}）"
+        actual = f"战斗完成 {fin}/{runs}，领奖 {claims}/{runs}，{cost_txt}"
+        ok = fin >= runs and claims >= runs and cost_ok
+        if res.get("error"):
+            self._result("auto.stamina", "fail", actual + f"；错误：{res.get('error')}")
+        elif ok:
+            self._result("auto.stamina", "ok", actual)
+        else:
+            detail = []
+            if fin < runs:
+                detail.append(f"战斗完成 {fin}/{runs}")
+            if claims < runs:
+                detail.append(f"领奖 {claims}/{runs}")
+            if not cost_ok:
+                if claimed_costs:
+                    detail.append(f"结算页确认消耗 {sum(claimed_costs)}，预期 {exp_cost}")
+                else:
+                    detail.append(f"精力消耗 {delta}，预期 {exp_cost}")
+            self._result("auto.stamina", "mismatch", actual,
+                         "；".join(detail) or "结果与预期不符")
+
+    def _run_vine(self):
+        from sc.live import Live
+        from tasks.vine import run_vine
+        g = self._get_game()
+        c = self.plan.get("vine") or {}
+        claims = int(c.get("claims", 1) or 0)
+        if self.dry:
+            self._result("auto.vine", "planned", "干跑：未进入红藤秘弈")
+            return
+        if not g:
+            self._result("auto.vine", "fail", "没有游戏窗口")
+            return
+        self._ensure_world(g)
+        t0 = time.time()
+        try:
+            res = run_vine(Live(game=g), log=self.log, claims=claims,
+                           enter=True, exit_world=True)
+        except Exception as e:  # noqa: BLE001
+            self._result("auto.vine", "fail", f"红藤秘弈异常：{e}")
+            return
+        got = int(res.get("claimed", 0) or 0)
+        world = bool(res.get("world"))
+        stop = res.get("stop")
+        actual = (f"stop={stop}，完成 {len(res.get('runs', []))} 局，领奖 {got}"
+                  f"/{claims} 次，回世界={world}，用时 {time.time() - t0:.0f}s")
+        if stop == "done" and got >= claims and world:
+            self._result("auto.vine", "ok", actual)
+        else:
+            self._result("auto.vine", "mismatch" if stop == "done" else "fail", actual,
+                         "预期完成 1 局并领奖、回到世界")
+
+    def _run_coffee(self):
+        from sc.live import Live
+        from tasks.coffee import run_coffee
+        g = self._get_game()
+        c = self.plan.get("coffee") or {}
+        claims = int(c.get("claims", 1) or 0)
+        if self.dry:
+            self._result("auto.coffee", "planned", "干跑：未进入咖啡工坊")
+            return
+        if not g:
+            self._result("auto.coffee", "fail", "没有游戏窗口")
+            return
+        self._ensure_world(g)
+        t0 = time.time()
+        try:
+            res = run_coffee(Live(game=g), claims=claims, log=self.log,
+                             enter=True, exit_world=True)
+        except Exception as e:  # noqa: BLE001
+            self._result("auto.coffee", "fail", f"咖啡工坊异常：{e}")
+            return
+        got = int(res.get("claimed", 0) or 0)
+        world = bool(res.get("world"))
+        stop = res.get("stop")
+        actual = (f"stop={stop}，出杯 {res.get('served', 0)}，领奖 {got}/{claims}，"
+                  f"消耗 {res.get('cost')}，奖励 {res.get('preview')}，回世界={world}，"
+                  f"用时 {time.time() - t0:.0f}s")
+        if stop == "done" and got >= claims and world:
+            self._result("auto.coffee", "ok", actual)
+        else:
+            self._result("auto.coffee", "mismatch" if stop == "done" else "fail", actual,
+                         "预期完成营业并领奖、回到世界")
+
+    def _run_gift(self):
+        from tasks.gift import give_gift_once
+        g = self._get_game()
+        gp = self.plan.get("gift_pref") or {}
+        mode = gp.get("mode", "lowest")
+        pref = gp.get("preferred", "")
+        if self.dry:
+            self._result("gift", "planned", f"干跑：送礼偏好 mode={mode} {pref}")
+            return
+        if not g:
+            self._result("gift", "fail", "没有游戏窗口")
+            return
+        self._ensure_world(g)
+        try:
+            res = give_gift_once(g, log=self.log, mode=mode, preferred=pref)
+        except Exception as e:  # noqa: BLE001
+            self._result("gift", "fail", f"送礼异常：{e}")
+            return
+        skipped = res.get("skipped")
+        if res.get("ok"):
+            actual = (f"送出「{res.get('gift')}」默契 +{res.get('trust')}；"
+                      f"该角色今日可接受次数 {res.get('before')}→{res.get('after')}")
+            self._result("gift", "ok", actual)
+            return
+        if skipped in ("today_no_gift_task", "gift_task_already_complete", "dry"):
+            self._result("gift", "skip", f"未送：{skipped}", 
+                         {"today_no_gift_task": "今日待办没有送礼任务",
+                          "gift_task_already_complete": "今日送礼任务已完成",
+                          "dry": "干跑"}.get(skipped, ""))
+            return
+        if skipped in ("character_daily_limit", "daily_gift_limit"):
+            self._result("gift", "skip", f"未送：{skipped}", "角色今日赠送次数已用完")
+            return
+        reason = {
+            "no_affordable_gift": "没有默契增量 ≤400 的可用礼物（可在送礼偏好调整）",
+            "preferred_gift_not_found": "指定礼物在面板中找不到（只送指定模式）",
+            "preview_verify_failed": "礼物预览复核不一致，未盲送",
+            "gift_panel_not_found": "礼物面板未打开",
+            "talk_options_not_found": "送礼对话选项未出现",
+            "office_prompt_not_found": "未等到事务所互动提示",
+            "cannot_reach_world": "无法回到世界",
+            "profile_not_found": "角色档案未打开",
+            "confirm_not_found": "赠礼确认框未出现",
+            "menu_not_found": "主菜单打不开",
+        }.get(skipped, f"未完成（{skipped}）")
+        self._result("gift", "mismatch", f"未送：{skipped}", reason)
+
+    def _run_estate(self):
+        from tasks import rewards
+        g = self._get_game()
+        if self.dry:
+            self._result("reward.estate", "planned", "干跑：未领取地产收益")
+            return
+        if not g:
+            self._result("reward.estate", "fail", "没有游戏窗口")
+            return
+        self._ensure_world(g)
+        try:
+            res = rewards.estate_claim(g, log=self.log)
+        except Exception as e:  # noqa: BLE001
+            self._result("reward.estate", "fail", f"地产领取异常：{e}")
+            return
+        st = res.get("status")
+        if st == "claimed":
+            self._result("reward.estate", "ok", res.get("detail", ""))
+        elif st == "nothing":
+            self._result("reward.estate", "skip", res.get("detail", ""))
+        else:
+            self._result("reward.estate", "fail", res.get("detail", "领取失败"))
+
+    def _run_roaming(self):
+        from tasks import rewards
+        g = self._get_game()
+        if self.dry:
+            self._result("reward.roaming", "planned", "干跑：未领取城中漫游奖励")
+            return
+        if not g:
+            self._result("reward.roaming", "fail", "没有游戏窗口")
+            return
+        self._ensure_world(g)
+        try:
+            res = rewards.roaming_claim_f2(g, log=self.log)
+        except Exception as e:  # noqa: BLE001
+            self._result("reward.roaming", "fail", f"城中漫游领取异常：{e}")
+            return
+        st = res.get("status")
+        actual = res.get("detail", "")
+        if st == "claimed":
+            self._result("reward.roaming", "ok", actual)
+        elif st == "nothing":
+            self._result("reward.roaming", "skip", actual)
+        else:
+            self._result("reward.roaming", "fail", actual or "领取异常")
+        return
+
+    def _run_hotel(self):
+        from tasks.hotel import run_hotel
+        g = self._get_game()
+        if self.dry:
+            self._result("hotel", "planned", "干跑：未进入希尔伯特旅馆")
+            return
+        if not g:
+            self._result("hotel", "fail", "没有游戏窗口")
+            return
+        self._ensure_world(g)
+        h = self.plan.get("hotel_cfg") or {}
+
+        def prog(tag, detail):
+            self._update("hotel", detail)
+
+        try:
+            res = run_hotel(g, log=self.log, tier=h.get("tier", 1),
+                            difficulty=h.get("difficulty", 1), rooms=h.get("rooms", 1),
+                            runs=h.get("runs", 1), progress=prog)
+        except Exception as e:  # noqa: BLE001
+            self._result("hotel", "fail", f"旅馆异常：{e}")
+            return
+        wb, wa = res.get("weekly_before"), res.get("weekly_after")
+        rewards = res.get("rewards") or []
+        rtxt = ""
+        if rewards:
+            r0 = rewards[-1]
+            rtxt = (f"；结算奖励 每周+{r0.get('weekly')} 会员+{r0.get('membership')} "
+                    f"兑换+{r0.get('exchange')}")
+        actual = (f"每周积分 {wb}→{wa}"
+                  + (f"（+{wa - wb}）" if (wb is not None and wa is not None) else "")
+                  + f"；通关房间 {res.get('rooms_cleared', 0)}；结算 {len(rewards)} 次"
+                  + rtxt + f"；用时 {res.get('elapsed', 0):.0f}s")
+        st = res.get("status")
+        if res.get("ok"):
+            self._result("hotel", "ok", actual)
+        elif st == "mismatch":
+            self._result("hotel", "mismatch", actual,
+                         res.get("detail") or "结算后每周积分没有增加")
+        elif st == "warn":
+            self._result("hotel", "warn", actual, res.get("detail", ""))
+        else:
+            self._result("hotel", "fail", actual,
+                         res.get("detail") or res.get("error") or "旅馆流程未完成")
+
+    def _run_close_game(self):
+        g = self._get_game()
+        if self.dry:
+            self._result("end.close_game", "planned", "干跑：未关闭游戏")
+            return
+        try:
+            already = not (g and g.alive)
+            if not already:
+                self.ctx.close_game()
+                t0 = time.time()
+                while time.time() - t0 < 12:
+                    if not (g and g.alive):
+                        break
+                    time.sleep(0.5)
+            alive = bool(g and g.alive)
+            if not alive:
+                self._result("end.close_game", "ok",
+                             "游戏已关闭" if not already else "游戏本来就没有运行")
+            else:
+                self._result("end.close_game", "warn", "已发送关闭请求，但游戏窗口仍在")
+        except Exception as e:  # noqa: BLE001
+            self._result("end.close_game", "fail", f"关闭游戏异常：{e}")
+
+    def _run_close_script(self):
+        self._result("end.close_script", "ok" if not self.dry else "planned",
+                     "流程结束后关闭脚本（CSP）" if not self.dry else "干跑：不关闭")
+
+    # ------------------------------------------------ main
+    def run(self) -> dict:
+        items = enabled_items(self.plan)
+        self.emit({"type": "plan", "items": [{"id": i, "title": ITEM_TITLES.get(i, i),
+                                              "group": ITEM_GROUP.get(i, "")}
+                                             for i in items]})
+        self.log(f"开始每日任务：{len(items)} 项：{', '.join(ITEM_TITLES.get(i, i) for i in items)}")
+        if not items:
+            self.log("没有勾选任何步骤，不执行")
+            self.emit({"type": "done", "ok": True, "empty": True,
+                       "summary": "没有勾选任何步骤", "results": []})
+            return {"ok": True, "empty": True, "results": [], "close_script": False}
+
+        dispatcher = {
+            "launch": self._run_launch,
+            "auto.stamina": self._run_stamina,
+            "auto.vine": self._run_vine,
+            "auto.coffee": self._run_coffee,
+            "gift": self._run_gift,
+            "reward.estate": self._run_estate,
+            "reward.roaming": self._run_roaming,
+            "hotel": self._run_hotel,
+            "end.close_game": self._run_close_game,
+            "end.close_script": self._run_close_script,
+        }
+        from sc import stop as _stop
+        for item in items:
+            _stop.check()
+            if item == "end.close_script":
+                # 关闭脚本最后执行，记录请求而不发 result 以外动作
+                self._start(item)
+                self._run_close_script()
+                continue
+            self._start(item)
+            fn = dispatcher.get(item)
+            if fn is None:
+                self._result(item, "fail", "未知步骤")
+                continue
+            try:
+                fn()
+            except _stop.StopRequested:
+                self._result(item, "fail", "用户停止")
+                raise
+            except Exception as e:  # noqa: BLE001
+                self.log(traceback.format_exc())
+                self._result(item, "fail", f"异常：{e}")
+            if item == "end.close_game":
+                # 关闭游戏后，后续（关闭脚本）仍可执行
+                pass
+        ok = all(r.get("status") in ("ok", "skip", "planned") for r in self.results)
+        close_script = bool((self.plan.get("end_sub") or {}).get("close_script")
+                            and self.plan.get("end") and not self.dry)
+        report = {"ok": ok, "results": self.results, "close_script": close_script,
+                  "items": items, "dry": self.dry, "elapsed": round(time.time() - self._t0, 1)}
+        path = self._write_report(report)
+        report["report_path"] = path
+        summary = self._summary(ok)
+        self.emit({"type": "done", "ok": ok, "summary": summary,
+                   "results": self.results, "close_script": close_script,
+                   "report_path": path, "elapsed": report["elapsed"]})
+        self.log(f"每日任务结束：{summary}（{report['elapsed']:.0f}s）", "ok" if ok else "warn")
+        return report
+
+    def _summary(self, ok):
+        cnt = {"ok": 0, "skip": 0, "warn": 0, "mismatch": 0, "fail": 0, "planned": 0}
+        for r in self.results:
+            cnt[r.get("status", "fail")] = cnt.get(r.get("status", "fail"), 0) + 1
+        bits = []
+        if cnt["ok"]:
+            bits.append(f"完成 {cnt['ok']} 项")
+        if cnt["skip"]:
+            bits.append(f"跳过 {cnt['skip']} 项")
+        if cnt["warn"]:
+            bits.append(f"注意 {cnt['warn']} 项")
+        if cnt["mismatch"]:
+            bits.append(f"与预期不符 {cnt['mismatch']} 项")
+        if cnt["fail"]:
+            bits.append(f"失败 {cnt['fail']} 项")
+        if cnt["planned"]:
+            bits.append(f"干跑 {cnt['planned']} 项")
+        return "，".join(bits) or "无结果"
+
+    def _write_report(self, report) -> str:
+        try:
+            d = os.path.join(ROOT, "logs")
+            os.makedirs(d, exist_ok=True)
+            ts = time.strftime("%Y%m%d_%H%M%S")
+            path = os.path.join(d, f"daily_{ts}.md")
+            lines = [f"# 每日任务报告 {time.strftime('%Y-%m-%d %H:%M:%S')}",
+                     "", f"- 用时：{report.get('elapsed', 0):.0f}s",
+                     f"- 总结果：{'通过' if report.get('ok') else '有差异/失败'}", "",
+                     "| 步骤 | 状态 | 预期 | 实际 | 备注 |", "| --- | --- | --- | --- | --- |"]
+            for r in self.results:
+                lines.append("| {t} | {s} | {e} | {a} | {d} |".format(
+                    t=r.get("title", ""), s=r.get("status", ""),
+                    e=str(r.get("expected", "")).replace("|", "/"),
+                    a=str(r.get("actual", "")).replace("|", "/"),
+                    d=str(r.get("detail", "")).replace("|", "/")))
+            with open(path, "w", encoding="utf-8") as f:
+                f.write("\n".join(lines) + "\n")
+            try:
+                with open(os.path.join(d, f"daily_{ts}.json"), "w", encoding="utf-8") as f:
+                    json.dump(report, f, ensure_ascii=False, indent=2)
+            except Exception:
+                pass
+            return path
+        except Exception as e:  # noqa: BLE001
+            self.log(f"写报告失败：{e}")
+            return ""
