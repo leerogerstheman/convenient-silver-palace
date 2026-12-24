@@ -32,6 +32,22 @@ LOBBY_TIER_REGION = (880, 500, 658, 370)
 CARD_XS = (377, 756, 1122)
 CARD_Y = 450
 CARD_CONFIRM = (1372, 803)
+TEAM_SLOTS = ((590, 719), (680, 719), (770, 719), (860, 719))
+ROSTER_COLS = (72, 180, 295, 407)
+ROSTER_ROWS = (135, 285, 420, 550)
+# 本账号图鉴按等级降序：Lv50 汀思黎/厄什栗、Lv40 侦探、Lv30 馨西亚二世/阿芙/法索/尔阁。
+# 固定位置赋值避免 OCR 详情延迟导致角色错配（曾把主控错设成汀思黎）。
+ROSTER_KNOWN = {
+    "厄什栗": (180, 135),
+    "馨西亚二世": (407, 135),
+    "法索": (180, 285),
+    "尔阁": (295, 285),
+}
+HOTEL_TEAM_MAIN = "厄什栗"          # 攻略/社区常用名：灰姑娘
+HOTEL_TEAM_PARTNERS = ("馨西亚二世", "法索", "尔阁")
+DOOR_AIM = 750.0
+DOOR_TOL = 40.0          # 精确上台门槛（>180 斜向接近，40..180 小角度转镜头微调）
+DOOR_FAR_TOL = 180.0
 SETTLE_EXIT = (768, 800)
 PAUSE_SAVE_REGION = (0, 560, 470, 300)
 SETTLE_CONFIRM_REGION = (650, 520, 400, 200)
@@ -103,10 +119,13 @@ def parse_settlement(text: str) -> dict:
                    membership=_plus_after(flat, "会员特权"),
                    exchange=_plus_after(flat, "积分兑换"))
     out["raw_values"] = vals
-    for k in ("住宿中止", "住宿完成", "探索结算", "挑战完成", "通关结算", "战斗失败"):
+    for k in ("住宿中止", "住宿完成", "探索结算", "挑战完成", "通关结算",
+              "退房离店", "战斗失败"):
         if k in flat:
             out["kind"] = k
             break
+    if not out["kind"] and "重新挑战" in flat and "会员特权" in flat:
+        out["kind"] = "退房离店"
     return out
 
 
@@ -119,7 +138,8 @@ def classify(text: str) -> str:
         return "loading"
     if "是否结算" in t or ("客房寻珍" in t and "确认" in t):
         return "exit_confirm"
-    if ("住宿中止" in t or "住宿完成" in t or "探索结算" in t or "挑战完成" in t) \
+    if ("住宿中止" in t or "住宿完成" in t or "探索结算" in t or "挑战完成" in t
+            or "退房离店" in t or ("重新挑战" in t and "会员特权" in t)) \
             and "退出" in t and "每周报酬" in t:
         return "settlement"
     if "暂停中" in t and "保留进度" in t:
@@ -156,6 +176,19 @@ class HotelError(RuntimeError):
 
 def _log_factory(log):
     return log or (lambda *a: None)
+
+
+def _is_summary(t: str) -> bool:
+    """The full-clear settlement summary (退房离店 / +500 summary page).
+
+    Live 2026-12-25 02:16: the 12/12 summary contains rows labeled
+    「获得礼宾卡 12」; the old reward-popup handler matched 「获得礼宾卡」 and
+    clicked blank every 2s forever, never reaching 「退出」.  Always test for
+    the summary before treating a screen as a reward overlay.
+    """
+    t = t or ""
+    return ("每周报酬" in t and "退出" in t and bool(re.search(r"\+\s*\d+", t))
+            and ("退房离店" in t or "重新挑战" in t or "会员特权" in t))
 
 
 def _wait_for(L, pred, timeout=8.0, interval=1.0, tag=""):
@@ -294,12 +327,214 @@ def leave_to_world(L, log=None, tries=8) -> bool:
 
 
 # ---------------------------------------------------------------- 房间与结算
+# ---------------------------------------------------------------- 阵容与选卡
+def _canon_hotel_name(name: str) -> str:
+    s = (name or "").strip()
+    if s == "灰姑娘":
+        return "厄什栗"
+    return s
+
+
+def _parse_detail_name(text: str):
+    """从「选择角色」右侧详情 OCR 中取角色名：名字在星级/Level 前。"""
+    toks = [x.strip() for x in re.split(r"[\n|]", text or "")]
+    for i, tok in enumerate(toks):
+        if not re.match(r"^Level\b", tok):
+            continue
+        j = i - 1
+        while j >= 0:
+            s = toks[j].strip()
+            if (not s or re.fullmatch(r"[*\d\s.]+", s) or "★" in s or "米" in s
+                    or s.startswith("Lv") or s in ("角色详情", "登记入住")):
+                j -= 1
+                continue
+            if 2 <= len(s) <= 8 and re.search(r"[\u4e00-\u9fff]", s):
+                return s
+            j -= 1
+    m = re.search(r"([\u4e00-\u9fff]{2,8})\s*[|*\s米\d.]*Level", text or "")
+    return m.group(1) if m else None
+
+
+def _scan_roster(L, wanted, log):
+    want = {_canon_hotel_name(w) for w in wanted}
+    found = {}
+    for y in ROSTER_ROWS:
+        for x in ROSTER_COLS:
+            L.click(x, y)
+            time.sleep(0.42)
+            try:
+                t = L.text()
+            except Exception:
+                continue
+            name = _parse_detail_name(t)
+            if name:
+                cname = _canon_hotel_name(name)
+                if cname not in found:
+                    found[cname] = (x, y)
+                if cname in want:
+                    log(f"旅馆阵容识别：{cname} @({x},{y})")
+            if want.issubset(found):
+                return found
+    return found
+
+
+def configure_team(L, log=None, main=HOTEL_TEAM_MAIN,
+                   partners=HOTEL_TEAM_PARTNERS) -> bool:
+    """把主控设为灰姑娘（游戏内名 厄什栗），并配置 3 名协战。
+
+    只有「登记入住」页才改阵容；若识别不到目标角色则保留当前位。
+    """
+    log = _log_factory(log)
+    t = L.text()
+    if "选择角色" not in t and "搭档预览" not in t and "选择主控角色" not in t:
+        if classify(t) != "tier":
+            log("旅馆阵容：当前不在层级/阵容页，跳过")
+            return False
+        time.sleep(1.0)
+        opened = False
+        # 已配置阵容时，层级页右下角有金色「配置阵容」按钮（避开上方的同名小标题）。
+        for opener in (lambda: _click_exact(L, "配置阵容", (1020, 760, 520, 110)),
+                       lambda: _click_exact(L, "配置阵容"),
+                       lambda: L.click(1188, 705)):
+            opener()
+            t = _wait_for(L, lambda s: ("选择角色" in s or "搭档预览" in s
+                                        or "选择主控角色" in s), timeout=5.0)
+            opened = ("选择角色" in t or "搭档预览" in t or "选择主控角色" in t)
+            if opened:
+                break
+            time.sleep(0.7)
+        if not opened:
+            log("旅馆阵容：未能打开「选择角色」页")
+            return False
+    if "选择角色" in t and "搭档预览" in t:
+        L.click_text("选择角色") or L.click(140, 45)
+        time.sleep(0.5)
+    wanted = [_canon_hotel_name(main)] + [_canon_hotel_name(p) for p in partners]
+    if all(name in ROSTER_KNOWN for name in wanted):
+        found = {name: ROSTER_KNOWN[name] for name in wanted}
+        log("旅馆阵容：按图鉴固定位置配置（避免 OCR 详情延迟错配）")
+    else:
+        found = _scan_roster(L, wanted, log)
+    if wanted[0] not in found:
+        log(f"旅馆阵容：未找到主控角色 {wanted[0]}，保留当前阵容")
+        return False
+    for i, name in enumerate(wanted):
+        pos = found.get(name)
+        if not pos:
+            log(f"旅馆阵容：未找到 {name}，保留第 {i + 1} 位")
+            continue
+        L.click(*TEAM_SLOTS[i])
+        time.sleep(0.4)
+        L.click(*pos)
+        time.sleep(0.85)
+        log(f"旅馆阵容：第 {i + 1} 位 → {name} @{pos}")
+    time.sleep(0.4)
+    return True
+
+
+def _card_col_of(x: float) -> int:
+    return 0 if x < 540 else (1 if x < 940 else 2)
+
+
+def _card_columns(entries, title):
+    cols = [{"name": "", "text": []} for _ in range(3)]
+    for h in entries:
+        s = str(h[0]).strip()
+        b = h[-1]
+        if not s:
+            continue
+        x = b[0] + b[2] // 2
+        y = b[1] + b[3] // 2
+        if y < 280 or y > 600:
+            continue
+        if (any(k in s for k in ("UID", "ms", "查看", "简述", "确认", "选择角色", "搭档预览"))
+                or s in ("催化剂选择", "礼宾卡选择", "纪念品选择")):
+            continue
+        col = _card_col_of(x)
+        if (300 <= y <= 400 and 2 <= len(s) <= 9
+                and re.search(r"[\u4e00-\u9fff]", s) and "Lv" not in s
+                and not re.search(r"[，。；,;：:【\[]", s)):
+            if not cols[col]["name"]:
+                cols[col]["name"] = s
+        cols[col]["text"].append(s)
+    return cols
+
+
+def _score_card(title: str, col: dict) -> int:
+    s = "".join(col["text"])
+    name = col["name"]
+    if title == "催化剂选择":
+        sc = 0
+        if name == "发烟硫" or "发烟硫" in s:
+            sc += 30
+        if "高频" in s:
+            sc += 8
+        if "普攻" in s:
+            sc += 5
+        if "真实" in s:
+            sc += 2
+        if "直伤" in s:
+            sc += 2
+        if "低频" in s:
+            sc -= 2
+        if "协战" in s or "生存" in s:
+            sc -= 6
+        if "技能伤害" in s and "普攻" not in s:
+            sc -= 1
+        return sc
+    if title == "礼宾卡选择":
+        sc = 0
+        if "火中锻剑" in s or "火中锻剑" in name:
+            sc += 50
+        if "高频增势" in s:
+            sc += 12
+        if "高频" in s:
+            sc += 5
+        if "造成伤害时" in s:
+            sc += 3
+        if "淬火" in s or "复仇之火" in s:
+            sc += 8
+        if "灰姑娘" in s:
+            sc += 4
+        if "治疗" in s or "恢复" in s:
+            sc += 2
+        if "暴击" in s or "增伤" in s:
+            sc += 2
+        return sc
+    return 0
+
+
 def _pick_card(L, log):
-    L.click(CARD_XS[1], CARD_Y)
-    time.sleep(0.7)
-    L.click(*CARD_CONFIRM)
-    time.sleep(1.5)
-    log("已选择中间卡片并确认")
+    """选一张当页卡牌并确认；不会在过渡/已选卡片页上重复点。"""
+    titles = ("催化剂选择", "礼宾卡选择", "纪念品选择")
+    t = L.text()
+    # 新卡/奖励揭晓页也带「催化剂选择」标题（单张 Bonus 卡 + 点击空白处关闭），不是选卡界面。
+    if "点击空白处关闭" in t or "点击空白区域关闭" in t or "点击空白处" in t:
+        log("卡牌奖励揭晓：点击空白处关闭")
+        L.click(300, 300)
+        time.sleep(1.0)
+        return
+    title = next((w for w in titles if w in t), None)
+    if not title:
+        return
+    for _ in range(25):
+        _stop.check()
+        t = L.text()
+        if title not in t:
+            return
+        cols = _card_columns(L.texts(), title)
+        present = [i for i in range(3) if cols[i]["name"]]
+        if len(present) >= 2:
+            col = max(range(3), key=lambda i: (_score_card(title, cols[i]) if cols[i]["name"] else -999))
+            log(f"{title}：选第 {col + 1} 列「{cols[col]['name'] or '?'}」")
+            L.click(CARD_XS[col], CARD_Y)
+            time.sleep(0.7)
+            if not (_click_exact(L, "确认") or _click_exact(L, "确定")):
+                L.click(*CARD_CONFIRM)
+            time.sleep(1.4)
+            return
+        time.sleep(0.6)
+    log(f"{title}：未读出三列卡牌，等待画面更新")
 
 
 def _fight(L, log, max_seconds=300.0, max_retry=2):
@@ -311,7 +546,7 @@ def _fight(L, log, max_seconds=300.0, max_retry=2):
         tries += 1
         remain = max(20.0, budget_end - time.time())
         af = AutoFight(L.g, log=log, simple_mode=True)
-        res = af.run_simple(max_seconds=remain, claim=False)
+        res = af.run_simple(max_seconds=remain, claim=False, approach=True)
         log(f"旅馆战斗第 {tries} 次：{res}")
         if res == "finished":
             time.sleep(1.2)
@@ -326,122 +561,428 @@ def _fight(L, log, max_seconds=300.0, max_retry=2):
     return False
 
 
-def _try_next_room(L, log, cur_progress, duration=40.0) -> bool:
-    """Best-effort: find and pass one of the next-room doors.
+def _start_prompt(L, text=None) -> bool:
+    """True only when the 「开启战斗」 interaction prompt is actually available.
 
-    Uses short forward bursts, rotates the camera when the view stops
-    changing, and reacts to F prompts.  Returns True once 进度 advances.
+    The room objective (left side of the screen) also reads 「开启战斗」 even
+    while the character is several metres from the sandglass.  Live 2026-12-25
+    02:06–02:07: after resuming a saved run at 11/12 the character stood away
+    from the sandglass, but the objective alone made the old helper think the
+    prompt was up; it pressed F repeatedly without walking and never started
+    the fight.  Require either two OCR hits (objective + prompt) or an
+    「开启战斗」 hit in the central/right part of the screen where the actual
+    interaction prompt appears.
     """
-    end = time.time() + duration
-    direction = 1
-    bursts_in_dir = 0
+    t = text if text is not None else L.text()
+    if "开启战斗" not in t:
+        return False
+    if t.count("开启战斗") >= 2:
+        return True
+    try:
+        for h in L.texts():
+            if re.sub(r"\s+", "", str(h[0])) == "开启战斗":
+                b = h[2]
+                cx, cy = b[0] + b[2] // 2, b[1] + b[3] // 2
+                if cx >= 300 and 160 <= cy <= 780:
+                    return True
+    except Exception:
+        pass
+    return False
+
+
+def _approach_and_start(L, log):
+    """房间待机：在沙漏旁直接 F；否则短步 W 靠近沙漏直到出现提示再 F。"""
+    t = L.text()
+    if "击败所有敌人" in t:
+        return True
+    if _start_prompt(L, t):
+        log("旅馆：按 F 开启战斗")
+        _press_f(L)
+        time.sleep(0.8)
+        return True
+    for i in range(16):
+        _stop.check()
+        _hold_key(L, "w", 0.28)
+        time.sleep(0.16)
+        t = L.text()
+        if "击败所有敌人" in t:
+            return True
+        if _start_prompt(L, t):
+            log(f"旅馆：走近沙漏后出现开启战斗提示（{i + 1} 步），按 F")
+            _press_f(L)
+            time.sleep(0.8)
+            return True
+    log("旅馆：未找到沙漏「开启战斗」提示")
+    return False
+
+
+def _hold_key(L, key, duration):
+    L.g.key_down(key)
+    time.sleep(duration)
+    L.g.key_up(key)
+
+
+def _hold_keys(L, keys, duration):
+    """同时按住多个方向键（如 W+D 斜向朝门接近）。"""
+    keys = [k for k in keys if k]
+    for k in keys:
+        L.g.key_down(k)
+    try:
+        time.sleep(duration)
+    finally:
+        for k in reversed(keys):
+            L.g.key_up(k)
+
+
+def _door_labels(L):
+    out = []
+    try:
+        for h in L.texts():
+            s = re.sub(r"\s+", "", str(h[0]))
+            if "战头" in s:
+                s = s.replace("战头", "战斗")
+            if "战斗" in s:
+                kind = "battle"
+            elif "随机事件" in s or s.endswith("事件"):
+                kind = "event"
+            elif "补给" in s or "商店" in s:
+                kind = "shop"
+            elif "休整" in s or "休息" in s:
+                kind = "rest"
+            else:
+                continue
+            b = h[-1]
+            out.append({"kind": kind, "label": s,
+                        "x": b[0] + b[2] // 2, "y": b[1] + b[3] // 2})
+    except Exception:
+        pass
+    return out
+
+
+def _door_rank(d):
+    s = d["label"]
+    if s == "战斗":
+        return 0
+    if d["kind"] == "battle":
+        return 1
+    if d["kind"] == "rest":
+        return 2
+    if d["kind"] == "shop":
+        return 3
+    if d["kind"] == "event":
+        return 4
+    return 9
+
+
+def _reset_pose(L, log, timeout=45.0) -> bool:
+    """暂停 → 脱离卡死：回到能看见门墙的固定位置，避免卡在墙角/背对门。
+
+    刚切完卡牌时 ESC 可能落在过场上而不打开菜单，因此重试几次再判定失败。
+    """
+    t = L.text()
+    for attempt in range(4):
+        if classify(t) == "pause" or "脱离卡死" in t:
+            break
+        L.press("esc")
+        time.sleep(0.7)
+        t = _wait_for(L, lambda s: classify(s) == "pause" or "脱离卡死" in s,
+                      timeout=4.0)
+        if classify(t) == "pause" or "脱离卡死" in t:
+            break
+        log(f"旅馆门：等待暂停菜单 {attempt + 1}/4 未出现，重试 ESC")
+        time.sleep(0.6)
+    if "脱离卡死" not in t:
+        log("旅馆门：暂停菜单没有「脱离卡死」")
+        return False
+    if not _click_exact(L, "脱离卡死"):
+        L.click(1434, 798)
+    # 点击后先确认画面真的离开选门界面（进入加载/重置），避免刚点完就误判已复位。
+    end = time.time() + timeout
+    left_door_ui = False
     while time.time() < end:
         _stop.check()
+        time.sleep(0.9)
         t = L.text()
-        cur, total = parse_progress(t)
-        if cur is not None and cur > cur_progress:
+        if "选择一扇门" not in t:
+            left_door_ui = True
+            continue
+        if (left_door_ui and "位置重置中" not in t and "重归白银城" not in t
+                and "进度" in t and classify(t) == "room_door"):
+            time.sleep(1.2)
             return True
-        prompt = ""
-        for k in ("钩索", "开门", "进入下一", "调查", "交互"):
-            if k in t and k not in ("选择一扇门",):
-                prompt = k
-                break
-        if prompt:
-            log(f"旅馆门：发现提示「{prompt}」，按 F 并前进")
-            _press_f(L)
-            time.sleep(0.7)
-        before = L.frame()
-        L.g.key_down("w")
-        time.sleep(1.0)
-        L.g.key_up("w")
-        time.sleep(0.35)
+    log("旅馆门：脱离卡死等待超时")
+    return False
+
+
+def _mouse_turn(L, mouse_dx, settle=0.22):
+    """相对移动鼠标转动镜头：实测鼠标向右(+)使门标 x 减小，约 12px 鼠标/px 门标。"""
+    try:
+        from sc import w32
+    except Exception:
+        return
+    total = int(max(-2600.0, min(2600.0, mouse_dx)))
+    if abs(total) < 20:
+        return
+    # 分块发送，避免指针贴屏幕边时一次移动被截断
+    remain = total
+    while abs(remain) >= 40:
+        step = 400 if remain > 0 else -400
+        if abs(remain) < abs(step):
+            step = remain
+        w32.move_rel(int(step), 0)
+        remain -= step
+        time.sleep(0.06)
+    time.sleep(settle)
+
+
+def _try_next_room(L, log, cur_progress, duration=95.0) -> bool:
+    """过门：先「脱离卡死」复位视角，再转镜头找门、鼠标对准、W 前进/绕障。
+
+    - 战斗门优先；只有补给/休整门（无事件门）时走它。
+    - 门标被角色/回血桌遮挡时继续前进；侧移绕桌；F 钩索不做判定。
+    - 每次尝试先复位（避免卡牌/重塑页面后镜头俯仰异常），失败可复位再试。
+    """
+    for attempt in range(3):
+        _stop.check()
+        if not _reset_pose(L, log):
+            log(f"旅馆门：复位失败（第 {attempt + 1}/3 次），稍后重试")
+            time.sleep(1.5)
+            continue
         t = L.text()
-        cur2, _ = parse_progress(t)
-        if cur2 is not None and cur2 > cur_progress:
+        log("旅馆门：复位后 " + t[:120].replace("\n", " | "))
+        end = time.time() + duration
+        committed = False
+        blind = 0.0
+        blind_steps = 0
+        optional_hall = ("可选" in t and "消耗精力" in t)
+        hall_walk_steps = 0
+        last_xy = None
+        last_w = False
+        stuck = 0
+        side_steps = 0
+        turned = 0
+        locked_label = None
+        miss = 0
+        while time.time() < end:
+            _stop.check()
+            t = L.text()
+            cur = parse_progress(t)[0]
+            if cur is not None and cur > cur_progress:
+                log(f"旅馆门：进度 {cur_progress}→{cur}")
+                return True
+            if "选择一扇门" not in t and "进入下一房间" not in t:
+                if (classify(t) == "loading" or "重归白银城" in t
+                        or "位置重置中" in t or re.search(r"\d+\s*%", t)
+                        or "旅馆长廊" in t):
+                    time.sleep(1.0)
+                    continue
+                time.sleep(0.2)
+                t2 = L.text()
+                if "选择一扇门" not in t2 and "进入下一房间" not in t2:
+                    log("旅馆门：已离开选门画面")
+                    return True
+                t = t2
+            in_shop = ("恢复生命值" in t) or ("购买" in t)
+            labels = _door_labels(L)
+            target = None
+            if locked_label:
+                # 锁定同一扇门：多个战斗门（如「战斗」与「无伤战斗」）时不能来回切换目标。
+                target = next((d for d in labels if d["label"] == locked_label), None)
+            if target is None and not committed:
+                battles = sorted([d for d in labels if d["kind"] == "battle"], key=_door_rank)
+                if battles:
+                    target = battles[0]
+                    locked_label = target["label"]
+                elif not in_shop:
+                    non_event = [d for d in labels if d["kind"] in ("shop", "rest")]
+                    if non_event and not any(d["kind"] == "event" for d in labels):
+                        target = sorted(non_event, key=_door_rank)[0]
+                        locked_label = target["label"]
+            if target is None:
+                if committed and blind < 8.0:
+                    blind += 0.55
+                    blind_steps += 1
+                    log(f"旅馆门：门标暂时消失，继续前进 {blind:.1f}s")
+                    if blind_steps % 2 == 0:
+                        key = "d" if (side_steps // 3) % 2 == 0 else "a"
+                        log(f"旅馆门：盲走绕障侧移 {key}")
+                        _hold_key(L, key, 0.5)
+                        time.sleep(0.15)
+                        side_steps += 1
+                    _hold_key(L, "w", 0.55)
+                    time.sleep(0.15)
+                    continue
+                if locked_label and miss < 2:
+                    # OCR 偶发漏读：暂不切目标/不转镜头，稍等重读。
+                    miss += 1
+                    time.sleep(0.22)
+                    continue
+                if optional_hall:
+                    # 第 5 层大奖励厅：门标常被角色挡住或 OCR 读不出；先走近/用 F 钩索到门边。
+                    if "钩索" in t:
+                        log("旅馆大厅：按 F 钩索靠近门")
+                        _press_f(L)
+                        time.sleep(1.4)
+                        miss = 0
+                        last_w = False
+                        continue
+                    if hall_walk_steps < 7:
+                        hall_walk_steps += 1
+                        log(f"旅馆大厅：未读到门标，向前找门 {hall_walk_steps}/7")
+                        _hold_key(L, "w", 0.55)
+                        time.sleep(0.18)
+                        continue
+                committed = False
+                blind = 0.0
+                last_w = False
+                locked_label = None
+                miss = 0
+                turned += 1
+                log(f"旅馆门：转动视角找门 {turned}（当前 {[d['label'] for d in labels]}）")
+                _mouse_turn(L, -1800)
+                continue
+            miss = 0
+            err = target["x"] - DOOR_AIM
+            if abs(err) > DOOR_FAR_TOL:
+                # 大偏差：只横移不接近时，大厅里远离中心的门标可能消失；先 W+侧键斜向朝门走。
+                side = "d" if err > 0 else "a"
+                log(f"旅馆门：朝 {target['label']} 斜向接近 W+{side} "
+                    f"x={target['x']} err={err:.0f}")
+                if not committed:
+                    committed = True
+                    log(f"旅馆门：锁定 {target['label']} 开始接近")
+                blind = 0.0
+                blind_steps = 0
+                stuck = 0
+                _hold_keys(L, ("w", side), 0.45)
+                time.sleep(0.18)
+                last_w = False
+                continue
+            if abs(err) > DOOR_TOL:
+                # 靠近后用小角度转镜头精调（大角度会丢门标；小步可控）。
+                dx = max(-1500.0, min(1500.0, err * 9.0))
+                log(f"旅馆门：微调镜头对准 {target['label']} x={target['x']} "
+                    f"err={err:.0f} dx={dx:.0f}")
+                if not committed:
+                    committed = True
+                    log(f"旅馆门：锁定 {target['label']} 开始接近")
+                blind = 0.0
+                blind_steps = 0
+                _mouse_turn(L, dx)
+                last_w = False
+                continue
+            blind = 0.0
+            blind_steps = 0
+            if not committed:
+                log(f"旅馆门：对准 {target['label']} x={target['x']} y={target['y']}")
+                committed = True
+            xy = (target["x"], target["y"])
+            if last_w and last_xy is not None and (
+                    abs(xy[0] - last_xy[0]) <= 12 and abs(xy[1] - last_xy[1]) <= 10):
+                stuck += 1
+            else:
+                stuck = 0
+            last_xy = xy
+            last_w = True
+            if stuck >= 2:
+                key = "d" if (side_steps // 3) % 2 == 0 else "a"
+                log(f"旅馆门：前方被桌子/障碍挡住，向{'右' if key == 'd' else '左'}侧移绕行")
+                _hold_key(L, key, 0.55)
+                time.sleep(0.22)
+                side_steps += 1
+                stuck = 0
+                last_w = False
+                continue
+            _hold_key(L, "w", 0.55)
+            time.sleep(0.15)
+        t = L.text()
+        cur = parse_progress(t)[0]
+        if (cur is not None and cur > cur_progress) or (
+                "选择一扇门" not in t and "进入下一房间" not in t):
             return True
-        if "选择一扇门" not in t and "进入下一房间" not in t:
-            # 可能进入战斗/加载/事件；交给上层状态机
-            return True
-        # 视图是否几乎没变（撞墙）
-        try:
-            import numpy as np
-            small_b = before[200:700:8, 300:1240:8].astype("float32")
-            small_a = L.frame()[200:700:8, 300:1240:8].astype("float32")
-            diff = float(np.abs(small_a - small_b).mean())
-        except Exception:
-            diff = 10.0
-        if diff < 2.0:
-            bursts_in_dir += 1
-            if bursts_in_dir >= 2:
-                log("旅馆门：前进被挡住，转动视角再试")
-                _drag_turn(L, 85 * direction, steps=8)
-                bursts_in_dir = 0
-                if diff < 1.0:
-                    direction = -direction
-        else:
-            bursts_in_dir = 0
+        if attempt == 0:
+            log("旅馆门：本次未通过，复位后重试")
+    log("旅馆门：过门超时")
     return False
 
 
 def _settle_run(L, log, from_state=None) -> dict:
-    """Finish the current run: ESC → 退出战斗 → 确认 → 结算 → 退出 → 世界。"""
-    out = {"settled": False, "rewards": None, "error": None}
+    """结算本局：ESC → 退出战斗 → 确认 → 奖励弹窗 → 结算页 → 退出 → 回层级/世界."""
+    out = {"settled": False, "rewards": None, "error": None, "returned": False}
     t = L.text()
     st = classify(t)
-    if st == "pause" or (from_state or "") == "pause":
-        pass
-    elif st != "settlement" and st != "exit_confirm":
+    summary_here = _is_summary(t)
+    if not summary_here and st not in ("pause", "settlement", "exit_confirm") and "是否结算" not in t:
         L.press("esc")
         time.sleep(1.4)
         t = L.text()
         st = classify(t)
-    if st == "pause":
-        if not _click_exact(L, "退出战斗") and not _click_exact(L, "保留进度", PAUSE_SAVE_REGION):
-            L.click(154, 722)
+    if st == "pause" or "暂停中" in t:
+        if not _click_exact(L, "退出战斗"):
+            _click_exact(L, "保留进度", PAUSE_SAVE_REGION)
         time.sleep(1.4)
         t = L.text()
-        st = classify(t)
-    if st == "exit_confirm" or "是否结算" in t:
-        if not _click_exact(L, "确认", SETTLE_CONFIRM_REGION):
-            L.click(907, 615)
-        t = _wait_for(L, lambda s: classify(s) == "settlement" or "住宿" in s,
-                      timeout=8.0)
-        st = classify(t)
-    if st != "settlement":
-        # maybe already in world or unknown; try once more via ESC
+    end = time.time() + 55
+    while time.time() < end:
+        _stop.check()
         t = L.text()
-        if classify(t) == "settlement":
-            st = "settlement"
-    if st == "settlement":
-        out["rewards"] = parse_settlement(t)
-        log("旅馆结算：" + str(out["rewards"]))
-        if not _click_exact(L, "退出") and not _click_exact(L, "确定"):
-            L.click(*SETTLE_EXIT)
-        # 结算页退出后回到层级页/大厅（或经加载页），再点右上角回到大世界。
-        end = time.time() + 15
-        while time.time() < end:
-            time.sleep(0.8)
-            t2 = L.text()
-            c2 = classify(t2)
-            if c2 in ("tier", "lobby") or _is_world(t2):
-                break
-        out["settled"] = leave_to_world(L, log, tries=8)
-        if not out["settled"]:
-            log("旅馆结算后未确认回到世界")
-        return out
-    out["error"] = f"settle_state:{classify(t)}"
+        st = classify(t)
+        # Summary first: it contains rows like 「获得礼宾卡 12」 which used to be
+        # mistaken for the reward overlay and clicked forever.
+        if _is_summary(t):
+            out["rewards"] = parse_settlement(t)
+            log("旅馆结算：" + str(out["rewards"]))
+            out["settled"] = True
+            if not _click_exact(L, "退出"):
+                L.click(*SETTLE_EXIT)
+            # 退出后先进入加载页（重归白银城），再回到层级/大厅。
+            wend = time.time() + 45
+            while time.time() < wend:
+                time.sleep(1.0)
+                t2 = L.text()
+                c2 = classify(t2)
+                if c2 in ("tier", "lobby", "world", "hub"):
+                    break
+            out["returned"] = leave_to_world(L, log, tries=10)
+            if not out["returned"]:
+                log("旅馆结算后未确认回到世界")
+            return out
+        # 首次通关结算时先弹「已获得」道具页，必须点空白关闭后才出现结算页。
+        if ("点击空白区域关闭" in t or "点击空白处关闭" in t
+                or "点击空白处" in t
+                or ("已获得" in t and "退出" not in t and "每周报酬" not in t)
+                or ("获得礼宾卡" in t and "每周报酬" not in t)):
+            log("旅馆结算：关闭奖励获得弹窗")
+            L.click(300, 300)
+            time.sleep(1.2)
+            continue
+        if st == "exit_confirm" or "是否结算" in t or ("客房寻珍" in t and "确认" in t):
+            log("旅馆结算：确认结算提示")
+            if not _click_exact(L, "确认", SETTLE_CONFIRM_REGION):
+                _click_exact(L, "确认") or L.click(1190, 795)
+            time.sleep(2.0)
+            continue
+        if st == "pause" or "暂停中" in t:
+            log("旅馆结算：点击「退出战斗」")
+            if not _click_exact(L, "退出战斗"):
+                L.click(154, 794)
+            time.sleep(2.2)
+            continue
+        time.sleep(0.8)
+    out["error"] = f"settle_state:{classify(L.text())}"
     return out
 
 
 # ---------------------------------------------------------------- 主流程
 def run_hotel(g=None, log=None, tier=1, difficulty=1, rooms=1, runs=1,
-              max_seconds=900.0, progress=None) -> dict:
+              max_seconds=None, progress=None) -> dict:
     """刷取希尔伯特旅馆并核对每周积分。
 
     tier: 1 摩登时代 / 2 窃语与秘辛 / 3 辉煌岁月
     difficulty: 1..4（难度 I..IV）
-    rooms: 本次通关房间数（1..12）；默认 1，结算仍按当前进度给积分。
-    runs: 连续刷取次数（每次重新登记入住）。
+    rooms: 本次通关房间数（1..12）；进度达到该层后结算，默认 1。
+    runs: 连续刷取次数（每次重新登记入住），1..5。
+    max_seconds: 单次房间预算秒数；None 时按 rooms 自动给（12 层约 45 分钟）。
     """
     from sc.live import Live
     from tasks import hub
@@ -451,6 +992,7 @@ def run_hotel(g=None, log=None, tier=1, difficulty=1, rooms=1, runs=1,
     difficulty = max(1, min(4, int(difficulty or 1)))
     rooms = max(1, min(12, int(rooms or 1)))
     runs = max(1, min(5, int(runs or 1)))
+    max_seconds = float(max_seconds) if max_seconds else max(1200.0, rooms * 225.0)
     res = {"ok": False, "status": "error", "weekly_before": None, "weekly_after": None,
            "delta": None, "settled": False, "runs": [], "rooms_cleared": 0,
            "rewards": [], "error": None, "elapsed": 0.0, "weekly_max": 3000}
@@ -534,26 +1076,15 @@ def run_hotel(g=None, log=None, tier=1, difficulty=1, rooms=1, runs=1,
             if not click_ok:
                 L.click(1392, 793)
         else:
-            # 难度 + 推荐阵容（补满 4 人）+ 登记入住
+            # 难度 + 按攻略配置主控 DPS（灰姑娘）与协战 + 登记入住。
+            # 注意：不要再点「推荐搭档」——之前实测它给出了 4 个 Lv.1 角色（无主输出）。
             L.click(*DIFF_POS[difficulty])
             time.sleep(0.5)
-            if "推荐搭档" in L.text():
-                if L.click_text("推荐搭档", region=(1100, 600, 438, 260)):
-                    time.sleep(1.5)
-                    t2 = L.text()
-                    if "应用" in t2:
-                        hits = [h for h in L.texts() if h[0].strip() == "应用"]
-                        if hits:
-                            b = (hits[-1])[2]
-                            L.click(b[0] + b[2] // 2, b[1] + b[3] // 2)
-                            time.sleep(2.0)
-                            log("已应用推荐搭档阵容（应用成功）")
-                # 弹窗关闭后难度选择可能保留；再点一次所选难度，确保一致
-                L.click(*DIFF_POS[difficulty])
-                time.sleep(0.4)
+            if not configure_team(L, log):
+                log("旅馆：未能配置目标阵容，使用当前阵容")
             if not (_click_exact(L, "登记入住", (1100, 700, 438, 170))
                     or _click_exact(L, "登记入住")):
-                L.click(1314, 797)
+                L.click(1334, 786)
             time.sleep(0.8)
         # 等待进入房间（进度 X/12 或 开启战斗/选择一扇门）
         t = _wait_for(L, lambda s: parse_progress(s)[0] is not None
@@ -566,14 +1097,19 @@ def run_hotel(g=None, log=None, tier=1, difficulty=1, rooms=1, runs=1,
         room_progress = max(room_progress, int(cur or 1))
         log(f"旅馆第 {run_i + 1} 次开始：进度 {cur}/{total_rooms}")
         fights = 0
-        deadline = min(time.time() + max_seconds, t0 + max_seconds + 60)
+        healed_progress = None
+        deadline = time.time() + max_seconds
         last_state = None
         stall = 0
+        last_progress = cur or 1
         run_ctx = "play"
         while time.time() < deadline:
             _stop.check()
             t = L.text()
             st = classify(t)
+            _cur_now, _tot_now = parse_progress(t)
+            if _cur_now is not None:
+                last_progress = max(last_progress, _cur_now)
             if st != last_state:
                 last_state = st
                 stall = 0
@@ -583,12 +1119,17 @@ def run_hotel(g=None, log=None, tier=1, difficulty=1, rooms=1, runs=1,
             if st == "loading":
                 time.sleep(1.2)
                 continue
+            if "交互后结算本局" in t:
+                log(f"旅馆：进度 {last_progress}/{total_rooms} 已通关，准备结算")
+                break
             if st == "card":
                 _pick_card(L, log)
                 continue
             if st == "room_idle":
-                log("旅馆：按 F 开启战斗")
-                _press_f(L)
+                if not _approach_and_start(L, log):
+                    log("旅馆：待机房间未出现「开启战斗」提示，稍后重试")
+                    time.sleep(0.8)
+                    continue
                 t2 = _wait_for(L, lambda s: classify(s) in ("combat", "card", "room_door")
                                or "击败" in s, timeout=8.0)
                 if classify(t2) == "combat" or "击败" in t2:
@@ -596,35 +1137,59 @@ def run_hotel(g=None, log=None, tier=1, difficulty=1, rooms=1, runs=1,
                     if ok:
                         fights += 1
                         run_rec["rooms"] = fights
-                        res["rooms_cleared"] += 1
-                        log(f"旅馆：房间战斗完成 {fights}（进度 {cur}/{total_rooms}）")
-                        report("fight", f"第 {fights} 间完成，进度 {cur}/{total_rooms}")
+                        log(f"旅馆：房间战斗完成 {fights}（进度 {last_progress}/{total_rooms}）")
+                        report("fight", f"第 {fights} 间完成，进度 {last_progress}/{total_rooms}")
                     else:
                         log("旅馆：战斗未确认完成")
+                else:
+                    log("旅馆：按 F 后未进入战斗")
                 continue
             if st == "combat":
                 ok = _fight(L, log, max_seconds=max(30.0, deadline - time.time()))
                 if ok:
                     fights += 1
                     run_rec["rooms"] = fights
-                    res["rooms_cleared"] += 1
                     report("fight", f"第 {fights} 间完成")
                 continue
             if st == "combat_end":
-                time.sleep(1.5)
+                if "战斗失败" in t or "重新挑战" in t:
+                    fails = run_rec.get("failures", 0) + 1
+                    run_rec["failures"] = fails
+                    if fails > 3:
+                        log("旅馆：连续战斗失败超过 3 次，退出并结算")
+                        break
+                    log(f"旅馆：战斗失败，点击「重新挑战」（第 {fails} 次）")
+                    if not _click_exact(L, "重新挑战"):
+                        L.click(973, 797)
+                    time.sleep(1.4)
+                    continue
+                time.sleep(1.2)
+                continue
+            if st == "room_door" and "恢复生命值" in t and healed_progress != parse_progress(t)[0]:
+                # 补给商店的免费回血桌；只按 F 选「恢复生命值」，不碰左侧 NPC 的购买。
+                log("旅馆补给房：使用恢复生命值桌，全队回满（不购买）")
+                _press_f(L)
+                time.sleep(1.2)
+                t = L.text()
+                if "已恢复" in t:
+                    log("旅馆补给房：全队角色已恢复最大生命值")
+                healed_progress = parse_progress(t)[0]
                 continue
             if st == "room_door":
                 cur_now, _tot = parse_progress(t)
-                if fights >= rooms:
-                    log(f"已达到本次计划房间数 {rooms}，结束并结算")
+                if cur_now is not None and cur_now >= rooms:
+                    log(f"旅馆：已达到本次计划房间数 {rooms}（进度 {cur_now}/{total_rooms}），结束并结算")
                     break
                 report("door", f"寻找下一扇门（当前进度 {cur_now}/{total_rooms}）")
-                if _try_next_room(L, log, cur_now or cur, duration=45.0):
+                if _try_next_room(L, log, cur_now or cur, duration=100.0):
                     log("旅馆：已进入下一房间")
-                    cur, total_rooms = parse_progress(L.text())
-                    report("state", f"next room · 进度 {cur}/{total_rooms}")
+                    t_next = L.text()
+                    cur2, total2 = parse_progress(t_next)
+                    if cur2 is not None:
+                        cur, total_rooms = cur2, total2
+                    report("state", f"next room · 进度 {cur or '?'}/{total_rooms}")
                     continue
-                log("旅馆：45 秒内未找到下一扇门，保留当前进度并结算")
+                log("旅馆：未能通过下一扇门，保留当前进度并结算")
                 break
             if st == "settlement":
                 sres = _settle_run(L, log, "settlement")
@@ -651,8 +1216,46 @@ def run_hotel(g=None, log=None, tier=1, difficulty=1, rooms=1, runs=1,
                 # 意外回到世界：视为本房间结束
                 log("旅馆：已回到大世界")
                 break
+            if "催化剂重塑" in t:
+                # 第 7 层后催化剂重塑结果页：F 确认后可能还有一页结果，继续按 F 关闭。
+                log("旅馆：催化剂重塑结果页，按 F 确认")
+                _press_f(L)
+                time.sleep(1.2)
+                t = L.text()
+                if "催化剂重塑" in t:
+                    _press_f(L)
+                    time.sleep(1.2)
+                continue
+            if "开启房间内的宝箱" in t or (
+                    "住宿激励" in t and "确定" in t
+                    and "选择一扇门" not in t and "进度" not in t):
+                # 首次到第 5 层后的「住宿激励」说明弹窗；只点确定关闭，不进宝箱/不消耗精力。
+                log("旅馆：关闭住宿激励说明弹窗（不领取宝箱）")
+                if not _click_exact(L, "确定"):
+                    L.click(960, 795)
+                time.sleep(1.0)
+                continue
+            if ("点击空白区域关闭" in t or "点击空白处关闭" in t
+                    or "点击空白处" in t
+                    or ("获得礼宾卡" in t and not _is_summary(t)
+                        and "每周报酬" not in t)):
+                log("旅馆：关闭奖励/礼宾卡获得提示弹窗")
+                L.click(300, 300)
+                time.sleep(1.0)
+                continue
+            if st == "run_other":
+                # 过场通知/奖励提示会自动前进；事件房/商店暂未实现，超时保留进度退出。
+                if stall >= 20:
+                    log("旅馆：出现事件/商店/通知类页面，暂未支持，保留进度并结算")
+                    break
+                time.sleep(1.0)
+                continue
             if st == "unknown":
-                if stall >= 12:
+                # Be patient: the 12/12 boss intro / arena loading can leave the
+                # screen unrecognised for tens of seconds.  Prematurely ESC-ing
+                # here ended a 2026-12-25 difficulty-II run early for +900
+                # instead of letting the boss fight finish (+1000).
+                if stall >= 60:
                     log("旅馆：画面长时间未识别，尝试安全退出并结算")
                     sres = _settle_run(L, log)
                     run_rec["settled"] = sres.get("settled", False)
@@ -676,6 +1279,8 @@ def run_hotel(g=None, log=None, tier=1, difficulty=1, rooms=1, runs=1,
         if not run_rec.get("settled"):
             log(f"旅馆第 {run_i + 1} 次未确认结算：{classify(L.text())}")
             res["error"] = res.get("error") or "settle_unconfirmed"
+        run_rec["rooms"] = max(int(run_rec.get("rooms") or 0), int(last_progress or 0))
+        res["rooms_cleared"] += int(last_progress or 0)
         res["runs"].append(run_rec)
 
     # 结算后重新读 F2 旅馆页 → 每周积分

@@ -303,7 +303,8 @@ class AutoFight:
             pass
 
     def run_simple(self, max_seconds: float = 200.0, dry: bool = False,
-                   press_q: bool = True, claim: bool = True) -> str:
+                   press_q: bool = True, claim: bool = True,
+                   approach: bool = False) -> str:
         """简化模式：中键锁定一次 → 按住左键（自动连段）→ 只响应中下方临时提示（右键化解 / Shift 闪避）。
 
         技能/处决/大招/切人由游戏辅助（设置→战斗，五项辅助）自己放；不按 E。
@@ -327,6 +328,8 @@ class AutoFight:
         seen_combat = False
         last_q = 0.0
         n_q = 0
+        last_progress_at = t0
+        last_move_at = 0.0
         try:
             while time.time() - t0 < max_seconds:
                 if _stop.is_set():
@@ -371,14 +374,28 @@ class AutoFight:
                         return "finished"
                     if hud["counter"] is not None and hud["counter"] != last_counter:
                         last_counter = hud["counter"]
+                        last_progress_at = now
                         self.log(f"击败 {hud['counter']}/{hud['total']} timer={hud['timer']}")
                     in_combat = bool(hud["in_combat"]) or ck.active(gray)
                     if in_combat:
                         seen_combat = True
+                    # 酒店等房间战斗会刷在远处：按住普攻时定期向前靠近，避免只打空气。
+                    if approach and seen_combat and in_combat and not move and not dry \
+                            and now - last_progress_at > 4.0 and now - last_move_at > 2.5:
+                        last_move_at = now
+                        self.g.key_down("w")
+                        time.sleep(0.35)
+                        self.g.key_up("w")
                     if not in_combat:
                         if idle_since is None:
                             idle_since = now
-                        elif now - idle_since > 3.5:
+                        # A boss intro / arena loading transition can hide the
+                        # combat HUD for several seconds.  Live 2026-12-25 at the
+                        # 12/12 boss: 3.5s was too short, AutoFight returned
+                        # "finished" before the fight began, and the hotel ended
+                        # the run early with +900 instead of the full +1000.  Victory is normally detected by hud.finished;
+                        # this fallback only needs to wait out transitions.
+                        elif now - idle_since > 12.0:
                             if seen_combat:
                                 self.log(f"战斗已结束（离开战斗画面，提示 {n_prompt} 次）")
                                 self._hold_left(False)

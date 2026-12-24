@@ -41,6 +41,13 @@ EXTRA_CLICK = {
 }
 START_BTN_REGION = (1100, 700, 420, 150)
 LOBBY_CLOSE = (1498, 46)
+# 日常营业 7 关在左侧列表的固定行（1538x870 基准）；stage=None 保持当前选中关。
+STAGE_ROW_X = 160
+STAGE_ROW_Y = {1: 185, 2: 272, 3: 358, 4: 444, 5: 531, 6: 617, 7: 703}
+STAGE_NAMES = {
+    1: "入门指南", 2: "小杯、中杯、大杯？", 3: "奶与咖的交织", 4: "苦中亦有甜",
+    5: "大胆的新尝试", 6: "一点小小的挑战", 7: "理论与实践",
+}
 
 # 模板：任务自己的实机截图裁的订单图标（templates/coffee_*.png）
 BEAN_TPL = {
@@ -347,7 +354,8 @@ def foam_pointer_y(frame):
 # ------------------------------------------------------------------ 主逻辑
 class CoffeeRunner:
     def __init__(self, L, claims: int = 1, log=print, enter: bool = True,
-                 exit_world: bool = False, vision: CoffeeVision | None = None):
+                 exit_world: bool = False, vision: CoffeeVision | None = None,
+                 stage: int | None = None):
         self.L = L
         self.g = L.g
         self.log = log
@@ -355,6 +363,7 @@ class CoffeeRunner:
         self.enter = enter
         self.exit_world = exit_world
         self.vision = vision or CoffeeVision()
+        self.stage = int(stage) if stage else None
         self.served = 0
         self.claimed = 0
         self.won = False
@@ -579,10 +588,40 @@ class CoffeeRunner:
         raise RuntimeError(f"咖啡工坊：未知起始界面（{self.L.text()[:120]}）")
 
     # ---- 一局营业
+    def select_stage(self, stage: int) -> bool:
+        """Select a daily-business stage from the lobby list (1..7).
+
+        Live 2026-12-25: the currently selected stage was 理论与实践 (stage 7) even
+        though it showed 「需要通关前置关卡」; clicking 开始制作 still ran it.
+        Clicking a left card switches the right-hand details. Verify the header
+        so an OCR/layout change cannot silently run the wrong stage/cost.
+        """
+        name = STAGE_NAMES.get(stage)
+        y = STAGE_ROW_Y.get(stage)
+        if not name or not y:
+            raise RuntimeError(f"咖啡工坊：未知关卡编号 {stage}")
+        for attempt in range(2):
+            self._guard_focus()
+            self.g.click(STAGE_ROW_X, y)
+            time.sleep(1.2)
+            try:
+                hits = self.L.texts()
+            except Exception:  # noqa: BLE001
+                hits = []
+            for tt, _s, b in hits:
+                cx, cy = b[0] + b[2] // 2, b[1] + b[3] // 2
+                if name.replace(" ", "") in tt.replace(" ", "") and cx > 430 and 140 <= cy <= 290:
+                    self.log(f"[咖啡] 已选关卡 {stage}「{name}」")
+                    return True
+            time.sleep(0.5)
+        raise RuntimeError(f"咖啡工坊：未能确认选中关卡 {stage}「{name}」")
+
     def start_run(self):
         t = self.L.text()
         if page_of(t) != "lobby":
             raise RuntimeError("咖啡工坊：不在大厅，不能开始制作")
+        if self.stage:
+            self.select_stage(self.stage)
         hit = self._click_item("开始制作", region=START_BTN_REGION)
         if not hit:
             self._guard_focus()
@@ -1107,9 +1146,12 @@ class CoffeeRunner:
 
 
 def run_coffee(L, claims: int = 1, log=print, enter: bool = True,
-               exit_world: bool = False) -> dict:
-    """跑一局咖啡工坊日常营业。claims: 可领奖次数预算（0~10；实测本关 1 次消耗 6 空闲行程）。"""
-    runner = CoffeeRunner(L, claims=claims, log=log, enter=enter, exit_world=exit_world)
+               exit_world: bool = False, stage: int | None = None) -> dict:
+    """跑一局咖啡工坊日常营业。claims: 可领奖次数预算（0~10；实测本关 1 次消耗 6 空闲行程）。
+    stage: 1..7 指定日常营业关卡；None=沿用大厅当前选中的关卡。
+    """
+    runner = CoffeeRunner(L, claims=claims, log=log, enter=enter, exit_world=exit_world,
+                          stage=stage)
     res = runner.run()
     log(f"[咖啡] 结果：{res}")
     return res

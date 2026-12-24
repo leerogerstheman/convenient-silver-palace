@@ -37,28 +37,7 @@ def _estate_page_ok(g) -> bool:
 
 
 def claim_estate(g, log=print) -> bool:
-    nav = PadNav(g, log=log)
-    if not nav.open_menu():
-        log("estate: 菜单打不开，放弃")
-        return False
-    before = _coins(g)
-    log(f"estate: 打开前古董币 {before}")
-    if not nav.open_page("地产", settle=4.0, verify=ROOT_MARKER):
-        log("estate: 进不了地产页，放弃")
-        nav.close_menu()
-        return False
-    if not _estate_page_ok(g):
-        log("estate: 页面校验失败（不是地产页），退出")
-        nav.close_menu()
-        return False
-    nav.tap("y", gap=1.5)
-    time.sleep(0.8)
-    after = _coins(g)
-    log(f"estate: 领取后古董币 {after}")
-    ok = before is not None and after is not None and after > before
-    if not ok:
-        # 可能本来就满的/无收益，不算失败，但记录
-        log("estate: 数字没涨（可能没有待领收益）")
-    nav.close_menu()
-    log(f"estate: 完成 {'并已领取' if ok else '（无变化）'}")
-    return ok
+    """Delegate to rewards.estate_claim (timed income + assist overview safety)."""
+    from tasks.rewards import estate_claim
+    res = estate_claim(g, log=log)
+    return res.get("status") == "claimed"

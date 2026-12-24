@@ -591,59 +591,20 @@ def _do_roaming_tasks_legacy(a: Actions, dry: bool) -> None:
 
 # ---------------------------------------------------------------- main
 def claim_estate(a: Actions, dry: bool) -> None:
-    """ESC 菜单 → 地产（城市地产页）→ 点左上角「当前可领取」→ 领取。
+    """旧 CLI 路径：委托给 rewards.estate_claim（含定时收益 + 协助总览安全检查）。
 
-    2026-12-17 实测：新版城市地产页左上角有「当前可领取」徽标（带红点），
-    点一下直接到账（无弹窗）；领完后徽标变成「xx 后可领取收益」、金额归零。
-    不再用旧的「城中动向 → 手柄 A/Y」路径。
+    2026-12-25 实机补充：城市地产页的定时收益（当前可领取 / 00:00 后可领取）
+    用手柄 Y 领取；右上角圆形 X 2/2 图标打开「协助总览」，协助未完成时按 A
+    会提示“召回将中止协助且无法获得奖励”，确认会放弃奖励——所以只探测、
+    遇到该提示立即按 B 取消，绝不提前召回。
     """
     a.log("== 地产收益 ==")
-    if not ensure_menu(a, dry):
-        a.log("进不了菜单，跳过地产")
-        return
     if dry:
         a.log("(dry) 不点击")
         return
-    if not a.dclick_text("地产", settle=0.4, timeout=4):
-        a.log("菜单里没找到 地产")
-        return
-    # 等城市地产页加载
-    end = time.time() + 14
-    txt = ""
-    while time.time() < end:
-        time.sleep(0.8)
-        txt = " ".join(h.text for h in a.texts())
-        if any(k in txt for k in ("城市地产", "当前可领取", "后可领取", "计划阶段")):
-            break
-    a.shot("daily_estate")
-    if "当前可领取" not in txt:
-        a.log("地产：没有可领取的收益（" + ("已领/冷却中" if "后可领取" in txt else txt[:60]) + "）")
-    else:
-        hits = a.find_text("当前可领取")
-        if not hits:
-            a.log("地产：这一帧没找到「当前可领取」，跳过")
-            ensure_menu(a, dry)
-            return
-        claimed = False
-        for attempt in range(3):
-            hits = a.find_text("当前可领取")
-            if not hits:
-                claimed = True
-                break
-            a.log(f"点「当前可领取」@ {hits[0].center}（第 {attempt + 1} 次）")
-            a.g.click(*hits[0].center)
-            time.sleep(2.0)
-            a.shot("daily_estate_after")
-            t2 = " ".join(h.text for h in a.texts())
-            if "当前可领取" not in t2:
-                claimed = True
-                a.log("地产收益已领取（" + ("出现倒计时" if "后可领取" in t2 else "徽标已变化") + "）")
-                break
-            a.log("点击后仍显示「当前可领取」，等 1.2s 重试")
-            time.sleep(1.2)
-        if not claimed:
-            a.log("地产：重试后仍是「当前可领取」，可能没领到（截图已留）")
-    ensure_menu(a, dry)
+    from tasks.rewards import estate_claim
+    res = estate_claim(a.g, log=a.log)
+    a.log("地产：" + (res.get("detail") or res.get("status") or ""))
 
 
 def claim_detective_order(a: Actions, dry: bool) -> None:

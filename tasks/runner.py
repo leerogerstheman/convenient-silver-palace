@@ -108,7 +108,7 @@ def expected_text(item: str, plan: dict) -> str:
     if item == "gift":
         return "送出 1 份礼物；角色今日可接受次数应减少"
     if item == "reward.estate":
-        return "领取地产收益（「当前可领取」应消失）"
+        return "领取地产定时收益（「当前可领取」应消失）；协助完成后才领取（倒计时中不召回、不放弃奖励）"
     if item == "reward.roaming":
         return "F2 城中漫游：领取已完成任务与活跃档位礼包"
     if item == "hotel":
