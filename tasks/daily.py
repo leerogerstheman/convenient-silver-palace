@@ -55,13 +55,31 @@ def safe_click_text(a: Actions, word: str, region=None, dry: bool = False) -> bo
     return False
 
 
+def wait_text_any(a: Actions, words, timeout: float = 3.0, interval: float = 0.2) -> str:
+    """轮询 OCR，出现任一关键字就返回；超时返回最后一次文本。
+
+    用来替代“点一下按钮先固定等 2~3 秒再看画面”：页面一就绪就继续，
+    页面慢时仍保留超时上限，不会把没加载完的页面当成成功。
+    """
+    end = time.time() + timeout
+    last = ""
+    while True:
+        _stop.check()
+        last = " ".join(h.text for h in a.texts())
+        if any(w in last for w in words):
+            return last
+        if time.time() >= end:
+            return last
+        time.sleep(interval)
+
+
 def close_popup(a: Actions) -> bool:
     """关掉物品详情之类的弹窗（ESC 对模态框有效，且不会把菜单关掉）。"""
     hits = [h for h in a.texts() if "item details" in h.text.lower()]
     if hits:
         a.log("检测到物品详情弹窗，ESC 关闭")
         a.press("esc")
-        time.sleep(0.8)
+        time.sleep(0.45)
         return True
     return False
 
@@ -201,14 +219,13 @@ def ensure_roaming(a: Actions, dry: bool = False) -> bool:
     if dry:
         return False
     if a.dclick_text("待办事项", settle=0.3):
-        time.sleep(3.0)
-        txt = " ".join(h.text for h in a.texts())
+        txt = wait_text_any(a, ("城中漫游", "作战范式", "希尔伯特旅馆"), timeout=4.0)
         if "城中漫游" in txt or "作战范式" in txt or "希尔伯特旅馆" in txt:
             if "城中漫游" in txt:
                 a.click_text("城中漫游", settle=0.4)
-                time.sleep(1.6)
-            t2 = " ".join(h.text for h in a.texts())
-            if "待办事项" in t2 or "进度" in t2 or "登录游戏" in t2 or "历练" in t2:
+                txt = wait_text_any(a, ("待办事项", "进度", "登录游戏", "历练"),
+                                    timeout=3.0)
+            if "待办事项" in txt or "进度" in txt or "登录游戏" in txt or "历练" in txt:
                 return True
     # 旧英文界面兜底
     if a.click_template("menu_agenda", threshold=0.85):
@@ -265,6 +282,7 @@ def claim_mail(a: Actions, dry: bool) -> None:
     opened = False
     for (x, y) in pts:
         a.g.click(x, y)
+        # 邮件页没有稳定的中英文通用标题词；这里保留原有等待，不抢跑
         time.sleep(2.2)
         if not _in_menu():
             opened = True
@@ -300,13 +318,13 @@ def claim_store(a: Actions, dry: bool) -> None:
         return
     if not a.click_template("menu_store", threshold=0.85):
         a.g.click(*MENU_ITEMS["store"])
-    time.sleep(2.0)
+    wait_text_any(a, ("商城",), timeout=3.0)
     a.shot("daily_store")
     a.log(f"点商店后画面: {detect(a.g)}")
     for _ in range(2):
         if not safe_click_text(a, "claim"):
             break
-        time.sleep(0.9)
+        time.sleep(0.5)
     if detect(a.g) != "menu":
         a.press("esc")
         time.sleep(1.0)
@@ -358,7 +376,7 @@ def daily_signin(a: Actions, dry: bool) -> None:
         return
     if not a.dclick_text("城中大事", settle=0.3):
         a.g.click(*MENU_ITEMS["city_events"])
-    time.sleep(2.8)
+    wait_text_any(a, ("开幕签到", "opening sign in", "十四日推演"), timeout=4.0)
     a.shot("daily_events")
     # Strictly match the left event-tab label.  Never search for "签到" as a
     # substring: the 十四日推演 grid contains many "待签到" cells, and clicking
@@ -378,7 +396,8 @@ def daily_signin(a: Actions, dry: bool) -> None:
     hit = hits[0]
     a.log(f"点签到活动「{hit.text}」@ {hit.center}")
     a.g.click(*hit.center)
-    time.sleep(1.8)
+    # 签到活动页有淡入/奖励说明；给它一点时间后再操作，不固定等满 1.8s
+    time.sleep(0.8)
     a.shot("daily_signin")
     claimed = 0
     for _ in range(3):
@@ -390,13 +409,13 @@ def daily_signin(a: Actions, dry: bool) -> None:
                 break
         if not ok:
             break
-        time.sleep(1.6)
+        time.sleep(0.8)
         t = " ".join(h.text for h in a.texts())
         a.log("签到后画面OCR: " + t[:120])
         a.shot("daily_signin_after")
         if "已获得" in t or "点击空白" in t or "道具详情" in t:
             a.press("esc")  # 关闭奖励/详情弹窗
-            time.sleep(0.9)
+            time.sleep(0.5)
         close_popup(a)
     a.log(f"签到领取 {claimed} 次")
     ensure_menu(a, dry)
@@ -419,14 +438,9 @@ def daily_fourteen(a: Actions, dry: bool) -> None:
     def open_tab():
         if not a.dclick_text("城中大事", settle=0.3):
             a.g.click(*MENU_ITEMS["city_events"])
-        time.sleep(2.4)
-        for _ in range(5):
-            tt = " ".join(h.text for h in a.texts())
-            if "十四日推演" in tt:
-                break
-            time.sleep(0.8)
+        wait_text_any(a, ("十四日推演",), timeout=4.0)
         a.click_text("十四日推演", region=(0, 60, 330, 230))
-        time.sleep(1.6)
+        wait_text_any(a, ("累计签到", "假想实验", "课题搭档"), timeout=2.5)
 
     open_tab()
     a.shot("daily_fourteen")
@@ -438,9 +452,9 @@ def daily_fourteen(a: Actions, dry: bool) -> None:
         if not hits:
             if "已获得" in t or "道具详情" in t or "点击空白" in t:
                 a.press("esc")
-                time.sleep(0.9)
+                time.sleep(0.4)
                 a.press("esc")
-                time.sleep(0.9)
+                time.sleep(0.4)
                 if "十四日推演" not in " ".join(h.text for h in a.texts()):
                     ensure_menu(a, dry)
                 open_tab()
@@ -449,18 +463,18 @@ def daily_fourteen(a: Actions, dry: bool) -> None:
         h = hits[0]
         a.log(f"点十四日推演「待领取」@ {h.center}")
         a.g.click(*h.center)
-        time.sleep(1.6)
-        t = " ".join(hh.text for hh in a.texts())
+        # 等奖励弹层出现；有些格子直接变已领取（无「已获得」），超时后照样继续检查
+        t = wait_text_any(a, ("已获得", "点击空白", "道具详情"), timeout=1.2)
         a.shot("daily_fourteen_after")
         if "已获得" in t or "点击空白" in t:
             claimed += 1
             a.log("十四日推演：出现「已获得」→ ESC 关闭弹窗")
             a.press("esc")
-            time.sleep(1.0)
+            time.sleep(0.5)
         t = " ".join(hh.text for hh in a.texts())
         if "道具详情" in t:
             a.press("esc")
-            time.sleep(0.9)
+            time.sleep(0.4)
         if "十四日推演" not in " ".join(hh.text for hh in a.texts()):
             # ESC 可能把页面也关了：先确保菜单，再重新打开
             ensure_menu(a, dry)
@@ -488,19 +502,19 @@ def claim_city_events(a: Actions, dry: bool = False, pages: int = 9) -> None:
     if not ensure_menu(a, dry):
         return
     a.g.click(*MENU_ITEMS["city_events"])
-    time.sleep(2.0)
+    wait_text_any(a, ("十四日推演",), timeout=3.0)
     a.shot("daily_events_all")
     claimed = 0
     for i, y in enumerate(EVENT_LIST_Y[:pages]):
         a.g.click(EVENT_LIST_X, y)
-        time.sleep(1.3)
+        time.sleep(0.8)
         a.shot(f"daily_event_{i}")
         for _ in range(3):
             if not (safe_click_text(a, "claim") or safe_click_text(a, "receive")
                     or safe_click_text(a, "领取") or safe_click_text(a, "全部领取")):
                 break
             claimed += 1
-            time.sleep(1.2)
+            time.sleep(0.7)
             a.shot(f"daily_event_{i}_claim")
         close_popup(a)
     a.log(f"City Events 扫描完成，点了 {claimed} 次领取")
@@ -528,7 +542,7 @@ def do_roaming_tasks(a: Actions, dry: bool) -> None:
                 break
         if not ok:
             break
-        time.sleep(1.2)
+        time.sleep(0.7)
     a.log(f"漫游任务：领取了 {claimed} 次")
     a.shot("daily_roaming_after")
     # Also claim City Roaming's 20-100 activity milestone gifts.  Kept inside
@@ -628,7 +642,7 @@ def claim_detective_order(a: Actions, dry: bool) -> None:
     end = time.time() + 14
     txt = ""
     while time.time() < end:
-        time.sleep(0.8)
+        time.sleep(0.4)
         txt = " ".join(h.text for h in a.texts())
         if "行录" in txt and ("等级购买" in txt or "已领取" in txt or "本周经验上限" in txt):
             break
@@ -640,7 +654,7 @@ def claim_detective_order(a: Actions, dry: bool) -> None:
     on_jishi = False
     for _ in range(3):
         a.press("e")
-        time.sleep(1.6)
+        time.sleep(0.8)
         t = " ".join(h.text for h in a.texts())
         if "当日纪事" in t and "本周纪事" in t:
             on_jishi = True
@@ -649,13 +663,13 @@ def claim_detective_order(a: Actions, dry: bool) -> None:
         a.shot("daily_xingling_jishi")
         for sub in ("当日纪事", "本周纪事", "本期纪事"):
             a.click_exact(sub, settle=0.5)
-            time.sleep(1.2)
+            time.sleep(0.6)
             n = _claim_all(a, ("领取", "一键领取", "全部领取", "领取全部"))
             a.log(f"纪事·{sub} 领取 {n} 次")
     else:
         a.log("没切到纪事页（跳过）")
     a.press("esc")
-    time.sleep(1.0)
+    time.sleep(0.5)
     ensure_menu(a, dry)
 
 
@@ -665,7 +679,7 @@ def _claim_all(a: Actions, words, max_clicks: int = 12) -> int:
     for _ in range(max_clicks):
         if any(safe_click_text(a, w) for w in words):
             n += 1
-            time.sleep(1.0)
+            time.sleep(0.6)
         else:
             break
     return n
@@ -686,7 +700,7 @@ def collect_gacha(a: Actions, dry: bool) -> None:
     end = time.time() + 15
     txt = ""
     while time.time() < end:
-        time.sleep(0.9)
+        time.sleep(0.5)
         txt = " ".join(h.text for h in a.texts())
         if "破幕" in txt and ("限时剧目" in txt or "破幕1次" in txt or "破幕记录" in txt):
             break
@@ -703,7 +717,7 @@ def collect_gacha(a: Actions, dry: bool) -> None:
     a.log(f"抽卡记录：OCR {len(rows)} 行，新增 {added} 条，共 {len(hist['records'])} 条")
     a.log(format_report(hist))
     a.press("esc")
-    time.sleep(1.0)
+    time.sleep(0.5)
     ensure_menu(a, dry)
 
 
@@ -789,7 +803,7 @@ def run_daily(g, dry: bool = False, enabled: set[str] | None = None) -> None:
         if UiKit.is_grid_text(t) or ("待办事项" in t and "侦探行令" in t and "破幕" in t):
             a.log("每日流程结束：菜单 → ESC 回世界")
             a.press("esc")
-            time.sleep(1.2)
+            time.sleep(0.5)
     except Exception as e:  # noqa: BLE001
         a.log(f"收尾回世界失败: {e}")
 

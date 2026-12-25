@@ -5,7 +5,7 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from sc import fightdsl
-from tasks.autofight import AutoFight, parse_hud
+from tasks.autofight import AutoFight, parse_hud, target_defeated
 
 
 def main():
@@ -37,6 +37,8 @@ def main():
     assert h3["claim_prompt"], h3
     h4 = parse_hud("抓取 观察 召唤马匹 功能轮盘")
     assert not h4["in_combat"] and not h4["finished"], h4
+    h5 = parse_hud("击败所有敌人 10/10")
+    assert target_defeated(h5) and not target_defeated(h1), (h5, h1)
 
     # 引擎：用假 OCR 文本 + dry 模式跑
     class G:
@@ -62,6 +64,11 @@ def main():
     af2 = AutoFight(g, log=lambda m: None, text_reader=lambda: "抓取 观察 召唤马匹")
     res2 = af2.run(max_seconds=5, dry=False)
     assert res2 == "not_combat", res2
+
+    # 历练目标数已满：finish_on_done=True 时立刻结束，不等 12s 无战斗特征空窗
+    af3 = AutoFight(g, log=lambda m: None, text_reader=lambda: "击败所有敌人 10/10")
+    res3 = af3.run(max_seconds=10, dry=True, finish_on_done=True)
+    assert res3 == "finished", res3
     print("ALL OK")
 
 

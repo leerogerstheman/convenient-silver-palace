@@ -5,6 +5,7 @@
   * game_settings.row_value 解析（用实机日志同样的 OCR token）
   * 历练选阶：面板没有所选阶数时返回 no_stage、按 ESC、绝不降级点一阶
   * 历练领奖：x60 选 60 档；找不到所选档时 ESC 取消（不默认领奖）
+  * 历练寻路：快速移动落地后 W 小步 + OCR 找提示优先，沙漏模板仅回退；战后重新传送领奖
   * GUI 新控件存在 + 选项数据正确（off-screen 构建，不显示/不跑事件循环）
 """
 from __future__ import annotations
@@ -329,8 +330,8 @@ def test_claim_cost():
         vision.Ocr = real_ocr
 
 
-def test_hourglass_and_direct_claim():
-    print("[4b] hourglass detection + post-battle direct claim")
+def test_hourglass_and_walk_approach():
+    print("[4b] hourglass fallback + W-step primary approach")
     import cv2
     import numpy as np
     from tasks import training
@@ -352,30 +353,176 @@ def test_hourglass_and_direct_claim():
           and training.camera_turn_counts(99999) == 3200,
           "视角偏差 → 鼠标 counts 方向/限幅", (training.camera_turn_counts(120),
                                       training.camera_turn_counts(-120)))
-    # 原地领奖成功路径：原地按 F 没开 → 后退 → 走回按 F 开领奖面板；不走菜单传送
-    logs = []
-    live = FakeLive(["召唤马匹"])
-    tr = training.Trainer(live, log=lambda m: logs.append(str(m)))
-    tr.wait_until = lambda pred, timeout=10.0, interval=0.35: "召唤马匹"
-    walks = []
-    panel = "可消耗精力领取对应奖励 消耗x30获取奖励 领取奖励"
-    tr._walk_dir_press_f = lambda key, max_walk_s, pulse=0.1: (
-        walks.append((key, max_walk_s)) or (panel if key == "w" else ""))
-    calls = []
-    tr.claim_reward = lambda open_panel=False, cost=30: (calls.append((open_panel, cost)) or True)
-    r2 = tr.claim_after_battle(cost=30)
-    check(r2 == "claimed" and [w[0] for w in walks] == ["s", "w"] and calls == [(True, 30)],
-          "战后原地：先按 F，再后退 S→走回 W→按 F 开领奖面板（不传送）", (r2, walks, calls))
-    # 后退/走回/找沙漏都不成功 → None（调用方回退原流程）
-    tr2 = training.Trainer(FakeLive(["召唤马匹"]), log=lambda m: None)
-    tr2.wait_until = lambda pred, timeout=10.0, interval=0.35: "召唤马匹"
-    tr2._walk_dir_press_f = lambda key, max_walk_s, pulse=0.1: ""
-    tr2._sweep_hourglass = lambda: None
-    check(tr2.claim_after_battle(cost=30) is None, "找不到沙漏/开不了面板时返回 None 供回退")
+
+    real_sleep = training.time.sleep
+    training.time.sleep = lambda *_: None
+    try:
+        panel = "动机分析 | 110/240 | 进入历练 | 消耗：30"
+        claim_panel = ("可消耗精力领取对应奖励 | 消耗x30获取奖励 | 消耗x60获取2倍奖励 | "
+                       "放弃奖励 | 领取奖励")
+        # W 小步 + OCR 看到提示 → 按 F；不触发模板兜底
+        live = FakeLive(["落地没有提示", "落地 开启历练", panel])
+        logs = []
+        tr = training.Trainer(live, log=lambda m: logs.append(str(m)))
+        fallback = []
+        tr.approach_hourglass_and_press_f = lambda *a, **k: (
+            fallback.append(1) or claim_panel)
+        got = tr._open_hourglass_panel(initial_text="落地 | 召唤马匹")
+        check("进入历练" in got, "小步 W 到提示后按 F 打开选阶面板", got)
+        check(live.g.downs == ["w", "w", "f"] and live.g.ups == ["w", "w", "f"],
+              "按 2 次 W 小步后看到提示，只按 1 次 F", (live.g.downs, live.g.ups))
+        check(not fallback, "W 成功时没有触发沙漏模板兜底", fallback)
+        check(any("小步 W ×2" in x for x in logs),
+              "日志写明前进了几次 W 小步", logs)
+
+        # 出发时已经在面板里：不按 W，不按 F，也不回退
+        live2 = FakeLive([])
+        tr2 = training.Trainer(live2, log=lambda m: None)
+        got2 = tr2._open_hourglass_panel(initial_text=panel)
+        check(got2 == panel and not live2.g.downs and not live2.g.presses,
+              "面板已打开时不再走位/按键", (got2, live2.g.downs, live2.g.presses))
+
+        # W 走满仍无提示 → 才回退旧的模板接近
+        tr3 = training.Trainer(FakeLive([]), log=lambda m: None)
+        fallback3 = []
+        tr3.walk_to_hourglass_panel = lambda initial_text=None: "落地没有提示"
+        tr3.approach_hourglass_and_press_f = lambda budget=2.5: (
+            fallback3.append(budget) or claim_panel)
+        got3 = tr3._open_hourglass_panel()
+        check(got3 == claim_panel and fallback3 == [2.5],
+              "W 小步未打开面板时才回退模板", (got3, fallback3))
+    finally:
+        training.time.sleep = real_sleep
+
+
+def test_claim_only_failure_is_reported():
+    print("[4b2] claim-only failure is not reported as claimed")
+    from tasks import training
+    real_sleep = training.time.sleep
+    training.time.sleep = lambda *_: None
+    try:
+        claim_panel = ("可消耗精力领取对应奖励 | 消耗x30获取奖励 | 消耗x60获取2倍奖励 | "
+                       "放弃奖励 | 领取奖励")
+        live = FakeLive(["落地 领取奖励"], entries=[])
+        tr = training.Trainer(live, log=lambda m: None)
+        tr.goto_todo_lilian = lambda *a, **k: True
+        tr._click_dungeon_card = lambda *a, **k: True
+        waits = iter(["快速移动 | 前往", "召唤马匹", "召唤马匹", claim_panel])
+        tr.wait_until = lambda pred, timeout=10.0, interval=0.8: next(waits, claim_panel)
+        calls = []
+        tr.claim_reward = lambda **k: (calls.append(k) or False)
+        res = tr.enter_battle(kind="动机分析", stage="auto", claim_only=True, cost=60,
+                              category="日常筹备")
+        check(res == "claim_failed" and calls and calls[0].get("open_panel") is True,
+              "领奖面板打开但领取失败 → claim_failed，不误报 claimed", (res, calls))
+    finally:
+        training.time.sleep = real_sleep
+
+
+def test_after_battle_reenter_claim():
+    print("[4c] after-battle claim goes through menu re-entry")
+    from tasks import training
+    real_sleep = training.time.sleep
+    training.time.sleep = lambda *_: None
+    try:
+        calls = []
+        live = FakeLive(["召唤马匹 精力 120/240", "召唤马匹 精力 120/240"])
+        logs = []
+        tr = training.Trainer(live, log=lambda m: logs.append(str(m)))
+
+        def fake_enter_battle(**kw):
+            calls.append(dict(kw))
+            return "claimed" if kw.get("claim_only") else "battle"
+
+        tr.enter_battle = fake_enter_battle
+        tr.fight = lambda *a, **k: "finished"
+        tr.settle_observe = lambda *a, **k: None
+        tr.leave_battle_to_world = lambda *a, **k: True
+        tr.claim_after_battle = lambda *a, **k: (_ for _ in ()).throw(
+            AssertionError("in-place claim should not run"))
+        res = tr.run(kind="动机分析", stage="auto", runs=1, cost=60, simple_mode=True)
+        first_ok = (len(calls) >= 1 and calls[0].get("kind") == "动机分析"
+                    and not calls[0].get("claim_only"))
+        check(len(calls) == 2 and first_ok, "先正常进入战斗", calls)
+        check(calls[-1].get("claim_only") is True and calls[-1].get("cost") == 60,
+              "战后用 claim_only 重新进同一副本领奖", calls)
+        check(res.get("results") == ["finished", "claim:claimed"],
+              "战斗 + 赛后传送领奖结果正常", res)
+        check(not any("沙漏兜底" in x or "回退" in x for x in logs),
+              "不再执行原地找沙漏/模板兜底流程", logs)
+    finally:
+        training.time.sleep = real_sleep
+
+
+def test_two_round_loop_and_stamina_guard():
+    print("[4c2] two-round loop + stamina guard (offline, live 2-round still pending)")
+    from tasks import training
+    real_sleep = training.time.sleep
+    training.time.sleep = lambda *_: None
+    try:
+        calls = []
+        live = FakeLive(["召唤马匹 精力 120/240"] * 4)
+        tr = training.Trainer(live, log=lambda m: None)
+
+        def fake_enter_battle(**kw):
+            calls.append(dict(kw))
+            return "claimed" if kw.get("claim_only") else "battle"
+
+        tr.enter_battle = fake_enter_battle
+        tr.fight = lambda *a, **k: "finished"
+        tr.settle_observe = lambda *a, **k: None
+        tr.leave_battle_to_world = lambda *a, **k: True
+        res = tr.run(kind="动机分析", stage="auto", runs=2, cost=60, simple_mode=True)
+        check(len(calls) == 4 and [bool(c.get("claim_only")) for c in calls] ==
+              [False, True, False, True],
+              "2 轮各进入一次 + 战后再进入领奖一次", calls)
+        check(res.get("results") == ["finished", "claim:claimed",
+                                     "finished", "claim:claimed"],
+              "2 轮结果按轮记录", res.get("results"))
+        check(res.get("claimed_costs") == [60, 60] and res.get("planned_cost") == 120,
+              "2 轮领奖成本记录为 [60, 60] / 计划 120",
+              (res.get("claimed_costs"), res.get("planned_cost")))
+
+        # 当前 37 精力 < 60：多轮必须直接停，不能误进第一轮
+        entered = []
+        live2 = FakeLive(["召唤马匹 精力 37/240"])
+        tr2 = training.Trainer(live2, log=lambda m: None)
+        tr2.enter_battle = lambda **k: (entered.append(k) or "battle")
+        res2 = tr2.run(kind="动机分析", stage="auto", runs=2, cost=60, simple_mode=True)
+        check(not entered and res2.get("results") == [],
+              "精力 37<60 时直接停止，不进入任何一轮", (entered, res2.get("results")))
+    finally:
+        training.time.sleep = real_sleep
+
+
+def test_daily_wait_helper():
+    print("[4e] daily page wait returns as soon as marker appears")
+    from tasks import daily
+    from sc.actions import TextHit
+
+    class FakeActions:
+        def __init__(self, seq):
+            self.seq = list(seq)
+            self.calls = 0
+
+        def texts(self):
+            self.calls += 1
+            txt = self.seq.pop(0) if self.seq else "稳定页"
+            return [TextHit(txt, 1.0, (0, 0, 1, 1))]
+
+    real_sleep = daily.time.sleep
+    daily.time.sleep = lambda *_: None
+    try:
+        cur = FakeActions(["城中大事 | 加载中", "十四日推演 | 待领取", "不应读到"])
+        got = daily.wait_text_any(cur, ("十四日推演",), timeout=5.0)
+        check("十四日推演" in got and cur.calls == 2,
+              "轮询到页面标记就返回，不再固定等满", (got, cur.calls))
+    finally:
+        daily.time.sleep = real_sleep
 
 
 def test_default_no_settings_adjust():
-    print("[4c] training default keeps current game combat settings")
+    print("[4d] training default keeps current game combat settings")
     from tasks import training
     import tasks.game_settings as gs
     real_sleep = training.time.sleep
@@ -544,7 +691,9 @@ def test_gui():
 
 def main():
     for fn in (test_stop_gate, test_parse, test_no_stage_fallback, test_claim_cost,
-               test_hourglass_and_direct_claim, test_default_no_settings_adjust,
+               test_hourglass_and_walk_approach, test_claim_only_failure_is_reported,
+               test_after_battle_reenter_claim, test_two_round_loop_and_stamina_guard,
+               test_daily_wait_helper, test_default_no_settings_adjust,
                test_shots_policy, test_gui):
         try:
             fn()

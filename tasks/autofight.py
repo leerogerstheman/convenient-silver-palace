@@ -107,6 +107,16 @@ def read_energy(frame) -> float:
     return max(0.0, min(1.0, (end + 1) / float(crop.shape[1])))
 
 
+def target_defeated(hud: dict) -> bool:
+    """战斗目标计数已满且倒计时消失（历练 HUD：击败所有敌人 10/10）。"""
+    total = hud.get("total")
+    counter = hud.get("counter")
+    raw = str(hud.get("raw") or "")
+    if not total or counter is None or counter < total:
+        return False
+    return "击败" in raw and not hud.get("timer")
+
+
 def parse_hud(text: str) -> dict:
     """从一段 OCR 文本里提取战斗状态。"""
     info = {
@@ -304,7 +314,7 @@ class AutoFight:
 
     def run_simple(self, max_seconds: float = 200.0, dry: bool = False,
                    press_q: bool = True, claim: bool = True,
-                   approach: bool = False) -> str:
+                   approach: bool = False, finish_on_done: bool = False) -> str:
         """简化模式：中键锁定一次 → 按住左键（自动连段）→ 只响应中下方临时提示（右键化解 / Shift 闪避）。
 
         技能/处决/大招/切人由游戏辅助（设置→战斗，五项辅助）自己放；不按 E。
@@ -312,6 +322,9 @@ class AutoFight:
         每日任务「释放3次绝技」仍是 0/3，说明不按 Q 不会推进（挑战进度可能未攒满或游戏辅助不计入）；
         补按 Q 用于推进该任务（招式未就绪时按键应无效果）。需要纯托管可不调用/传 False。
         返回 'finished' / 'not_combat' / 'timeout' / 'stopped'（与 run() 同语义）。
+        finish_on_done=True：仅在带「击败 n/n」目标的战斗里启用；目标数满且倒计时
+        消失时立即按 finished 返回，不等通用 12s 的无战斗特征空窗（旅馆默认关闭，
+        那里要靠 12s 等 boss 入场/转场）。
         """
         from tasks import combat_oksp as ck
         t0 = time.time()
@@ -364,8 +377,12 @@ class AutoFight:
                     except Exception:
                         text = ""
                     hud = parse_hud(text)
-                    if hud["finished"] or hud["claim_prompt"]:
-                        self.log(f"战斗结束/可领奖：{text[:80]}")
+                    target_done = finish_on_done and target_defeated(hud)
+                    if hud["finished"] or hud["claim_prompt"] or target_done:
+                        if target_done and not hud["finished"] and not hud["claim_prompt"]:
+                            self.log(f"击败目标已满 {hud['counter']}/{hud['total']} → 结束战斗")
+                        else:
+                            self.log(f"战斗结束/可领奖：{text[:80]}")
                         self._hold_left(False)
                         if claim and not dry:
                             self.g.press("f")
@@ -412,7 +429,8 @@ class AutoFight:
         return "timeout"
 
     # ------------------------------------------------------------ 主循环
-    def run(self, max_seconds: float = 120.0, dry: bool = False) -> str:
+    def run(self, max_seconds: float = 120.0, dry: bool = False,
+            finish_on_done: bool = False) -> str:
         t0 = time.time()
         i = 0
         idle = 0
@@ -432,8 +450,12 @@ class AutoFight:
                     self._dump_i += 1
                 except Exception:
                     pass
-            if hud["finished"] or hud["claim_prompt"]:
-                self.log(f"战斗结束/可领奖：{hud['raw'][:80]}")
+            target_done = finish_on_done and target_defeated(hud)
+            if hud["finished"] or hud["claim_prompt"] or target_done:
+                if target_done and not hud["finished"] and not hud["claim_prompt"]:
+                    self.log(f"击败目标已满 {hud['counter']}/{hud['total']} → 结束战斗")
+                else:
+                    self.log(f"战斗结束/可领奖：{hud['raw'][:80]}")
                 if not dry:
                     self.g.press("f")
                     time.sleep(0.3)

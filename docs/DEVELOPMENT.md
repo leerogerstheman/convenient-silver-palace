@@ -2,6 +2,17 @@
 
 面向想从源码运行、修改或构建 CSP 的用户。普通使用者请看 [README](../README.md) 和 [USER_GUIDE](USER_GUIDE.md)。
 
+## 2026-12-26 凌晨：点击后的等待缩短
+
+- 训练：`Trainer.wait_until` 默认轮询从 0.8s 调到 0.25s；去掉点副本卡片/分类/选阶后没有必要的固定等待，选阶改成直接等标题出现。`goto_todo_lilian` 用 `_click_text_until` 等页签/分类出现即点，合并了原先「等整页 OCR 一次、再 OCR 找字」的两轮。
+- 战后：`run()` 不再自动调用 4 连拍 `settle_observe`；`AutoFight` 新增可选 `finish_on_done=True`，只在带「击败 n/n」目标的战斗（历练）里用目标数满 + 倒计时消失立即结束。默认关闭；旅馆仍走 12s 空窗，避免 boss 入场被误判 finished。
+- 每日：`daily.wait_text_any()` 轮询页面标记；商店、漫游、签到、十四日推演、城中大事、侦探行令、抽卡等待中的 1–3s 固定等待改为条件轮询或缩短；邮件入口保留原有 2.2s 等待（无稳定通用标题词）。
+- 验证：`python tools/test_p0_offline.py`（隔离配置）全过，`tools/test_fightdsl.py` 全过。2026-12-26 00:02–00:05 管理员作业 `tools/job_train_wait_probe.py` 做无消耗实机计时：只到动机分析选阶面板后 ESC，未领奖/未战斗；第一版 37.41s，合并等页签即点后 **33.98s**，其中待办事项/选分类段 11.72→8.99s。此前同起点到选阶面板约 35s（42.41s 是再点「进入历练」并等到战斗 HUD 的整段，不能直接比较）。日志 `logs/train_wait_probe.json`。
+- 实机完整 1 轮（00:15:35–00:17:14，动机分析·auto，x30，消耗 30 精力）：结果 `['finished', 'claim:claimed']`，总 99.1s。分阶段耗时：首次进入 `enter_battle` 32.61s、战斗 28.69s（10/10 时日志「击败目标已满 10/10 → 结束战斗」直接返回，未等 12s 空窗）、战后回世界 4.11s（`settle_observe` 未调用）、领奖重进 30.99s、`claim_reward` 8.53s；领奖前面板精力 66，结算页消耗 30，最终回到世界。日志/结果见 `logs/train_full_verify_result.json`。
+- 每日免费步骤实机（旧版 `run_daily` 的 mail/signin/fourteen/store/detective）：无异常，158s；邮件 43.8s、签到 26.1s（含回退十四日）、十四日 17.4s（重复一次）、商店 14.5s、侦探行令 56.4s；精力 36→37（未消耗），最终回世界；`logs/daily_free_verify_result.json`。
+- 当前配置新每日计划为启动 + 自动日常 2 轮×60=120 精力；当前实机 37 精力，无法跑该计划或多轮（x30 两轮也需 60）。未用恢复道具，未跑 Gift/城中漫游奖励。
+- 仍未实机复核：当前配置新每日计划（120 精力）与多轮。运行中的 GUI 仍是旧进程，需重启。
+
 ## 2026-12-25 上午：红藤小丑牌式策略与采集定位研究
 
 - **红藤**：`tasks/vine.py` 增加 `score5(..., informants=, informant_values=, discards=, plays=, levels=)`、33 项 `INFORMANT_DEFS`、永久成长更新、`plan_shop_actions`；`read_shop_offers` 解析标题/描述/价格，`do_shop` 优先买知情者再买非散证升级；`VineAuto.reset_run` 重置状态；修复商店描述含「弃牌」被误判手牌（`is_hand_buttons`）；
@@ -34,6 +45,14 @@
 - **红藤秘弈**：01:41–01:51 实机一局（时长约 10 分钟），现有策略层只买牌型升级，最终竞秘失败（最后可见画面为 回合 6/8、我方 683 对 2000）。失败页有 3/3 道具、可能 15,000、消耗 15；领取后空闲行程 262→247 并核对成功。胜率低，未改策略。
 - **采集**：01:53–02:03 测试 GM0201（TP0201，最接近 2.8–3.2m，F 无提示）和 GM0527（TP0501，最接近 1.6m，F 无提示）；加上旧路线 0/3；均未拾取，未新增路线。详细表格见 `docs/GATHER_ROUTES_STATUS.md` 第 0 节。
 - **离线测试**：`test_hotel_offline.py` 增补 sandglass 启动提示、退房离店 summary、`_is_summary`；`test_estate_offline.py` 新增；`test_runner_offline.py`、`test_coffee_offline.py`、`test_routes_offline.py` 等继续通过。这是本轮修改后的基线。
+
+## 2026-12-25 晚：历练寻路改 W 小步（实机）
+
+- 现状问题：开局快速移动落地后先按 F，再用沙漏模板多尺度找并居中，之后 0.08s W 小步；战后更是在原地 F/S/W + 模板扫视角，失败才回退菜单重进。2026-12-25 22:19 那轮第 1 轮战后约 2 分钟原地/模板无果，回退菜单重进才成功；第 2 轮约 4 分钟最终 `no_panel`。
+- 处理：`Trainer` 新增 `_walk_steps_to_prompt` / `walk_to_hourglass_panel` / `_open_hourglass_panel`。快速移动落地后直接用 0.2s W 小步 + OCR 找「开启历练/领取奖励」，见提示按 F，最多 8 小步；失败才回退原有模板/转视角 `approach_hourglass_and_press_f`。战后领奖不再调用旧 `claim_after_battle`，直接 `enter_battle(claim_only=True)` 走菜单 → 同一副本 → 快速移动 → W 小步 + F。`claim_reward` 返回 False 时中止并返回 `claim_failed`。
+- 实机：22:45 `动机分析` 快速移动落地后 W×1 出现提示，F 打开选阶面板；23:02–23:05 开一轮（W×2 开选阶，auto 四阶，10/10，`fight=75.57s`），回世界后重新传送，W×1 出现「领取奖励」，F 打开领奖面板（114/240），战后领奖路线 42.9s。测试用 ProbeTrainer 拦截 `claim_reward`，只截图/记录，未点选或领取，面板已 ESC 关闭，`领取奖励` 提示仍留在世界。
+- 测试：`tools/test_p0_offline.py` 的 [4b]/[4c] 训练寻路用例通过；在默认配置隔离环境下整个 `test_p0_offline` 通过。直接使用当前用户 config 运行时，有 2 条既有的 GUI 默认值断言（期望 实战锻炼/一阶，当前为 动机分析/auto）不通过，与本改动无关。
+- 现场注意：本次验证用直接脚本加载了新代码；当时正在运行的 CSP GUI（21:57 启动）仍是旧代码，需要重启 GUI 才会生效。截图为 `shots/postbattle_claim_panel_230527.png`，结果为 `logs/postbattle_walktest_result.json`。
 
 ## 环境
 

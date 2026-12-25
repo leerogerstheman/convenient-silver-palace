@@ -3,20 +3,21 @@
 已实测的导航链路（2026-12-17，1538x870 基准帧）：
   ESC 菜单 → 双击「待办事项」→ 点「历练」页签 → 点子页签「日常筹备」
   → 三张卡片的「前往」：实战锻炼 (699,371) / 动机分析 (1003,371) / 资金筹集 (1307,371)，各 30 精力
-  → 地图页点「快速移动」→ 落地（世界按键提示出现）→ 按住 W ≈0.85s 走近沙漏光柱
+  → 地图页点「快速移动」→ 落地（世界按键提示出现）→ W 0.2s 小步 + OCR 直到看到交互提示
+    （2026-12-25 动机分析实测：落地后 1 小步即出现「开启历练」；看不到提示才回退沙漏模板）
   → OCR 出现「开启历练」→ 按 F → 选阶面板（一阶…六阶）→ 点「进入历练」
   → 进入限时 2:30 的战斗：**进入不扣精力**（HUD：`Esc | 02:27.33 | 击败所有敌人：0/10 | 锁定 | 化解 | 闪避Shift`）
   → 战斗交给 tasks.autofight.AutoFight；10/10 后直接回世界（没有结算页，实测）
-  → 回世界后原地领奖（2026-12-22 实机）：先按 F；站在沙漏光柱里时提示/光柱会隐藏，
-    后退 S 离开再原路小步 W 走回、每步按 F，走到触发圈时打开面板（不重新传送）
+  → 回世界后重新走菜单 → 待办事项 → 历练 → 同一副本 → 前往 → 快速移动 → 小步 W + F 领奖
+    （开战与领奖是同一个沙漏交互点；不再原地按 F/S/W 转圈找沙漏）
     → 面板「可消耗精力领取对应奖励 | 消耗x30获取奖励 | 消耗x60获取2倍奖励 | 放弃奖励 | 领取奖励」
-    → 选中 x30 → 点右下「领取奖励」→ 「历练成功」结算页（获得/消耗：30/退出历练/再来一次）→ 点「退出历练」回世界
-  → **在 ∞（沙漏）处选「消耗x30」才扣 30 精力**（也才计入城中漫游「累计消耗150点精力」；
-     选 x60 是双倍奖励，自动化只选 x30；进入战斗本身不扣精力）
+    → 选中 x30 或 x60 → 点右下「领取奖励」→ 「历练成功」结算页（获得/消耗/退出历练/再来一次）→ 点「退出历练」回世界
+  → **在 ∞（沙漏）处选「消耗x30」或「消耗x60」才扣对应精力**（也才计入城中漫游「累计消耗150点精力」；
+     选 x60 是双倍奖励；进入战斗本身不扣精力）
   → 战斗设置默认不调整：只在显式 ensure_settings=True / 勾选任务页选项时才进设置页
 
 安全约定：
-  * 默认只跑 1 轮；每轮开始前用 OCR 读「N/240」精力，< 30 就不进（领奖要 30）。
+  * 默认只跑 1 轮；每轮开始前用 OCR 读「N/240」精力，< 本轮计划消耗（30 或 60）就不进。
   * 选项（选阶）默认「一阶」（最低难度）；需要别的档用 stage 参数。
   * 进入战斗后如果 AutoFight 返回 not_combat/timeout，直接结束并在结果里说明。
 """
@@ -71,7 +72,7 @@ def detect_unlocked_stages(frame) -> list[str]:
 STAMINA_RE = re.compile(r"(\d{1,3})\s*/\s*240")
 TIMER_RE = re.compile(r"\d{1,2}[:：]\d{2}\.\d{2}")
 
-# ---- 战后原地领奖：沙漏模板 + 视角/走位（思路参考 BetterGI AutoDomain）
+# ---- 沙漏模板兜底：W 小步失败才用；模板 + 视角/走位（思路参考 BetterGI AutoDomain）
 # 沙漏（历练光柱）在 1538x870 基准帧里是白色/淡蓝沙漏，领取奖励/开启历练都在它脚下。
 # 战斗结束后没必要重走菜单→快速移动：转视角找到沙漏，对准屏幕中心后按 W 走近，
 # 等 OCR 出现「领取奖励」再按 F。模板放在 templates/，随安装包分发。
@@ -186,6 +187,8 @@ def _hold(L, key, seconds):
 class Trainer:
     # 交互面板识别词：选阶面板 / 精力领奖面板
     PANEL_WORDS = ("进入历练", "可消耗精力领取", "消耗x30", "消耗x60")
+    # 落地后走近沙漏时只看这些提示，不需要先做沙漏模板匹配
+    PROMPT_WORDS = ("开启历练", "领取奖励")
 
     def __init__(self, live, log=None):
         self.L = live
@@ -203,7 +206,7 @@ class Trainer:
     def text(self):
         return self.L.text()
 
-    def wait_until(self, pred, timeout=10.0, interval=0.8):
+    def wait_until(self, pred, timeout=10.0, interval=0.25):
         end = time.time() + timeout
         while True:
             _stop.check()
@@ -215,6 +218,25 @@ class Trainer:
             time.sleep(interval)
 
     # ---- 导航
+    def _click_text_until(self, word, region=None, timeout=6.0, interval=0.25) -> bool:
+        """边等页面边点字：轮询到目标文字就点，省掉“等页面 OCR 一次、再 OCR 找字”的一轮。"""
+        end = time.time() + timeout
+        while True:
+            _stop.check()
+            for t, _s, box in self.L.texts():
+                if word not in t:
+                    continue
+                cx, cy = box[0] + box[2] // 2, box[1] + box[3] // 2
+                if region and not (region[0] <= cx <= region[0] + region[2]
+                                   and region[1] <= cy <= region[1] + region[3]):
+                    continue
+                self._log(f"点击文字「{t}」@ ({cx},{cy})")
+                self.L.click(cx, cy)
+                return True
+            if time.time() >= end:
+                return False
+            time.sleep(interval)
+
     def goto_menu(self, tries=8) -> bool:
         for _ in range(tries):
             t = self.text()
@@ -277,7 +299,7 @@ class Trainer:
         def click(best):
             self._log(f"副本「{name}」的 前往 @ {best[1]}（距标题 {best[0] ** 0.5:.0f}px）")
             self.L.click(*best[1])
-            time.sleep(1.1)
+            time.sleep(0.2)
             return True
 
         def scroll(notches):
@@ -348,15 +370,13 @@ class Trainer:
             self._log("历练：进不了 ESC 菜单")
             return False
         self.L.dclick_text("待办事项")
-        t = self.wait_until(lambda s: "城中漫游" in s or "作战范式" in s, timeout=8)
-        if "城中漫游" not in t and "作战范式" not in t:
-            self._log("历练：没打开待办事项页")
+        # 等页面和点页签合并成一次轮询：页签出现就立即点，不再先 OCR 确认整页再 OCR 找字
+        if not self._click_text_until("历练", region=(400, 150, 300, 90), timeout=8):
+            self._log("历练：没等到待办事项页的「历练」页签")
             return False
-        self.L.click_text("历练", region=(400, 150, 300, 90))
-        self.wait_until(lambda s: "培养目标" in s or "日常筹备" in s, timeout=6)
-        # 左侧分类列表（y 250..680）；先等页面切到目标分类
-        self.L.click_text(category, region=(0, 250, 360, 440))
-        time.sleep(0.9)
+        if not self._click_text_until(category, region=(0, 250, 360, 440), timeout=8):
+            self._log(f"历练：没等到分类「{category}」")
+            return False
         t = self.wait_until(lambda s: s.count("前往") >= 1, timeout=6)
         return t.count("前往") >= 1
 
@@ -393,7 +413,7 @@ class Trainer:
                 return w
         return None
 
-    # ---- 战后原地视角/走位领奖（BetterGI 思路）
+    # ---- 沙漏模板兜底：视角/走位（BetterGI 思路）
     def _rotate_camera(self, counts: int) -> None:
         """用多枚小相对鼠标事件转视角（单次大 delta 在这个游戏里转得很少）。"""
         n = int(round(float(counts)))
@@ -461,6 +481,61 @@ class Trainer:
                 return t
         return ""
 
+    def _walk_steps_to_prompt(self, max_steps: int = 8, pulse: float = 0.2,
+                              pause: float = 0.35,
+                              initial_text: str | None = None):
+        """小步 W + 每步 OCR，直到出现交互提示或面板。
+
+        返回 (前进步数, 最后 OCR)；步数 0 表示出发时已在提示圈/面板里。
+        快速移动后的首选接近方式，不依赖沙漏模板，也不转视角。
+        """
+        t = initial_text if initial_text is not None else self.text()
+        def seen(s: str) -> bool:
+            return (any(w in s for w in self.PANEL_WORDS)
+                    or any(w in s for w in self.PROMPT_WORDS))
+        if seen(t):
+            return 0, t
+        for i in range(1, int(max_steps) + 1):
+            _stop.check()
+            _hold(self.L, "w", pulse)
+            time.sleep(pause)
+            t = self.text()
+            if seen(t):
+                return i, t
+        return int(max_steps), t
+
+    def walk_to_hourglass_panel(self, max_steps: int = 8, pulse: float = 0.2,
+                                initial_text: str | None = None) -> str:
+        """从快速移动落地点走 W 小步到沙漏，看到「开启历练/领取奖励」后按 F。
+
+        成功返回面板 OCR（选阶或领奖），失败返回最后的 OCR 文本。
+        """
+        steps, t = self._walk_steps_to_prompt(max_steps=max_steps, pulse=pulse,
+                                              initial_text=initial_text)
+        has_panel = any(w in t for w in self.PANEL_WORDS)
+        has_prompt = any(w in t for w in self.PROMPT_WORDS)
+        if not has_panel and has_prompt:
+            if steps:
+                self._log(f"小步 W ×{steps} 后看到交互提示，按 F")
+            else:
+                self._log("已在交互位置，按 F")
+            self._tap_f()
+            t = self.wait_until(lambda s: any(w in s for w in self.PANEL_WORDS),
+                                timeout=3.0, interval=0.35)
+        elif has_panel and steps:
+            self._log(f"小步 W ×{steps} 后直接出现交互面板")
+        elif steps and not has_panel:
+            self._log(f"小步 W ×{steps} 后仍未见交互提示")
+        return t
+
+    def _open_hourglass_panel(self, initial_text: str | None = None) -> str:
+        """首选 W 小步接近；失败才回退旧的沙漏模板/转视角接近。"""
+        t = self.walk_to_hourglass_panel(initial_text=initial_text)
+        if any(w in t for w in self.PANEL_WORDS):
+            return t
+        self._log("小步 W 未打开面板 → 回退沙漏模板定位")
+        return self.approach_hourglass_and_press_f(budget=2.5) or t
+
     def approach_hourglass_and_press_f(self, budget: float = 2.5) -> str:
         """到沙漏旁并按 F 打开交互面板；返回面板 OCR，失败返回空串。"""
         t = self.text()
@@ -495,9 +570,9 @@ class Trainer:
             time.sleep(0.25)
             hit = find_hourglass(self.L.frame())
             if hit:
-                self._log(f"战后原地：后退 {i + 1} 步后看到沙漏 score={hit['score']} @x={hit['cx']}")
+                self._log(f"沙漏兜底：后退 {i + 1} 步后看到沙漏 score={hit['score']} @x={hit['cx']}")
                 return hit
-        self._log("战后原地：后退几步后还没看到沙漏，开始转视角扫描")
+        self._log("沙漏兜底：后退几步后还没看到沙漏，开始转视角扫描")
         return None
 
     def _sweep_hourglass(self):
@@ -505,7 +580,7 @@ class Trainer:
         frame = self.L.frame()
         hit = find_hourglass(frame)
         if hit:
-            self._log(f"战后原地：起始视角即命中沙漏 score={hit['score']}")
+            self._log(f"沙漏兜底：起始视角即命中沙漏 score={hit['score']}")
             return hit
         debug = bool(os.environ.get("SP_TRAIN_DEBUG_SWEEP"))
         if debug:
@@ -525,10 +600,10 @@ class Trainer:
                     pass
             hit = find_hourglass(frame)
             if hit:
-                self._log(f"战后原地：右转 {i + 1} 步后命中沙漏 score={hit['score']}")
+                self._log(f"沙漏兜底：右转 {i + 1} 步后命中沙漏 score={hit['score']}")
                 return hit
             if (i + 1) % 6 == 0:
-                self._log(f"战后原地：已右转 {i + 1} 步，尚未发现沙漏")
+                self._log(f"沙漏兜底：已右转 {i + 1} 步，尚未发现沙漏")
         return None
 
     def _center_hourglass(self, hit, tries: int = 8):
@@ -541,13 +616,13 @@ class Trainer:
             counts = camera_turn_counts(ex * 0.75)
             if abs(counts) < 80:
                 counts = 80 if ex > 0 else -80
-            self._log(f"战后原地：对准 x={hit['cx']} 偏差 {ex:+.0f}px → 转 {counts} counts")
+            self._log(f"沙漏兜底：对准 x={hit['cx']} 偏差 {ex:+.0f}px → 转 {counts} counts")
             self._rotate_camera(counts)
             time.sleep(0.30)
             new = find_hourglass(self.L.frame())
             if not new:
                 # 可能转过了头：小步回转再看一眼
-                self._log("战后原地：对准后暂时丢失模板，回转半步重找")
+                self._log("沙漏兜底：对准后暂时丢失模板，回转半步重找")
                 self._rotate_camera(-(counts // 2) if abs(counts) >= 2 else (-60 if counts > 0 else 60))
                 time.sleep(0.28)
                 new = find_hourglass(self.L.frame())
@@ -555,73 +630,6 @@ class Trainer:
                     return None
             hit = new
         return hit if abs(float(hit.get("cx", 0)) - HOURGLASS_CENTER_X) <= 150 else None
-
-    def claim_after_battle(self, cost: int = COST, category: str | None = None):
-        """战斗结束回世界后：原地退开、再走回沙漏，每步按 F，不重新传送。
-
-        实机（2026-12-22）：战斗结束站在沙漏中心，光柱和交互提示都隐藏；后退约 3s
-        再原路走回，第 10 个 0.25s 步按 F 打开领奖面板。成功返回 "claimed"；
-        后退/走回/视角找沙漏都失败时返回 None，调用方回退旧菜单→快速移动流程。
-        """
-        self._log("== 战后原地领奖（退开再走回 + 按 F）==")
-        try:
-            self.L.g.ensure_foreground()
-        except Exception:
-            pass
-        def is_claim_panel(txt: str) -> bool:
-            return ("可消耗精力领取" in txt or "消耗x30" in txt or "消耗x60" in txt)
-
-        def finish_panel(txt: str):
-            if not txt:
-                return None
-            if not is_claim_panel(txt):
-                self._log("战后原地：打开的是选阶面板而不是领奖面板 → ESC 回退")
-                self.L.press("esc")
-                time.sleep(0.8)
-                return None
-            self._log("战后原地：已打开领奖面板 → 选择档位并领取")
-            try:
-                self.L.save("postbattle_reward_panel")
-            except Exception:
-                pass
-            ok = self.claim_reward(open_panel=True, cost=cost)
-            return "claimed" if ok else None
-
-        try:
-            # 1) 战斗刚结束时人在沙漏中心，光柱/提示会隐藏：先原地按 F 试一次
-            self._log("战后原地：先原地按 F 试一次")
-            self._tap_f()
-            t = self.wait_until(lambda s: any(w in s for w in self.PANEL_WORDS),
-                                timeout=1.2, interval=0.35)
-            if not any(w in t for w in self.PANEL_WORDS):
-                # 2) 后退离开光柱，再原路小步走回；每步按 F（本次实测第 10 步开领奖面板）
-                self._log("战后原地：后退离开沙漏中心，每步按 F")
-                p = self._walk_dir_press_f("s", 3.0, pulse=0.25)
-                if not p:
-                    self._log("战后原地：原路按 W 走回沙漏，每步按 F")
-                    p = self._walk_dir_press_f("w", 5.0, pulse=0.25)
-                if not p:
-                    # 3) 后退/走回都没开面板：再用沙漏模板找位置做一次视角/走位兜底
-                    self._log("战后原地：后退与走回未开面板，转视角找沙漏兜底")
-                    hit = self._sweep_hourglass()
-                    if hit:
-                        hit = self._center_hourglass(hit)
-                    if hit:
-                        try:
-                            self.L.save("postbattle_hourglass_centered")
-                        except Exception:
-                            pass
-                        p = self._walk_and_press_f(budget=2.5)
-                t = p
-            if not any(w in t for w in self.PANEL_WORDS):
-                self._log("战后原地：未打开领奖面板 → 回退菜单重进领奖")
-                return None
-            return finish_panel(t)
-        except _stop.StopRequested:
-            raise
-        except Exception as e:  # noqa: BLE001
-            self._log("战后原地领奖异常：", repr(e))
-            return None
 
     def claim_reward(self, open_panel: bool = False, cost: int = COST) -> bool:
         """沙漏处领奖：面板选「消耗x30获取奖励」或「消耗x60获取2倍奖励」→ 点右下「领取奖励」→ 处理确认。
@@ -646,7 +654,7 @@ class Trainer:
             # 精力不够就别点，否则游戏会弹「精力补充 / 稳定剂」——那是消耗道具，自动化不能碰
             self._log(f"精力不足（{st}<{cost}），关闭领奖面板")
             self.L.press("esc")
-            time.sleep(0.8)
+            time.sleep(0.5)
             return False
         o = Ocr()
         img = self.L.frame()
@@ -662,12 +670,12 @@ class Trainer:
                 self.L.click(b[0] + b[2] // 2, b[1] + b[3] // 2)
                 self._log(f"选中「{txt}」@ ({b[0] + b[2] // 2},{b[1] + b[3] // 2})")
                 selected = True
-                time.sleep(0.7)
+                time.sleep(0.45)
                 break
         if not selected:
             self._log(f"领奖面板没找到「消耗x{cost}」选项 → ESC 取消（不默认选档）")
             self.L.press("esc")
-            time.sleep(0.8)
+            time.sleep(0.5)
             return False
         img = self.L.frame()
         clicked = False
@@ -680,13 +688,14 @@ class Trainer:
         if not clicked:
             self.L.click(906, 614)
             self._log("没识别到右下「领取奖励」，点固定位置 (906,614)")
-        time.sleep(1.4)
+        # 第一次读画面留给确认/结算页加载；后续用 wait_until 轮询确认
+        time.sleep(0.9)
         t = self.text()
         if "稳定剂" in t or "精力补充" in t or "兑换次数" in t:
             self._log("出现「精力补充/稳定剂」提示 → 取消（不消耗道具）")
             if not self.L.click_text("取消"):
                 self.L.press("esc")
-            time.sleep(0.8)
+            time.sleep(0.5)
             return False
         if "确认" in t or "确定" in t:
             w = self._click_exact_button(("确认", "确定"))
@@ -697,7 +706,7 @@ class Trainer:
                         break
             if w:
                 self._log(f"领奖确认 → {w}")
-            time.sleep(1.0)
+            time.sleep(0.4)
         # 领奖后出现「历练成功」结算页：获得 / 消耗：30 / 退出历练 / 再来一次
         t = self.wait_until(lambda s: "历练成功" in s, timeout=6)
         if "历练成功" in t:
@@ -707,7 +716,7 @@ class Trainer:
                 self.last_settlement_cost = int(m.group(1))
             if self.L.click_text("退出历练"):
                 self._log("点「退出历练」")
-                time.sleep(1.5)
+                time.sleep(0.8)
             t = self.text()
         else:
             self._log("领奖结果：", t[:160])
@@ -756,19 +765,13 @@ class Trainer:
         xy = STAGE_XY[chosen]
         self._log(f"选择阶位「{sname}」@ {xy}")
         self.L.click(*xy)
-        time.sleep(1.0)
-        ok = False
-        for _ in range(3):
-            t = self.text()
-            if sname in t:
-                ok = True
-                break
-            time.sleep(0.5)
+        # 点完确认标题即可，不先固定睡 1.0s 再查三次
+        t = self.wait_until(lambda s: sname in s, timeout=2.5, interval=0.2)
+        ok = sname in t
         if not ok:
-            # 兜底再用 OCR 点一次左侧文字（可能刚才是转场动画）
+            # 兜底再用 OCR 点一次左侧文字（可能刚才的点击落在转场动画里）
             if self.L.click_text(sname, region=(0, 60, 360, 460)):
-                time.sleep(1.0)
-                t = self.text()
+                t = self.wait_until(lambda s: sname in s, timeout=2.0, interval=0.2)
                 ok = sname in t
         if not ok:
             self._log(f"点了阶位行但面板标题没出现「{sname}」→ 中止（不使用默认档）")
@@ -828,8 +831,8 @@ class Trainer:
         if "召唤马匹" not in t and "功能轮盘" not in t:
             self._log("历练：快速移动后没落地")
             return "no_landing"
-        # 到沙漏前后：交互提示在站进光柱后会消失，触发圈也很窄。参考 BetterGI
-        # WalkToPressF：小步靠近并每步按 F，直接等选阶/领奖面板出现，不再先读提示。
+        # 快速移动落地点：优先 W 小步 + OCR 找「开启历练/领取奖励」提示，再按 F；
+        # 小步走不到时才回退旧的沙漏模板/转视角方案（兜底）。
         def is_panel(txt: str) -> bool:
             return any(w in txt for w in self.PANEL_WORDS)
 
@@ -837,30 +840,22 @@ class Trainer:
             return ("可消耗精力领取" in txt or "消耗x30" in txt or "消耗x60" in txt)
 
         if not is_panel(t):
-            self._log("沙漏交互：小步靠近并按 F 打开面板")
-            t = self.approach_hourglass_and_press_f(budget=2.5) or t
-        if not is_panel(t):
-            # 极少数画面 OCR 认不出：保留旧版“盲走等提示再按 F”兜底
-            for _i in range(12):
-                _hold(self.L, "w", 0.2)
-                time.sleep(0.35)
-                t = self.text()
-                if "开启历练" in t or "领取奖励" in t:
-                    break
-            if "开启历练" in t or "领取奖励" in t:
-                self._tap_f()
-                t = self.wait_until(is_panel, timeout=4.0, interval=0.4)
+            self._log("沙漏交互：先用小步 W + OCR 找提示，再按 F")
+            t = self._open_hourglass_panel(initial_text=t) or t
         if not is_panel(t):
             self._log("历练：走近并按 F 后没出现选阶/领奖面板", t[:80])
             return "no_panel"
 
         if is_claim_panel(t):
             self._log(f"沙漏处有未领奖励 → 先领（消耗 {cost} 精力）")
-            self.claim_reward(open_panel=True, cost=cost)
+            claimed = self.claim_reward(open_panel=True, cost=cost)
+            if not claimed:
+                self._log("历练：领奖未完成 → 中止本次进入")
+                return "claim_failed"
             if claim_only:
                 return "claimed"
-            # 领奖后仍在沙漏旁；小步靠近并按 F 打开选阶面板
-            t = self.approach_hourglass_and_press_f(budget=2.5) or self.text()
+            # 领奖后仍在沙漏旁；重新用小步 W + F 打开选阶面板
+            t = self._open_hourglass_panel() or self.text()
             if is_claim_panel(t) and "进入历练" not in t:
                 self._log("历练：领奖后再次出现领奖面板，关闭并中止")
                 self.L.press("esc")
@@ -888,10 +883,10 @@ class Trainer:
             return err
         self._log(f"已选阶位：{chosen}")
         self.L.click_text("进入历练", region=(1100, 720, 380, 140))
-        # 消耗确认（若有）或直接进战斗
+        # 消耗确认（若有）或直接进战斗；缩短固定等待，每 0.25s 看一眼是否已进 HUD
         end = time.time() + 30
         while time.time() < end:
-            time.sleep(0.9)
+            time.sleep(0.25)
             t = self.text()
             if "确认" in t and "取消" in t:
                 self._log("出现消耗确认框")
@@ -919,8 +914,9 @@ class Trainer:
                        simple_mode=simple_mode)
         af.dump_dir = dump_dir
         if simple_mode:
-            return af.run_simple(max_seconds)
-        return af.run(max_seconds)
+            # 历练 HUD 有明确「击败所有敌人 n/n」，目标数满即可结束，不必等通用 12s 空窗
+            return af.run_simple(max_seconds, finish_on_done=True)
+        return af.run(max_seconds, finish_on_done=True)
 
     def settle_observe(self, n=4, interval=0.8):
         """战斗刚结束：连拍 settle_*.png + OCR，用来认「结算 / 领取奖励」界面。"""
@@ -944,12 +940,12 @@ class Trainer:
             for w in ("领取奖励", "领取", "确认", "完成", "继续", "退出"):
                 if w in t and self.L.click_text(w):
                     clicked += 1
-                    time.sleep(0.8)
+                    time.sleep(0.4)
                     break
             else:
                 if "击败所有敌人" not in t:
                     self.L.g.click(768, 500)   # 点空白/画面中央跳过结算
-            time.sleep(1.0)
+            time.sleep(0.35)
         t = self.text()
         return "召唤马匹" in t or "功能轮盘" in t
 
@@ -1021,38 +1017,30 @@ class Trainer:
             if res == "stopped":
                 self._log("收到停止请求，停止")
                 break
-            self.settle_observe()
+            # 4 连拍 + OCR 只是诊断留影；正式流程交给 leave_battle_to_world，
+            # 每轮省掉约 10s 的固定观察等待。需要留影可单独调用 settle_observe()。
             ok = self.leave_battle_to_world()
             self._log(f"第 {i+1} 轮回到世界：{ok}")
             if not ok:
                 break
-            # 每轮打完立刻领奖：不领就再开一轮的话，上一轮的奖励会丢（实测：多轮时只领到最后一轮）
+            # 每轮打完立刻领奖：不领就再开一轮的话，上一轮的奖励会丢（实测：多轮时只领到最后一轮）。
+            # 战后直接回菜单重新传送到同一沙漏点，再用和小步 W + F 开面板
+            # （2026-12-25：原地按 F/S/W 找沙漏又慢又常失败，已移除）。
             try:
-                direct = self.claim_after_battle(cost=cost, category=category)
+                r2 = self.enter_battle(kind=kind, stage=stage, claim_only=True, cost=cost,
+                                       category=category)
+                self._log(f"第 {i+1} 轮领奖：{r2}")
+                results.append(f"claim:{r2}")
             except _stop.StopRequested:
                 raise
             except Exception as e:  # noqa: BLE001
-                self._log(f"第 {i+1} 轮战后原地领奖异常：{e}")
-                direct = None
-            if direct:
-                self._log(f"第 {i+1} 轮领奖（战后原地）：{direct}")
-                results.append(f"claim:{direct}")
-            else:
-                self._log(f"第 {i+1} 轮：战后原地未完成，回退菜单重进领奖")
-                try:
-                    r2 = self.enter_battle(kind=kind, stage=stage, claim_only=True, cost=cost,
-                                           category=category)
-                    self._log(f"第 {i+1} 轮领奖：{r2}")
-                    results.append(f"claim:{r2}")
-                except _stop.StopRequested:
-                    raise
-                except Exception as e:  # noqa: BLE001
-                    self._log(f"第 {i+1} 轮领奖异常：{e}")
-                    results.append("claim:error")
+                self._log(f"第 {i+1} 轮领奖异常：{e}")
+                results.append("claim:error")
             if results and str(results[-1]) == "claim:claimed":
                 sc_cost = getattr(self, "last_settlement_cost", None)
                 claimed_costs.append(sc_cost if sc_cost is not None else cost)
-            time.sleep(1.0)
+            # 领奖后只留 UI 收尾缓冲；下一轮进入前的状态判断会自行轮询
+            time.sleep(0.3)
         self._log(f"历练结束，用时 {time.time()-t0:.0f}s，结果 {results}")
         out = {"results": results, "stamina_before": stamina_before,
                "elapsed": round(time.time() - t0, 1), "cost": cost,
