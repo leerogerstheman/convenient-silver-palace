@@ -276,6 +276,58 @@ def check_final_prompt_regression():
     print("PASS 红藤尽头页优先结算不再空转")
 
 
+def check_tutorial_regression():
+    """回归：新机制教学页正文提到“桌边服务”时，应点确定而不是误判商店。"""
+    text = ("红藤秘弈-内幕交换 | 随着难度的增加，可以前往内幕交换，消耗古董币解锁更强力的"
+            "知情者来助力对局 | 解锁后的知情者将有概率在桌边服务中被收买 | 确定 | UID:3600433690")
+    check(not is_shop_screen(text), "含桌边服务的教学页不误判商店", text)
+
+    class FakeL:
+        def __init__(self):
+            self.mode = "tutorial"
+            self.clicks = []
+
+        def frame(self):
+            return object()
+
+        def text(self, frame=None):
+            if self.mode == "tutorial":
+                return text
+            return ("竞秘成功 | 获得道具 8/8 | 可能获得 40000 | 消耗：40 | "
+                    "跳过并退出 | 重新挑战 | 领取奖励")
+
+        def texts(self, frame=None):
+            if self.mode == "tutorial":
+                return [("确定", 0.99, (700, 750, 120, 40))]
+            return []
+
+        def move(self, *a):
+            pass
+
+        def click(self, x, y, *a, **k):
+            self.clicks.append((x, y))
+            if self.mode == "tutorial":
+                self.mode = "result"
+
+    class FakeVine(vine_mod.VineAuto):
+        def __init__(self, live):
+            self.L = live
+            self.g = type("G", (), {"is_foreground": lambda self: True,
+                                    "focus": lambda self: None})()
+            self.log = lambda *a, **k: None
+
+        def do_shop(self, *a, **k):
+            raise AssertionError("教学页被误判为商店")
+
+    live = FakeL()
+    v = FakeVine(live)
+    with mock.patch.object(vine_mod.time, "sleep", lambda _s: None):
+        res = v.play(max_steps=20, time_limit=10)
+    check(res.get("stop") == "result", "教学页点确定后进入后续流程", res)
+    check(live.clicks == [(760, 770)], "只点教学页的确定按钮", live.clicks)
+    print("PASS 内幕交换教学页不再误判商店并能点确定")
+
+
 def check(cond, name, detail=""):
     print(("  PASS  " if cond else "  FAIL  ") + name + (f"  -> {detail}" if not cond and detail else ""))
     if not cond:
@@ -378,6 +430,7 @@ def main():
     check_loop_offline()
     check_shop_description_regression()
     check_final_prompt_regression()
+    check_tutorial_regression()
 
     # 手牌识别（需要实机截图；不存在则跳过）
     shot = os.path.join(ROOT, "shots", "redvine_board_0.png")

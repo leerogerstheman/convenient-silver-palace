@@ -434,10 +434,11 @@ def is_shop_screen(text: str) -> bool:
     """桌边服务商店。
 
     商品描述里可能出现「回合开始时」「出牌」等牌桌词（如实机 2026-12-25
-    「混沌召唤」），所以商店必须在“回合开始过场/手牌”判断之前或同时排除。
+    「混沌召唤」）；教学/机制说明页也可能提到「桌边服务」（如「内幕交换」）。
+    因此必须要求商店自己的「下一回合」按钮，或「桌边服务」同时带「购买」。
     """
     t = text or ""
-    return "下一回合" in t or "桌边服务" in t
+    return "下一回合" in t or ("桌边服务" in t and "购买" in t)
 
 
 class VineAuto:
@@ -1067,6 +1068,14 @@ class VineAuto:
             # 大世界里（未进入活动，或中途被退出）：交给上层重新进入，不在这里乱点
             if self.is_world(t) and "对话" not in t:
                 return {"stop": "world", "text": t[:160]}
+            # 红藤教学/机制提示页（如实机 2026-12-25 难度提升后的「红藤秘弈-内幕交换」，
+            # 正文会提到“桌边服务”）：点「确定」继续，且必须先于商店/手牌判断。
+            if "确定" in t and any(k in t for k in ("内幕交换", "教学", "规则", "玩法")):
+                w = self._click_exact(frame, ("确定",))
+                if w:
+                    self.log("红藤提示页 → 确定")
+                    time.sleep(0.9)
+                    continue
             # 手牌画面：按钮文字「弃牌/出牌」在时才读手牌和次数；读手牌 8 张×OCR 很贵，
             # 不要在每个过渡帧都调用（否则一次发牌动画会卡很久）。
             hand = None
@@ -1212,13 +1221,6 @@ class VineAuto:
                 self.log("商店 → 下一回合")
                 time.sleep(1.4)
                 continue
-            # 教学页（标题 + 确定）
-            if "红藤" in t and "确定" in t and ("教学" in t or "规则" in t or "玩法" in t):
-                w = self._click_exact(frame, ("确定",))
-                if w:
-                    self.log("教学页 → 确定")
-                    time.sleep(0.8)
-                    continue
             # 关卡选择/主界面（被退出后可能停在这）
             if "开始竞秘" in t or "继续竞秘" in t:
                 self.start_game()
