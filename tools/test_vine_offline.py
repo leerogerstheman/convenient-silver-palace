@@ -9,7 +9,8 @@ sys.path.insert(0, ROOT)
 import tasks.vine as vine_mod  # noqa: E402
 from tasks.vine import (  # noqa: E402
     INFORMANT_DEFS, VineAuto, choose_action, is_hand_buttons, is_result_page,
-    parse_counts, parse_needed, plan_shop_actions, run_vine, score5)
+    is_shop_screen, parse_counts, parse_needed, plan_shop_actions, run_vine,
+    score5)
 
 
 class _FakeLoopLive:
@@ -166,6 +167,66 @@ def check_loop_offline():
     print("PASS 连续对局状态机（领奖预算/不领继续/确认弹窗/卡住/未确认停手）")
 
 
+def check_shop_description_regression():
+    """回归：商店商品描述含「回合开始时/出牌」时不能被当成回合过场或手牌。"""
+    text = ("56 | 知情者5/5 | 桌边服务 | 两面派 | 若1次出牌即获得胜利，这名知情者获得 "
+            "x0.1可信度 | 混沌召唤 | 回合开始时，增加1张混沌印记传闻到牌组 | "
+            "火漆印章0/2 | 8 | 购买 | 6 | 购买 | 4 | 更换 | 下一回合 | 52/52")
+    check(is_shop_screen(text), "商店识别（含回合开始时描述）", text)
+    check(not is_hand_buttons(text), "商店描述含出牌不误判手牌")
+    check(not is_result_page(text), "商店不误判结算页")
+
+    class FakeL:
+        def __init__(self):
+            self.mode = "shop"
+            self.clicks = []
+
+        def frame(self):
+            return object()
+
+        def text(self, frame=None):
+            if self.mode == "shop":
+                return text
+            return ("竞秘成功 | 获得道具 6/6 | 可能获得 30000 | 消耗：30 | "
+                    "退出 | 重新挑战 | 领取奖励")
+
+        def texts(self, frame=None):
+            if self.mode == "shop":
+                return [("下一回合", 0.99, (0, 0, 4, 2))]
+            return []
+
+        def move(self, *a):
+            pass
+
+        def click(self, x, y, *a, **k):
+            self.clicks.append((x, y))
+            if self.mode == "shop":
+                self.mode = "result"
+
+    class FakeVine(vine_mod.VineAuto):
+        def __init__(self, live):
+            self.L = live
+            self.g = type("G", (), {"is_foreground": lambda self: True,
+                                    "focus": lambda self: None})()
+            self.shop_seen = 0
+            self.log = lambda *a, **k: None
+
+        def do_shop(self, frame=None, *a, **k):
+            self.shop_seen += 1
+            return {"bought": []}
+
+    live = FakeL()
+    v = FakeVine(live)
+    with mock.patch.object(vine_mod.time, "sleep", lambda _s: None):
+        res = v.play(max_steps=20, time_limit=10)
+    check(res.get("stop") == "result", "含回合开始的商店能继续到结算", res)
+    check(v.shop_seen == 1, "商店处理被调用", v.shop_seen)
+    check((760, 200) not in live.clicks,
+          "不会把商店描述当回合开始而狂点空白", live.clicks)
+    check((2, 1) in live.clicks, "商店点下一回合", live.clicks)
+    print("PASS 商店描述含回合开始时不再卡死")
+
+
 def check(cond, name, detail=""):
     print(("  PASS  " if cond else "  FAIL  ") + name + (f"  -> {detail}" if not cond and detail else ""))
     if not cond:
@@ -266,6 +327,7 @@ def main():
 
     # 连续对局状态机（离线假页面）
     check_loop_offline()
+    check_shop_description_regression()
 
     # 手牌识别（需要实机截图；不存在则跳过）
     shot = os.path.join(ROOT, "shots", "redvine_board_0.png")

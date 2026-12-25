@@ -430,6 +430,16 @@ def is_result_page(text: str) -> bool:
         "领取奖励" in t or "重新挑战" in t)
 
 
+def is_shop_screen(text: str) -> bool:
+    """桌边服务商店。
+
+    商品描述里可能出现「回合开始时」「出牌」等牌桌词（如实机 2026-12-25
+    「混沌召唤」），所以商店必须在“回合开始过场/手牌”判断之前或同时排除。
+    """
+    t = text or ""
+    return "下一回合" in t or "桌边服务" in t
+
+
 class VineAuto:
     def __init__(self, live, log=print, focus=DEFAULT_FOCUS):
         self.L = live
@@ -1130,7 +1140,7 @@ class VineAuto:
             # 回合结算/发牌动画：5 张出牌放大展示、剩余手牌在底部补牌中；此时没有按钮文字，
             # OCR 只有 回合/级/我方/对方。给足时间（最多约 120 次 × ~1s），不要提前判未知。
             if ("回合" in t or ("我方" in t and "对方" in t) or re.search(r"\d+级", t)) \
-                    and "竞秘" not in t and "下一回合" not in t:
+                    and "竞秘" not in t and not is_shop_screen(t):
                 if transient_since is None:
                     transient_since = time.time()
                 if time.time() - transient_since <= 180:
@@ -1157,7 +1167,7 @@ class VineAuto:
                 self.L.click(760, 790)
                 time.sleep(0.8)
                 continue
-            if "回合开始" in t:
+            if "回合开始" in t and not is_shop_screen(t):
                 self._blank()
                 time.sleep(0.5)
                 started = True
@@ -1173,7 +1183,7 @@ class VineAuto:
                     time.sleep(1.2)
                     continue
             # 商店（秘密交易/桌边服务）：stop_at_shop 时截图返回供布局校准；否则跳过
-            if "下一回合" in t:
+            if is_shop_screen(t):
                 if stop_at_shop:
                     self._shot(t, "vine_shop")
                     return {"stop": "shop", "text": t[:600], "frame": frame}
