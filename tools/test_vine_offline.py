@@ -8,9 +8,9 @@ sys.path.insert(0, ROOT)
 
 import tasks.vine as vine_mod  # noqa: E402
 from tasks.vine import (  # noqa: E402
-    INFORMANT_DEFS, VineAuto, choose_action, is_hand_buttons, is_result_page,
-    is_shop_screen, parse_counts, parse_needed, plan_shop_actions, run_vine,
-    score5)
+    CARD_XS, DEFAULT_ROLE, INFORMANT_DEFS, ROLE_INFO, ROLE_ORDER, VineAuto, choose_action,
+    is_hand_buttons, is_result_page, is_shop_screen, parse_counts, parse_needed,
+    plan_shop_actions, role_from_passive, role_from_text, run_vine, score5)
 
 
 class _FakeLoopLive:
@@ -112,8 +112,9 @@ def _run_fake_loop(live, **kw):
     logs = []
     created = []
 
-    def factory(lv, log=print):
+    def factory(lv, log=print, **kw):
         v = _FakeLoopVine(lv, log=log)
+        v.role = kw.get("role")
         created.append(v)
         return v
 
@@ -328,6 +329,166 @@ def check_tutorial_regression():
     print("PASS 内幕交换教学页不再误判商店并能点确定")
 
 
+def check_roles_offline():
+    """角色机制/商店偏好/10 张手牌/大厅切换状态机（全离线）。"""
+    check(tuple(ROLE_ORDER) == ("红蔷薇", "阿芙", "劳伦", "边沁", "尔阁", "库拉蒂")
+          and DEFAULT_ROLE == "红蔷薇", "角色表顺序", ROLE_ORDER)
+    check(ROLE_INFO["阿芙"]["slots"] == 6 and ROLE_INFO["尔阁"]["slots"] == 4
+          and ROLE_INFO["尔阁"]["hand"] == 10, "角色槽位/手牌上限", ROLE_INFO)
+
+    # 被动说明识别（与游戏 characters.json 文本一致）
+    passives = {
+        "红蔷薇": "开局时，额外获得10则秘密线索",
+        "阿芙": "可收买知情者的数量上限+1，每回合出牌次数-1",
+        "劳伦": "开局时，牌组中没有人物传闻",
+        "边沁": "回合结束时，根据剩余出牌与弃牌次数，获得对应数量的秘密线索；不再获得额外线索",
+        "尔阁": "手牌上限+2，可收买知情者的数量上限-1",
+        "库拉蒂": "开局时，牌组中有26张月亮牌和26张羽毛牌",
+    }
+    for name, text in passives.items():
+        check(role_from_passive(text) == name, f"被动 OCR 识别 {name}", role_from_passive(text))
+    check(role_from_passive("") is None, "空文本不误认角色")
+    # 库拉蒂锁定页会提到“红蔷薇难度V”，被动优先避免误认
+    check(role_from_passive("开局时，牌组中有26张月亮牌和26张羽毛牌（解锁条件：知名度8级且通关红蔷薇难度V）")
+          == "库拉蒂", "锁定说明里的红蔷薇不误认")
+    check(role_from_text("", "红藤秘弈 | 阿芙 | 已通关 0/3 | 挑战") == "阿芙", "全页角色名兜底")
+
+    # 商店偏好：劳伦不买人物牌；库拉蒂不买雪/蔷花色；阿芙 6 槽；尔阁 4 槽且只买强牌
+    def offer(slot, name, price=3):
+        return {"slot": slot, "informant": name, "price": price, "title": name, "point": (0, 0)}
+
+    face_offers = [offer("TL", "首秀", 5), offer("TR", "上流阶层", 4),
+                   offer("BL", "安可", 6), offer("BR", "双子之冠", 3)]
+    got = [a[1]["informant"] for a in plan_shop_actions(face_offers, 99, role="劳伦")]
+    check(got == ["双子之冠"], "劳伦不买依赖人物牌的知情者", got)
+    suit_offers = [offer("TL", "同乐之冠", 4), offer("TR", "霜雪之冠", 5),
+                   offer("BL", "血蔷之冠", 5), offer("BR", "金月之冠", 5)]
+    got = sorted(a[1]["informant"] for a in plan_shop_actions(suit_offers, 99, role="库拉蒂"))
+    check(got == ["同乐之冠", "金月之冠"], "库拉蒂只买月/羽毛向知情者", got)
+    got = plan_shop_actions([offer("TL", "同乐之冠", 6)], 99, role="阿芙",
+                            owned=5, max_informants=ROLE_INFO["阿芙"]["slots"])
+    check(len(got) == 1, "阿芙第 6 个知情者槽仍可买", got)
+    got = plan_shop_actions([offer("TL", "同乐之冠", 6)], 99, role="尔阁",
+                            owned=4, max_informants=ROLE_INFO["尔阁"]["slots"])
+    check(got == [], "尔阁 4 槽已满不再买知情者", got)
+    got = [a[1]["informant"] for a in plan_shop_actions(
+        [offer("TL", "最后一战", 6), offer("TR", "同乐之冠", 4)], 99, role="尔阁")]
+    check(got == ["同乐之冠"], "尔阁 min_buy 只留强牌", got)
+    got = [a[1]["informant"] for a in plan_shop_actions(
+        [offer("TL", "默契之冠", 5)], 99, role="阿芙")]
+    check(got == ["默契之冠"], "阿芙商店仍可购买", got)
+
+    # 边沁：只剩最后一次弃牌、估分接近配额(≥85%)时改为出牌，不烧弃牌；普通角色/弃牌不紧张时仍弃
+    hand = ("TS", "TH", "2C", "3D", "4S", "6D", "7C", "8H")
+    base = choose_action(hand, 1, 4, 420)
+    saved = choose_action(hand, 1, 4, 420, clue_saver=True)
+    check(base[0] == "discard" and saved[0] == "play" and "省线索" in saved[2],
+          "边沁保留最后一次弃牌", (base, saved))
+    check(choose_action(hand, 2, 4, 420, clue_saver=True)[0] == "discard",
+          "边沁弃牌次数还多时照常弃牌")
+
+    # 10 张重叠手牌（尔阁）：按白卡水平范围动态算出的 10 个槽位
+    import numpy as np
+    img = np.zeros((870, 1538, 3), dtype=np.uint8)
+    for i in range(10):
+        x = 416 + i * 70
+        img[651:783, x:x + 86] = 255
+
+    class _Dummy:
+        g = None
+
+    v10 = VineAuto(_Dummy(), log=lambda *a: None, role="尔阁")
+    boxes = v10._slots(img)
+    check(len(boxes) == 10, "尔阁 10 张重叠手牌槽位", boxes)
+    check(all(abs(b[1] - 651) <= 1 for b in boxes), "10 张手牌上沿 y", [b[1] for b in boxes])
+    check(all(b[2] <= 72 for b in boxes), "10 张手牌可见宽度不压到邻牌", boxes[0])
+    v8 = VineAuto(_Dummy(), log=lambda *a: None)
+    img8 = np.zeros((870, 1538, 3), dtype=np.uint8)
+    for x in CARD_XS:
+        img8[651:783, x:x + 86] = 255
+    boxes8 = v8._slots(img8)
+    check(len(boxes8) == 8 and [b[0] for b in boxes8] == list(CARD_XS),
+          "8 张角色沿用实机标定槽位", boxes8)
+
+    # 大厅判定：阿芙/边沁的被动说明含“回合”，不能误排除
+    check(VineAuto.is_lobby("红藤秘弈 | 已通关 3/8 | 挑战 | 阿芙 每回合出牌次数-1"), "阿芙被动含回合仍算大厅")
+    check(VineAuto.is_lobby("红藤秘弈 | 已通关 3/8 | 挑战 | 边沁 回合结束时根据剩余出牌"), "边沁被动含回合仍算大厅")
+    check(not VineAuto.is_lobby("红藤秘弈 | 回合 3/8 | 弃牌(4) | 出牌(3)"), "牌桌不算大厅")
+    check(not VineAuto.is_lobby("红藤秘弈 | 关卡选择 | 开始竞秘"), "关卡选择不算大厅")
+
+    # 大厅右箭头切换状态机（假页面模拟 6 角色循环）
+    ref = [None]
+
+    class _RoleLive:
+        def __init__(self, cur="红蔷薇", unlocked=None):
+            self.cur = cur
+            self.unlocked = dict(unlocked or {})
+            self.clicks = []
+            self.g = None
+
+        def frame(self):
+            return None
+
+        def text(self, frame=None):
+            return "红藤秘弈 | 已通关 3/8 | 挑战"
+
+        def click(self, x, y):
+            self.clicks.append((x, y))
+            self.cur = ROLE_ORDER[(ROLE_ORDER.index(self.cur) + 1) % len(ROLE_ORDER)]
+
+    def fake_lobby_role(_self, frame=None, text=None):
+        L = ref[0]
+        return {"role": L.cur, "unlocked": L.unlocked.get(L.cur, True), "passive": ""}
+
+    with mock.patch.object(vine_mod.VineAuto, "lobby_role", fake_lobby_role), \
+            mock.patch.object(vine_mod.time, "sleep", lambda _s: None):
+        live = _RoleLive("红蔷薇")
+        ref[0] = live
+        v = VineAuto(live, log=lambda *a: None, role="尔阁")
+        sw = v.switch_role("尔阁")
+        check(sw.get("ok") and sw.get("switched") and sw.get("clicks") == 4
+              and live.cur == "尔阁", "大厅右箭头切到尔阁", sw)
+
+        live2 = _RoleLive("阿芙")
+        ref[0] = live2
+        v2 = VineAuto(live2, log=lambda *a: None, role="阿芙")
+        sw2 = v2.switch_role("阿芙")
+        check(sw2.get("ok") and not sw2.get("switched") and live2.clicks == [],
+              "已是目标角色不点击", sw2)
+
+        live3 = _RoleLive("红蔷薇", {"库拉蒂": False})
+        ref[0] = live3
+        v3 = VineAuto(live3, log=lambda *a: None, role="红蔷薇")
+        sw3 = v3.switch_role("库拉蒂")
+        check(sw3.get("ok") is False and sw3.get("reason") == "locked"
+              and live3.cur == "库拉蒂", "未解锁角色识别并停止", sw3)
+
+    # 大厅右箭头：优先 OCR 定位「>E」，读不到才用基准坐标
+    class _ArrowLive:
+        g = None
+        clicked = None
+
+        def frame(self):
+            return None
+
+        def texts(self, frame=None):
+            return [(">E", 0.9, (1400, 400, 40, 30))]
+
+        def click(self, x, y):
+            self.clicked = (x, y)
+
+    al = _ArrowLive()
+    va = VineAuto(al, log=lambda *a: None)
+    got_xy = va._click_role_arrow()
+    check(got_xy == (1420, 415) and al.clicked == (1420, 415),
+          "右箭头优先用 OCR 框定位", got_xy)
+
+    # 未知角色在触碰游戏前直接拒绝
+    res = run_vine(object(), role="不存在的角色", log=lambda *a: None)
+    check(res.get("stop") == "bad_role", "未知角色拒绝启动", res)
+    print("PASS 角色识别/大厅切换/角色策略/10 张手牌")
+
+
 def check(cond, name, detail=""):
     print(("  PASS  " if cond else "  FAIL  ") + name + (f"  -> {detail}" if not cond and detail else ""))
     if not cond:
@@ -431,6 +592,7 @@ def main():
     check_shop_description_regression()
     check_final_prompt_regression()
     check_tutorial_regression()
+    check_roles_offline()
 
     # 手牌识别（需要实机截图；不存在则跳过）
     shot = os.path.join(ROOT, "shots", "redvine_board_0.png")

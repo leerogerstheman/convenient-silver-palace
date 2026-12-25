@@ -597,6 +597,10 @@ EN: dict[str, str] = {
         "Skips when the task is done or limits are used up, never sends twice.",
     "自动打一局（约 10–15 分钟）；每次领奖消耗结算道具数×5 空闲行程。0=只玩不领。":
         "Plays one run (~10–15 min); each claim costs the number of settlement items × 5 idle trips. 0 = play only.",
+    "红蔷薇": "Red Rose", "阿芙": "Alf", "劳伦": "Lorin",
+    "边沁": "Bentham", "尔阁": "Argos", "库拉蒂": "Gratia",
+    "自动在大厅切换到所选角色，并按角色机制调整出牌与商店策略":
+        "Switches to the selected character in the lobby and adapts play and shop strategy to that character",
     "自动完成一局日常营业（约 3–5 分钟，可出 60+ 单）；领奖消耗按结算页显示。0=只玩不领。":
         "Completes one daily business run (~3–5 min, 60+ orders); claims cost as shown on the settlement page. "
         "0 = play only.",
@@ -649,4 +653,36 @@ EN: dict[str, str] = {
         "launcher. The launcher handles the game window/login (like BetterGI / Star Rail Assistant path "
         "settings). Both the game and CSP need administrator rights; F8 stops at any time.",
     "思维图钉地点名（留空=当前视野最大锚点）": "Thought-pin location name (empty = largest anchor in view)",
+    "全选": "Select all",
+    "自动（最高已解锁）": "Auto (highest unlocked)",
+    "自动（最高可用）": "Auto (highest available)",
+    "周积分满 3000 即停": "Stop at 3000 weekly points",
+    "协战自动奇袭（2/3/4）": "Auto assist bursts (2/3/4)",
+    "摩登时代": "Modern Era",
+    "窃语与秘辛": "Whispers & Secrets",
+    "辉煌岁月": "Glorious Years",
+    "旅馆简化战斗里，按 2/3/4 号位循环按协战奇袭键；小怪先聚怪，BOSS 先破韧再增伤。":
+        "In simplified Hotel combat, cycles the 2/3/4 assist burst keys; group mobs first, break the boss "
+        "and then buff damage.",
+    "F2 → 待办事项 → 希尔伯特旅馆 → 旅馆卡片 → 大厅 → 选层级/难度 → 登记入住。三个层级可分别勾选或全选：多选时按周功绩从高到低排序（摩登 II 优先），每层固定打满 12 间，周积分到 3000 即停；单层仍按「每次房间数/次数」执行。难度「自动」会扫描已解锁档位并选择最高档，点到未解锁档位会自动回退。阵容默认按账号现有图鉴自动择优：主控 灰姑娘（厄什栗）/侦探等，2/3/4 号位优先 馨西亚二世（聚怪）+ 考狄莱（破韧）+ 尔阁（增伤）；已有进行中的进度会继续而不会终止。每间房战斗后按主控流派选催化剂/礼宾卡；流程结束重新读取 F2 旅馆页核对周积分。":
+        "F2 → To-do → Hilbert Hotel → hotel card → lobby → pick tier/difficulty → check in. The three tiers "
+        "can be ticked separately or all at once: multi-tier runs are ordered by weekly points (Modern II "
+        "first), each plays all 12 rooms, and stop at 3000 weekly points; a single tier still uses rooms/runs. "
+        "Difficulty \"Auto\" scans unlocked tiers and picks the highest, falling back when a locked one is "
+        "clicked. The team is auto-picked from the account roster: Cinderella (Eshili)/Detective as main, "
+        "with Cynthia II (grouping) + Cordelia (break) + Erge (damage amp) in slots 2/3/4. An in-progress "
+        "run is resumed, never aborted. Catalysts/courtesy cards follow the main's build; the F2 hotel tab is "
+        "re-read after the run to verify weekly points.",
+    "F2 → 待办事项 → 希尔伯特旅馆 → 旅馆卡片 → 大厅 → 选层级/难度 → 登记入住。三个层级可分别勾选或全选：多选时按周功绩从高到低排序（摩登 II 优先），每层固定打满 12 间，周积分到 3000 即停；单层仍按「每次房间数/次数」执行。难度「自动」会选择最高已解锁且无需「自选启示」的档位，点到未解锁档位会自动回退；手动选到需要自选奖励的 III/IV 档会停止并提示。阵容默认按账号现有图鉴自动择优：主控 灰姑娘（厄什栗）/侦探等，2/3/4 号位优先 馨西亚二世（聚怪）+ 考狄莱（破韧）+ 尔阁（增伤）；已有进行中的进度会继续而不会终止。每间房战斗后按主控流派选催化剂/礼宾卡；流程结束重新读取 F2 旅馆页核对周积分。":
+        "F2 → To-do → Hilbert Hotel → hotel card → lobby → pick tier/difficulty → check in. The three tiers "
+        "can be ticked separately or all at once: multi-tier runs are ordered by weekly points (Modern II "
+        "first), each plays all 12 rooms, and stop at 3000 weekly points; a single tier still uses rooms/runs. "
+        "Difficulty \"Auto\" picks the highest unlocked tier that does not need self-selected epiphanies, and "
+        "falls back when a locked one is clicked; manually choosing a III/IV tier that needs the self-select "
+        "reward stops with a message. The team is auto-picked from the account roster: Cinderella "
+        "(Eshili)/Detective as main, with Cynthia II (grouping) + Cordelia (break) + Erge (damage amp) in "
+        "slots 2/3/4. An in-progress run is resumed, never aborted. Catalysts/courtesy cards follow the "
+        "main's build; the F2 hotel tab is re-read after the run to verify weekly points.",
+    "5★ {g} · 4★ {p}": "5★ {g} · 4★ {p}",
+    "路线：本步重标定失败，继续用上次方向": "Route: recalibration failed for this step; keeping the previous heading",
 }

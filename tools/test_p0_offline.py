@@ -669,8 +669,10 @@ def test_gui():
               [w.tr_stage.itemText(i) for i in range(w.tr_stage.count())])
         check(w.tr_reward.count() == 2 and w.tr_reward.itemData(0) == 30
               and w.tr_reward.itemData(1) == 60, "领奖档 30/60 可选")
-        check(hasattr(w, "cb_hotel_tier") and w.cb_hotel_tier.count() == 3
-              and w.sp_hotel_rooms.maximum() == 12, "旅馆层级/难度/房间数控件")
+        check(hasattr(w, "ck_hotel_t1") and hasattr(w, "ck_hotel_t3")
+              and hasattr(w, "ck_hotel_all") and hasattr(w, "cb_hotel_diff")
+              and w.cb_hotel_diff.findData(0) >= 0
+              and w.sp_hotel_rooms.maximum() == 12, "旅馆层级多选/全选/自动难度/房间数控件")
         check(hasattr(w, "ck_close_game") and hasattr(w, "ck_close_script"),
               "结束选项：关闭游戏/关闭脚本")
         check(hasattr(w, "ed_tp") and hasattr(w, "btn_tp"), "独立任务页有地图传送输入/按钮")

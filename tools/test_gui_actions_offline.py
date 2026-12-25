@@ -176,10 +176,20 @@ def test_daily_plan_widgets_and_persistence():
         w.cb_gift_mode.setCurrentIndex(w.cb_gift_mode.findData("prefer"))
         w.ed_gift_pref.setText("永生花束")
         w.ed_gift_pref.editingFinished.emit()
-        w.cb_hotel_tier.setCurrentIndex(w.cb_hotel_tier.findData(2))
+        # 全选三个层级 → 每层固定 12 间；再退回只选「窃语与秘辛」。
+        w.ck_hotel_all.click()
+        assert all(cb.isChecked() for cb in
+                   (w.ck_hotel_t1, w.ck_hotel_t2, w.ck_hotel_t3))
+        assert w.sp_hotel_rooms.value() == 12 and not w.sp_hotel_rooms.isEnabled()
+        plan_all = w._collect_daily_plan()["hotel_cfg"]
+        assert plan_all["tiers"] == [1, 2, 3] and plan_all["rooms"] == 12, plan_all
+        w.ck_hotel_t1.click()
+        w.ck_hotel_t3.click()
+        assert not w.ck_hotel_all.isChecked()
         w.cb_hotel_diff.setCurrentIndex(w.cb_hotel_diff.findData(3))
         w.sp_hotel_rooms.setValue(2)
         w.sp_hotel_runs.setValue(2)
+        w.cb_vine_role.setCurrentIndex(w.cb_vine_role.findData("尔阁"))
         w.ck_end.click()
         assert not w.ck_close_game.isEnabled()
         w.ck_end.click()
@@ -191,17 +201,21 @@ def test_daily_plan_widgets_and_persistence():
                                    "stage": "二阶", "runs": 2, "cost": 60,
                                    "ensure_settings": False}, plan["stamina"]
         assert plan["gift_pref"] == {"mode": "prefer", "preferred": "永生花束"}
-        assert plan["hotel_cfg"] == {"tier": 2, "difficulty": 3, "rooms": 2, "runs": 2}
+        assert plan["hotel_cfg"] == {"tier": 2, "tiers": [2], "difficulty": 3,
+                                     "rooms": 2, "runs": 2, "cap_stop": True,
+                                     "support_skills": True}, plan["hotel_cfg"]
         assert plan["end_sub"] == {"close_game": True, "close_script": True}
+        assert plan["vine"]["role"] == "尔阁" and plan["vine"]["claims"] == 1, plan["vine"]
         cfg = config.load()
         assert cfg["daily"]["hotel_cfg"]["difficulty"] == 3
+        assert cfg["daily"]["vine"]["role"] == "尔阁", cfg["daily"]["vine"]
         assert cfg["gift_pref"]["preferred"] == "永生花束"
         ids = runner_mod.enabled_items(plan)
         assert ids[-2:] == ["end.close_game", "end.close_script"], ids
 
         # Hotel / reward / gift parents gate their children too.
         w.ck_hotel.click()
-        assert not w.cb_hotel_tier.isEnabled()
+        assert not w.ck_hotel_t1.isEnabled() and not w.ck_hotel_all.isEnabled()
         w.ck_hotel.click()
         w.ck_reward.click()
         assert not w.ck_estate.isEnabled() and not w.ck_roaming.isEnabled()
@@ -235,6 +249,7 @@ def test_daily_plan_widgets_and_persistence():
             p2 = w2._collect_daily_plan()
             assert runner_mod.enabled_items(p2) == runner_mod.enabled_items(saved)
             assert p2["stamina"] == saved["stamina"], (p2["stamina"], saved["stamina"])
+            assert p2["vine"] == saved["vine"], (p2["vine"], saved["vine"])
             assert p2["gift_pref"] == saved["gift_pref"]
             assert p2["schedule"] == {"enabled": True, "time": "07:30"}
         finally:

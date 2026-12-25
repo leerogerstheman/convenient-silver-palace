@@ -1,13 +1,16 @@
-"""红藤秘弈（红蔷薇）自动对局 —— 实验性。
+"""红藤秘弈自动对局 —— 实验性。
 
 实机 2026-12-18 13:17–13:21 走通：万能事务→红藤秘弈卡片→快速移动→牌桌 F→主界面→挑战→关卡选择→
 开始竞秘→回合开始→牌桌。对局中的牌桌状态用 1538x870 基准帧：
-  * 8 张手牌：底部白色卡片连通域（约 x=424 起，步进 88，宽 86 高 132，未选中 y≈651）
+  * 手牌：底部白色卡片连通域（红蔷薇等 8 张：约 x=424 起，步进 88，宽 86 高 132，未选中 y≈651；
+    尔阁 10 张：同一容器内压缩重叠，步进约 69，按白卡水平范围动态计算槽位）
   * 点数：逐张裁左上角 ×3 OCR；花色：中心大图案按 R/G/B/Y 颜色投票（红玫瑰/绿/蓝/黄）
   * 选中：卡片整体上移 ~50px；抬起集合可直接从白卡顶部 y 判断，不需要 OCR
   * 按钮：弃牌(x≈555,y≈558) / 出牌(x≈983,y≈558)，剩余次数从 OCR 文本 弃牌(n)/出牌(n) 读
   * 牌型/估值：befores 参考规则（族中秘闻/四家族/三二互证/同族/连环/三方/双发/成对/散证）
-只处理牌桌、回合继续、商店购买（知情者/非散证牌型升级）、结算页；遇到未知画面会停下并留影，不盲点。
+  * 角色：大厅左侧被动说明 OCR 识别当前角色（红蔷薇/阿芙/劳伦/边沁/尔阁/库拉蒂），
+    需要时点右箭头循环切换；每个角色有独立的槽位/手牌上限与商店购买偏好（见 ROLE_INFO）。
+只处理牌桌、回合继续、商店购买（知情者/非散证牌型升级）、结算页与大厅选角；遇到未知画面会停下并留影，不盲点。
 """
 from __future__ import annotations
 
@@ -58,6 +61,118 @@ UPGRADE_RE = re.compile(
 # 优先买我们最常用的牌型升级（只作为旧接口的排序参考；实际商店围绕 focus 购买）
 SHOP_PRIORITY = ["同族", "族中秘闻", "四家族", "三二互证", "连环", "三方", "双发", "成对", "散证"]
 DEFAULT_FOCUS = "同族"
+
+# ---------------------------------------------------------------- 角色与策略
+# 参考 MaaSilverPalace data/scarlet_gambit/characters.json 与 ok-sp src/vine_roles.py。
+# 角色切换只在大厅进行（右箭头循环 01..06）；每个角色影响：
+#   hand       手牌上限（尔阁 10 张相互重叠）
+#   slots      可收买知情者上限（阿芙 6、尔阁 4）
+#   drop       该角色不要买的知情者（永远不会触发/收益为 0）
+#   boost/weaken  知情者购买分调整（在 INFORMANT_DEFS["buy"] 基础上）
+#   min_buy    只买不低于此分的知情者（尔阁 4 槽只留强牌）
+#   clue_saver 边沁：未用出牌/弃牌都折算线索 → 最后 1 次弃牌接近配额时改为出牌
+#   出牌/弃牌次数不写死，仍从牌桌 OCR「弃牌(n)/出牌(n)」读取（阿芙为 3 次出牌）。
+ROLE_ORDER = ("红蔷薇", "阿芙", "劳伦", "边沁", "尔阁", "库拉蒂")
+DEFAULT_ROLE = "红蔷薇"
+# 大厅「>E」右箭头位置（1538x870 基准帧，按参考 1280x720 坐标 (1232,355) 缩放）
+ROLE_NEXT_XY = (1480, 427)
+
+ROLE_INFO = {
+    "红蔷薇": {
+        "order": 1, "hand": 8, "slots": 5, "focus": DEFAULT_FOCUS, "min_buy": 30,
+        "passive": (("额外获得",), ("秘密线索", "10")),
+        "note": "开局 +10 秘密线索：常规同族路线，5 槽。",
+        "drop": (), "boost": {}, "weaken": {}, "clue_saver": False,
+    },
+    "阿芙": {
+        "order": 2, "hand": 8, "slots": 6, "focus": DEFAULT_FOCUS, "min_buy": 30,
+        "passive": (("出牌次数",), ("上限", "+1")),
+        "note": "知情者上限 6、每回合 3 次出牌：优先单次高倍/最后一手类知情者。",
+        "drop": (),
+        "boost": {"最后一战": 4, "同谋": 4, "双子之冠": 4, "默契之冠": 4, "偶合之冠": 3,
+                  "双射之冠": 2, "二进之冠": 2, "孪生之冠": 2, "储君之冠": 2, "同乐之冠": 2,
+                  "三位之冠": 2, "血亲之冠": 2, "奇巧之冠": 2, "顺与从": 2,
+                  "首秀": 1, "安可": 1, "上流阶层": 1,
+                  "金月之冠": 1, "霜雪之冠": 1, "血蔷之冠": 1, "长风之冠": 1},
+        "weaken": {}, "clue_saver": False,
+    },
+    "劳伦": {
+        "order": 3, "hand": 8, "slots": 5, "focus": DEFAULT_FOCUS, "min_buy": 30,
+        "passive": (("没有人物",), ("人物传闻",), ("牌组", "没有")),
+        "note": "开局牌组没有 J/Q/K：不买依赖人物牌的知情者，改走对子/数字/花色。",
+        "drop": ("首秀", "上流阶层", "安可"),
+        "boost": {"双子之冠": 5, "默契之冠": 5, "偶数至上": 6, "奇巧之冠": 6, "孪生之冠": 3,
+                  "三位之冠": 2, "双射之冠": 2, "二进之冠": 2, "同乐之冠": 3, "偶合之冠": 3,
+                  "顺与从": 2, "血亲之冠": 2, "金月之冠": 2, "霜雪之冠": 2,
+                  "血蔷之冠": 2, "长风之冠": 2, "节俭": 1},
+        "weaken": {}, "clue_saver": False,
+    },
+    "边沁": {
+        "order": 4, "hand": 8, "slots": 5, "focus": DEFAULT_FOCUS, "min_buy": 30,
+        "passive": (("剩余出牌", "弃牌"), ("不再获得",)),
+        "note": "回合末剩余出牌+弃牌换线索、没有利息：少用资源，优先单次高倍；接近配额时别烧最后一次弃牌。",
+        "drop": (),
+        "boost": {"双射之冠": 2, "二进之冠": 2, "同谋": 2, "孪生之冠": 2,
+                  "双子之冠": 4, "默契之冠": 4, "同乐之冠": 3, "顺与从": 2,
+                  "三位之冠": 2, "血亲之冠": 2, "偶数至上": 2, "奇巧之冠": 2,
+                  "偶合之冠": 2, "节俭": 4, "首秀": 1, "上流阶层": 1, "安可": 1,
+                  "储君之冠": 2, "金月之冠": 2, "霜雪之冠": 2, "血蔷之冠": 2, "长风之冠": 2},
+        "weaken": {"最后一战": 5, "穷途之冠": 4}, "clue_saver": True,
+    },
+    "尔阁": {
+        "order": 5, "hand": 10, "slots": 4, "focus": DEFAULT_FOCUS, "min_buy": 60,
+        "passive": (("手牌上限",), ("上限", "+2")),
+        "note": "手牌上限 10（重叠布局）、知情者只有 4 槽：只留同族/同花高倍核心。",
+        "drop": ("二进之冠", "穷途之冠", "孪生之冠", "上流阶层", "双子之冠", "储君之冠",
+                 "默契之冠", "安可", "偶合之冠", "霜雪之冠", "长风之冠", "血蔷之冠",
+                 "首秀", "偶数至上", "奇巧之冠"),
+        "boost": {"同乐之冠": 11, "同谋": 8, "金月之冠": 13, "公信之冠": 20,
+                  "双射之冠": 2, "血亲之冠": 8, "节俭": 2, "最后一战": 3, "顺与从": 3},
+        "weaken": {}, "clue_saver": False,
+    },
+    "库拉蒂": {
+        "order": 6, "hand": 8, "slots": 5, "focus": DEFAULT_FOCUS, "min_buy": 30,
+        "passive": (("月亮", "羽毛"), ("月亮",), ("26张",)),
+        "note": "牌组只有月/羽毛各 26 张：同族近乎保底，只买月/羽毛向知情者，不买雪/蔷花色。",
+        "drop": ("霜雪之冠", "血蔷之冠"),
+        "boost": {"同乐之冠": 12, "金月之冠": 11, "长风之冠": 11, "同谋": 8,
+                  "血亲之冠": 8, "公信之冠": 15, "节俭": 3, "双射之冠": 4,
+                  "顺与从": 4, "最后一战": 3, "二进之冠": 2, "孪生之冠": 3,
+                  "三位之冠": 2, "偶数至上": 2, "奇巧之冠": 2},
+        "weaken": {}, "clue_saver": False,
+    },
+}
+# 10 张手牌（尔阁）兜底槽位：同一宽度容器 [424, 1129] 内压缩重叠
+HAND_XS_10 = tuple(int(round(424 + i * ((1043 - 424) / 9.0))) for i in range(10))
+
+
+def _norm_cn(text):
+    return re.sub(r"[\s|｜]", "", text or "")
+
+
+def role_from_passive(text):
+    """大厅左侧被动说明 OCR → 角色名；识别不了返回 None。"""
+    t = _norm_cn(text)
+    if not t:
+        return None
+    # 先判特征最独特的，最后才是红蔷薇的「额外获得」(边沁说明里也有“额外线索”)
+    for name in ("阿芙", "劳伦", "边沁", "尔阁", "库拉蒂", "红蔷薇"):
+        for group in ROLE_INFO[name]["passive"]:
+            if all(k in t for k in group):
+                return name
+    return None
+
+
+def role_from_text(passive, full=""):
+    """被动说明优先；全页 OCR 里的角色名兜底（被动读不清时）。"""
+    name = role_from_passive(passive)
+    if name:
+        return name
+    t = _norm_cn(full)
+    for n in ("库拉蒂", "尔阁", "边沁", "劳伦", "阿芙", "红蔷薇"):
+        if n in t:
+            return n
+    return None
 
 # 小丑牌式牌型计分：这里的小数值只有整数，先统一成「筹码 × 可信度」。
 POINTS = {r: (11 if r == "A" else min(RANK_NUM[r], 10)) for r in RANKS}
@@ -267,25 +382,32 @@ def scaling_triggered(kind, cards):
 
 
 def plan_shop_actions(offers, clues, *, focus=DEFAULT_FOCUS, owned=0,
-                      max_informants=5, min_buy=30, upgrade_limit=2):
+                      max_informants=5, min_buy=None, upgrade_limit=2, role=None):
     """纯函数：根据商店报价和当前秘密线索，排出要购买的商品。
 
     优先级：可计分且能触发的知情者 > 牌型升级（focus 优先，散证不买）。
+    role 给出角色购买偏好（drop/boost/weaken/min_buy）；max_informants 用该角色槽位上限。
     每个商品只买一次；金钱/槽位在调用方每次购买后再核对。返回 [(type, offer, score), ...]。
     """
+    info = ROLE_INFO.get(role or "") or {}
+    drop = set(info.get("drop") or ())
+    boost = info.get("boost") or {}
+    weaken = info.get("weaken") or {}
+    if min_buy is None:
+        min_buy = int(info.get("min_buy", 30))
     info_cands = []
     up_cands = []
     slots = max(0, int(max_informants) - int(owned))
     for o in offers or []:
         price = int(o.get("price") or 0)
         name = o.get("informant")
-        if name and name in INFORMANT_DEFS:
+        if name and name in INFORMANT_DEFS and name not in drop:
             d = INFORMANT_DEFS[name]
             if price and price > clues:
                 continue
             if int(owned) < int(d.get("min_owned", 0)):
                 continue
-            score = int(d.get("buy", 0))
+            score = int(d.get("buy", 0)) + int(boost.get(name, 0)) - int(weaken.get(name, 0))
             if score >= min_buy:
                 info_cands.append((score, "informant", o))
         elif o.get("kind") in VALUES and o.get("kind") != "散证":
@@ -348,10 +470,11 @@ def _discard_keep(cards, ranks, counted):
 
 
 def choose_action(cards, discards, plays, needed=None, values=None, *, informants=None,
-                  informant_values=None, levels=None):
+                  informant_values=None, levels=None, clue_saver=False):
     """返回 ('play'|'discard', 选中的可见牌下标 tuple, 说明)。
 
     values 含本局升级；informants/informant_values 含已知情者，分数会随其增长。
+    clue_saver（边沁）：最后一次弃牌也折算 1 线索，手牌接近配额时改为出牌、不烧弃牌。
     """
     if len(cards) < 5:
         raise ValueError("可见手牌不足 5 张")
@@ -374,6 +497,9 @@ def choose_action(cards, discards, plays, needed=None, values=None, *, informant
         quota = (int(needed) + max(1, plays) - 1) // max(1, plays)
         if val >= quota or val > needed:
             return "play", tuple(full_ix), f"{kind} 估分{val} 达配额{quota}(需{needed}/{plays}手)"
+        # 边沁：未用弃牌 = 1 线索。只剩最后 1 次弃牌时，接近配额就别弃了
+        if clue_saver and discards == 1 and plays >= 2 and val >= max(1, int(quota * 0.85)):
+            return "play", tuple(full_ix), f"{kind} 估分{val} 省线索出牌(配额{quota}，需{needed}/{plays}手)"
     if discards <= 0:
         return "play", tuple(full_ix), f"{kind} 估分{val} 无弃牌次数(配额{quota}，需{needed}/{plays}手)"
     ranks = [RANK_NUM[c[0]] for c in cards]
@@ -442,20 +568,35 @@ def is_shop_screen(text: str) -> bool:
 
 
 class VineAuto:
-    def __init__(self, live, log=print, focus=DEFAULT_FOCUS):
+    def __init__(self, live, log=print, focus=None, role=DEFAULT_ROLE):
         self.L = live
         self.g = live.g
         self.log = log
         self._ocr = None
         self.shot_i = 0
+        self.role = role if role in ROLE_INFO else DEFAULT_ROLE
+        info = ROLE_INFO[self.role]
         # 本局牌型估值（含已购商店升级）；每次新开局重置为基础值
-        self.focus = focus
+        self.focus = focus or info.get("focus") or DEFAULT_FOCUS
         self.values = dict(VALUES)
         self.levels = {k: 1 for k in VALUES}
         self.informants = []
         self.info_values = {}
         self.shop_bought = []
         self.reset_run()
+
+    # 角色的固定上限（出牌/弃牌次数仍从牌桌 OCR 读取）
+    @property
+    def role_info(self):
+        return ROLE_INFO.get(self.role, ROLE_INFO[DEFAULT_ROLE])
+
+    @property
+    def hand_size(self):
+        return int(self.role_info.get("hand", 8))
+
+    @property
+    def max_informants(self):
+        return int(self.role_info.get("slots", 5))
 
     def reset_run(self):
         """新开一局：牌型升级、知情者与永久成长全部清零。"""
@@ -483,27 +624,64 @@ class VineAuto:
             return ""
 
     # ----------------------------------------------------------- 手牌识别
+    def _hand_span(self, frame):
+        """手牌白卡区域水平范围 (left, right_edge)；用于 10 张重叠布局动态算槽位。"""
+        try:
+            hsv = cv2.cvtColor(frame, cv2.COLOR_BGR2HSV)
+            mask = (hsv[:, :, 2] > 150) & (hsv[:, :, 1] < 80)
+            cols = mask[600:780, 380:1180].sum(axis=0)
+            idx = np.where(cols >= 30)[0]
+            if not idx.size:
+                return None
+            left, right = 380 + int(idx[0]), 380 + int(idx[-1])
+            if not (600 <= right - left + 1 <= 800):
+                return None
+            return left, right
+        except Exception:
+            return None
+
+    def _hand_xs(self, frame):
+        """按角色手牌上限给出手牌槽位左边缘。8 张用实机标定槽位；10 张在同一容器内压缩重叠。"""
+        n = self.hand_size
+        if n == 8:
+            return CARD_XS
+        span = self._hand_span(frame)
+        if span:
+            left, right = span
+            step = (right - CARD_W - left) / max(1, n - 1)
+            # 尔阁 10 张重叠时步进约 69；偏离过大说明检测到别的白块，用兜底槽位
+            if 58.0 <= step <= 80.0:
+                return tuple(int(round(left + i * step)) for i in range(n))
+        return HAND_XS_10
+
     def _slots(self, frame):
-        """手牌槽位 [(x,y,w,h)]（按 x 排序，8 张）——固定槽位 + 每个槽位白色行首检测。
+        """手牌槽位 [(x,y,w,h)]（按 x 排序）。支持 8 张（红蔷薇等）与 10 张（尔阁）。
 
         实机卡片有时相邻贴在一起（连通域会并成一大块），所以不用连通域当主路径；
-        固定槽位 x=CARD_XS，顶部 y 由白像素行检测（未选中 648~652，选中约上移 50）。
-        不是手牌画面（8 个槽位都找不到白卡顶）返回 []。
+        固定槽位 x + 顶部白像素行检测（未选中 648~652，选中约上移 50）。
+        10 张重叠布局只取可见宽度（≈步进），避免点数/花色裁到相邻牌。
+        不是手牌画面（槽位都找不到白卡顶）返回 []。
         """
+        n = self.hand_size
+        xs = self._hand_xs(frame)
+        step = ((xs[-1] - xs[0]) / max(1, n - 1)) if n > 1 else CARD_W
+        # 10 张重叠：每张只露出约 69px，白卡行阈值相应放宽，裁切宽度限制在可见条内
+        vis_w = CARD_W if n == 8 else int(max(48, min(CARD_W, step - 2)))
+        need = 60 if n == 8 else 45
         try:
             hsv = cv2.cvtColor(frame, cv2.COLOR_BGR2HSV)
             # 实机亮度会变：手牌白面 V≈150~245，低饱和；阈值 150/80 对旧、实机截图都稳定
             mask = (hsv[:, :, 2] > 150) & (hsv[:, :, 1] < 80)
             boxes = []
-            for x0 in CARD_XS:
+            for x0 in xs:
                 # 不能让上方「出牌」按钮的亮面干扰（选牌后它变亮金色，y≈544~575），
-                # 也不能让角色衣服的亮边干扰：要求连续 6 行都有 ≥60 个白像素才算卡片上沿。
-                col = mask[585:800, x0 + 2:x0 + 84]
+                # 也不能让角色衣服的亮边干扰：要求连续 6 行都有足够白像素才算卡片上沿。
+                col = mask[585:800, x0 + 2:x0 + 2 + max(30, vis_w - 4)]
                 rows = col.sum(axis=1)
                 run = 0
                 top = None
                 for yi, v in enumerate(rows):
-                    if v >= 60:
+                    if v >= need:
                         run += 1
                         if run >= 6:
                             top = 585 + yi - 5
@@ -512,7 +690,7 @@ class VineAuto:
                         run = 0
                 if top is None or top > 720:
                     return []
-                boxes.append((x0, top, 86, CARD_H))
+                boxes.append((x0, top, vis_w, CARD_H))
             return boxes
         except Exception:
             return []
@@ -581,10 +759,10 @@ class VineAuto:
         return votes[0]
 
     def read_hand(self, frame):
-        """读手牌：返回 dict cards/raised/boxes；读不全返回 None。"""
+        """读手牌：返回 dict cards/raised/boxes；读不全返回 None（张数按角色手牌上限）。"""
         boxes = self._slots(frame)
         n = len(boxes)
-        if n not in (8, 9):
+        if n != self.hand_size:
             return None
         cards = []
         for (x, y, w, h) in boxes:
@@ -636,7 +814,7 @@ class VineAuto:
         for attempt in range(3):
             frame = self.L.frame()
             boxes = self._slots(frame)
-            if len(boxes) not in (8, 9):
+            if len(boxes) != self.hand_size:
                 time.sleep(0.4)
                 continue
             raised = self._raised(boxes)
@@ -648,7 +826,7 @@ class VineAuto:
                 time.sleep(0.55)
                 frame = self.L.frame()
                 boxes = self._slots(frame)
-                if len(boxes) not in (8, 9):
+                if len(boxes) != self.hand_size:
                     continue
                 raised = self._raised(boxes)
             for i in wanted:
@@ -768,7 +946,7 @@ class VineAuto:
             self.g.key_up("f")
             time.sleep(1.6)
             t = self.L.text()
-            if (not self.is_world(t)) and ("红藤秘弈" in t or "红蔷薇" in t or "挑战" in t):
+            if (not self.is_world(t)) and any(k in t for k in ("红藤秘弈", "挑战", "继续游戏") + ROLE_ORDER):
                 break
             # 再靠近一点
             self.g.key_down("w")
@@ -779,7 +957,7 @@ class VineAuto:
         for _ in range(10):
             time.sleep(0.7)
             t = self.L.text()
-            if "挑战" in t or "红蔷薇" in t or "继续游戏" in t:
+            if "挑战" in t or "继续游戏" in t or any(r in t for r in ROLE_ORDER):
                 return True
         self.log("按 F 后没进红藤主界面", t[:100])
         return False
@@ -814,6 +992,104 @@ class VineAuto:
                 return True
         self.log("关卡选择页没找到开始/继续按钮")
         return False
+
+    # ----------------------------------------------------------- 角色识别 / 切换
+    def _read_role_passive(self, frame):
+        """大厅左侧被动说明（清晰印刷体；参考 ROI 1280x720 [85,200,315,185] → 本基准帧）。"""
+        if frame is None:
+            return ""
+        return self._crop_text(frame, 100, 236, 484, 466, scale=2.0, min_score=0.15)
+
+    def lobby_role(self, frame=None, text=None):
+        """识别大厅当前角色：{'role','unlocked','passive'}；不像角色大厅返回 None。"""
+        if frame is None:
+            try:
+                frame = self.L.frame()
+            except Exception:
+                frame = None
+        if text is None:
+            try:
+                text = self.L.text(frame)
+            except Exception:
+                text = ""
+        passive = self._read_role_passive(frame)
+        role = role_from_text(passive, text)
+        if role is None:
+            return None
+        return {"role": role, "unlocked": "挑战" in (text or ""), "passive": passive}
+
+    @staticmethod
+    def is_lobby(text):
+        """角色大厅页（不是关卡选择/对局/结算/世界）。
+
+        注意不能用「回合」一刀切排除：阿芙/边沁的被动说明本身就含“每回合/回合结束”。
+        """
+        t = text or ""
+        if any(k in t for k in ("关卡选择", "开始竞秘", "继续竞秘", "继续游戏", "回合开始",
+                                "竞秘成功", "竞秘失败", "竞秘胜利", "红藤尽头", "桌边服务",
+                                "领取奖励", "购买", "快速移动", "当信息成为权力",
+                                "内幕交换", "教学")):
+            return False
+        if re.search(r"回合\s*\d+\s*/\s*\d+", t):
+            return False
+        if "挑战" not in t:
+            return False
+        return any(k in t for k in ("红藤", "已通关", "挑战赛") + ROLE_ORDER)
+
+    def _click_role_arrow(self):
+        """点大厅右箭头（>E）：优先用 OCR 定位右侧箭头文字，实在读不到才按基准坐标点。"""
+        try:
+            frame = self.L.frame()
+            for h in self.L.texts(frame):
+                txt = str(h[0]).strip().replace(" ", "")
+                b = h[-1]
+                cx, cy = int(b[0] + b[2] // 2), int(b[1] + b[3] // 2)
+                if cx > 1350 and 330 <= cy <= 520 and re.fullmatch(r"[>》]?[Ee]|[Ee][>》]?", txt):
+                    self.L.click(cx, cy)
+                    return (cx, cy)
+        except Exception:
+            pass
+        self.L.click(*ROLE_NEXT_XY)
+        return ROLE_NEXT_XY
+
+    def switch_role(self, target, max_clicks=8):
+        """在大厅把当前角色切到 target（点右箭头循环），核对被动说明后才算成功。
+
+        返回 {'ok', 'role', 'switched', 'clicks', ...}。未解锁/读不清/切不动都返回
+        ok=False，由上层停止，不盲点「挑战」。
+        """
+        if target not in ROLE_INFO:
+            return {"ok": False, "reason": "unknown_role", "role": target}
+        last = None
+        clicks = 0
+        for i in range(max_clicks + 1):
+            cur = self.lobby_role()
+            if cur is None:
+                time.sleep(0.8)
+                continue
+            last = cur
+            if cur["role"] == target:
+                if not cur["unlocked"]:
+                    return {"ok": False, "reason": "locked", "role": target,
+                            "passive": cur["passive"]}
+                if clicks:
+                    self.log(f"角色切换 → {target}（{ROLE_INFO[target]['note']}）")
+                return {"ok": True, "role": target, "switched": bool(clicks),
+                        "clicks": clicks, "passive": cur["passive"]}
+            if i == max_clicks:
+                break
+            # 点大厅右箭头（>E）：循环到下一个角色
+            self._click_role_arrow()
+            clicks += 1
+            time.sleep(1.0)
+            for _ in range(6):
+                nxt = self.lobby_role()
+                if nxt is not None and nxt["role"] != cur["role"]:
+                    break
+                time.sleep(0.6)
+        reason = "unreadable" if last is None else "not_found"
+        return {"ok": False, "reason": reason,
+                "role": last["role"] if last else None, "clicks": clicks}
 
     # ----------------------------------------------------------- 对局
     # ----------------------------------------------------------- 商店（桌边服务）
@@ -941,11 +1217,13 @@ class VineAuto:
         summary = ", ".join(
             f"{o['slot']}:{o.get('informant') or o['kind'] or '其他'}:{o.get('title') or ''} {o['price']}线索"
             for o in offers) or "无"
-        self.log(f"商店：线索 {clues_before}，focus={self.focus}，知情者{len(self.informants)}/5；{summary}")
+        self.log(f"商店：线索 {clues_before}，角色={self.role}，focus={self.focus}，"
+                 f"知情者{len(self.informants)}/{self.max_informants}；{summary}")
         bought = []
         clues = clues_before
         actions = plan_shop_actions(offers, clues, focus=self.focus,
-                                    owned=len(self.informants))
+                                    owned=len(self.informants),
+                                    max_informants=self.max_informants, role=self.role)
         for typ, o, _score in actions:
             f2 = self.L.frame()
             t2 = self.L.text(f2)
@@ -956,7 +1234,7 @@ class VineAuto:
             if not price or c2 < price:
                 self.log(f"商店：线索 {c2} < {price}，跳过 {o.get('title') or o.get('kind')}")
                 continue
-            if typ == "informant" and len(self.informants) >= 5:
+            if typ == "informant" and len(self.informants) >= self.max_informants:
                 self.log("商店：知情者槽已满，停止买知情者")
                 continue
             if "购买" not in t2 and "桌边服务" not in t2:
@@ -998,7 +1276,7 @@ class VineAuto:
                            "cost": c2 - c3, "clues": [c2, c3],
                            "owned": len(self.informants)}
                     self.log(f"商店购买知情者「{name}」：线索 {c2}→{c3}，"
-                             f"槽 {len(self.informants)}/5，当前已买 {self.informants}")
+                             f"槽 {len(self.informants)}/{self.max_informants}，当前已买 {self.informants}")
                 else:
                     kind = o["kind"]
                     base, mult = self.values.get(kind, VALUES[kind])
@@ -1109,8 +1387,9 @@ class VineAuto:
                         action, chosen, why = choose_action(
                             hand["cards"], discards, plays, needed, values=self.values,
                             informants=self.informants, informant_values=self.info_values,
-                            levels=self.levels)
-                        self.log(f"[{step}] 手牌={hand['cards']} 已选={hand['raised']} "
+                            levels=self.levels,
+                            clue_saver=self.role_info.get("clue_saver", False))
+                        self.log(f"[{step}] 角色={self.role} 手牌={hand['cards']} 已选={hand['raised']} "
                                  f"出={plays} 弃={discards} 需={needed} "
                                  f"知情者={self.informants or '无'} → {action} {chosen} ({why})")
                         if not self._select(chosen):
@@ -1340,7 +1619,8 @@ class VineAuto:
                 self._click_exact(frame, ("退出", "确认"))
                 time.sleep(1.8)
                 continue
-            if "红藤" in t and ("挑战" in t or "关卡选择" in t or "红蔷薇" in t or "开始竞秘" in t):
+            if "红藤" in t and ("挑战" in t or "关卡选择" in t or "开始竞秘" in t
+                                or any(r in t for r in ROLE_ORDER)):
                 self.L.click(1470, 45)
                 time.sleep(1.4)
                 continue
@@ -1365,7 +1645,7 @@ class VineAuto:
                 w = self._click_exact(self.L.frame(), ("确认", "退出"))
                 time.sleep(1.8)
                 continue
-            if "红藤" in t and ("挑战" in t or "关卡选择" in t or "红蔷薇" in t):
+            if "红藤" in t and ("挑战" in t or "关卡选择" in t or any(r in t for r in ROLE_ORDER)):
                 self.L.click(1470, 45)
                 time.sleep(1.4)
                 continue
@@ -1375,16 +1655,25 @@ class VineAuto:
 
 
 def run_vine(live, log=print, max_steps=800, time_limit=1200, enter=True,
-             claims=1, max_runs=None, exit_world=True, keep_playing=False):
-    """完整流程：进入红藤 → 挑战/继续 → 自动对局（小丑牌式计分；商店优先买知情者/可用升级）→ 结算领奖（上限 claims 次）→ 退出回世界。
+             claims=1, max_runs=None, exit_world=True, keep_playing=False,
+             role=DEFAULT_ROLE):
+    """完整流程：进入红藤 → 大厅切换角色 → 挑战/继续 → 自动对局（小丑牌式计分；商店按角色偏好购买）
+    → 结算领奖（上限 claims 次）→ 退出回世界。
 
+    role：红蔷薇/阿芙/劳伦/边沁/尔阁/库拉蒂（默认红蔷薇）。脚本在大厅按右箭头循环切到目标角色，
+    用被动说明 OCR 核对，未解锁或切不动则停止；角色机制影响手牌上限、知情者槽位和商店购买偏好。
     claims=0 表示只玩不领；默认 1。领奖消耗 = 结算道具数 ×5 空闲行程（实测 2件=10、4件=20、5件=25）。
     keep_playing=True 时，领奖预算/空闲行程用完后仍继续「重新挑战」下一局（不再点领奖、不扣行程），
     直到达到 max_runs 或遇到无法确认的画面；默认 False 保持原来的「最多领 claims 次」行为。
     max_runs=None 时：普通模式=最大 1/claims 局；连续模式=100 局。
     一局约 10~15 分钟（动画已用点空白跳过；OCR 仍是主要耗时）。返回 dict。
     """
-    v = VineAuto(live, log=log)
+    role = role or DEFAULT_ROLE
+    if role not in ROLE_INFO:
+        log(f"未知角色 {role}；可选：{'/'.join(ROLE_ORDER)}")
+        return {"stop": "bad_role", "runs": [], "claimed": 0, "role": role}
+    v = VineAuto(live, log=log, role=role)
+    role_state = {"role": role, "switched": False, "checked": False}
     claims_left = max(0, int(claims))
     if max_runs is None:
         max_runs = 100 if keep_playing else max(1, claims_left)
@@ -1400,13 +1689,30 @@ def run_vine(live, log=print, max_steps=800, time_limit=1200, enter=True,
             # 大世界 HUD 里也可能带着“红藤秘弈”目标/交互提示，不能算已在活动界面
             in_activity = started_run or (
                 (not v.is_world(t)) and any(
-                    k in t for k in ("红藤秘弈", "红蔷薇", "竞秘", "关卡选择", "回合")))
+                    k in t for k in ("红藤秘弈", "竞秘", "关卡选择", "回合") + ROLE_ORDER))
             started_run = False
             if enter and not in_activity:
                 if not v.is_world(t) and "红藤" not in t:
                     v.ensure_world()
                 if not v.goto_lobby():
-                    return {"stop": "no_lobby", "runs": results, "claimed": claimed}
+                    return {"stop": "no_lobby", "runs": results, "claimed": claimed,
+                            "role": role_state}
+                t = v.L.text()
+            # 角色：只在大厅页切换（点右箭头循环 + 被动说明核对）；切完再进挑战
+            lobby_fn = getattr(v, "is_lobby", None)
+            switch_fn = getattr(v, "switch_role", None)
+            if callable(lobby_fn) and callable(switch_fn) and lobby_fn(t):
+                sw = switch_fn(role)
+                role_state = {"role": role, "checked": True,
+                              "switched": bool(sw.get("switched")),
+                              "clicks": sw.get("clicks", 0),
+                              "ok": bool(sw.get("ok"))}
+                if not sw.get("ok"):
+                    log(f"角色切换失败：{sw}")
+                    return {"stop": "role_" + str(sw.get("reason") or "fail"),
+                            "runs": results, "claimed": claimed, "role": role_state}
+                if sw.get("switched"):
+                    log(f"已切换角色 → {role}")
                 t = v.L.text()
             # 结果页（可能是上一轮保留的）：直接进入结算
             is_result = is_result_page(t)
@@ -1415,7 +1721,8 @@ def run_vine(live, log=print, max_steps=800, time_limit=1200, enter=True,
                 if "开始竞秘" in t or "继续竞秘" in t or "继续游戏" in t:
                     v.start_game()
                     time.sleep(1.0)
-                elif "挑战" in t and ("红蔷薇" in t or "已通关" in t):
+                elif "挑战" in t and ("红蔷薇" in t or "已通关" in t
+                                     or any(r in t for r in ROLE_ORDER)):
                     v.open_stage_select()
                     t = v.L.text()
                     if "开始竞秘" in t or "继续竞秘" in t or "继续游戏" in t:
@@ -1499,8 +1806,9 @@ def run_vine(live, log=print, max_steps=800, time_limit=1200, enter=True,
             if not v.is_world(t):
                 v.exit_activity()
         out = {"stop": "done", "runs": results, "claimed": claimed,
-               "world": v.is_world(v.L.text())}
-        log(f"红藤结束：完成 {len(results)} 局，领奖 {claimed} 次，回世界={out['world']}")
+               "world": v.is_world(v.L.text()), "role": role_state}
+        log(f"红藤结束：角色 {role_state.get('role')}，完成 {len(results)} 局，"
+            f"领奖 {claimed} 次，回世界={out['world']}")
         return out
     except _stop.StopRequested:
         log("收到停止请求")

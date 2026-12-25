@@ -22,6 +22,7 @@ import re
 import time
 
 from sc import stop as _stop
+from tasks import hotel_strategy as _hs
 
 TIER_NAMES = {1: "摩登时代层级", 2: "窃语与秘辛层级", 3: "辉煌岁月层级"}
 DIFF_NAMES = {1: "难度I", 2: "难度II", 3: "难度III", 4: "难度IV"}
@@ -44,7 +45,9 @@ ROSTER_KNOWN = {
     "尔阁": (295, 285),
 }
 HOTEL_TEAM_MAIN = "厄什栗"          # 攻略/社区常用名：灰姑娘
-HOTEL_TEAM_PARTNERS = ("馨西亚二世", "法索", "尔阁")
+# 攻略通用协战：馨西亚二世（聚怪/增伤）+ 考狄莱（破韧）+ 尔阁（无视防御增伤）。
+# 考狄莱未入队/识别不到时由 configure_team 的不足补位逻辑处理。
+HOTEL_TEAM_PARTNERS = ("馨西亚二世", "考狄莱", "尔阁")
 DOOR_AIM = 750.0
 DOOR_TOL = 40.0          # 精确上台门槛（>180 斜向接近，40..180 小角度转镜头微调）
 DOOR_FAR_TOL = 180.0
@@ -271,7 +274,12 @@ def open_hotel(L, log=None) -> dict:
             out["error"] = f"start_state:{st}"
             return out
         if _is_world(t):
-            L.press("f2")
+            # 0.05s 轻点偶发被卡顿的游戏漏掉（实机 12-26 02:08 出现过）；
+            # 按住 0.3s 更稳，且不会触发自动重复。
+            try:
+                _hold_key(L, "f2", 0.30)
+            except Exception:
+                L.press("f2")
             time.sleep(1.5)
             if hub.is_hub(L.text()):
                 break
@@ -336,81 +344,167 @@ def _canon_hotel_name(name: str) -> str:
 
 
 def _parse_detail_name(text: str):
-    """从「选择角色」右侧详情 OCR 中取角色名：名字在星级/Level 前。"""
-    toks = [x.strip() for x in re.split(r"[\n|]", text or "")]
-    for i, tok in enumerate(toks):
-        if not re.match(r"^Level\b", tok):
-            continue
-        j = i - 1
-        while j >= 0:
-            s = toks[j].strip()
-            if (not s or re.fullmatch(r"[*\d\s.]+", s) or "★" in s or "米" in s
-                    or s.startswith("Lv") or s in ("角色详情", "登记入住")):
-                j -= 1
-                continue
-            if 2 <= len(s) <= 8 and re.search(r"[\u4e00-\u9fff]", s):
-                return s
-            j -= 1
-    m = re.search(r"([\u4e00-\u9fff]{2,8})\s*[|*\s米\d.]*Level", text or "")
-    return m.group(1) if m else None
+    """从「选择角色」详情 OCR 提取角色名（白名单校验 + 绝技名兜底）。"""
+    return _hs.character_from_text(text)
 
 
-def _scan_roster(L, wanted, log):
-    want = {_canon_hotel_name(w) for w in wanted}
+def _roster_scroll_to(L, page: int):
+    """把图鉴列表滚到顶部(page=0)/底部(page=1)；扫描与点选共用同一坐标系。"""
+    try:
+        L.scroll(240, 360, 30 if page == 0 else -30)
+    except Exception:
+        pass
+    time.sleep(0.75)
+
+
+def _scan_roster_view(L, log=None, page: int = 0):
+    """扫描当前可见的 4×4 图鉴，返回 {名字: (x, y, page)}。
+
+    点击图鉴格后右侧详情会延迟刷新；只在读到**白名单角色名**且连续两次
+    一致、且未重复出现时才接受，避免把「异常/直伤/解。」这类标签或上一格
+    的名字当成新角色（2026-12-26 实机：15 分钟两屏扫描出现 4 个错名）。
+    """
+    log = _log_factory(log)
     found = {}
-    for y in ROSTER_ROWS:
-        for x in ROSTER_COLS:
-            L.click(x, y)
-            time.sleep(0.42)
+    before = _parse_detail_name(L.text())
+    for idx, (y, x) in enumerate((yy, xx) for yy in ROSTER_ROWS for xx in ROSTER_COLS):
+        _stop.check()
+        L.click(x, y)
+        t_click = time.time()
+        time.sleep(0.35)
+        last = None
+        stable = 0
+        deadline = t_click + 2.2
+        accepted = None
+        while True:
             try:
                 t = L.text()
             except Exception:
-                continue
-            name = _parse_detail_name(t)
-            if name:
-                cname = _canon_hotel_name(name)
-                if cname not in found:
-                    found[cname] = (x, y)
-                if cname in want:
-                    log(f"旅馆阵容识别：{cname} @({x},{y})")
-            if want.issubset(found):
-                return found
+                t = ""
+            parsed = _parse_detail_name(t)
+            if parsed and parsed not in found:
+                if parsed == last:
+                    stable += 1
+                else:
+                    last, stable = parsed, 1
+                if stable >= 2:
+                    # 第一格可能仍是点击前详情；至少等 1.2s 让它刷新，超时前若一直
+                    # 是同一个合法名字则视为该格本身（例如第一位就是它）。
+                    if idx == 0 and parsed == before and time.time() < t_click + 1.2:
+                        pass
+                    else:
+                        accepted = parsed
+                        break
+            else:
+                last, stable = None, 0
+            if time.time() >= deadline:
+                if last and last not in found:
+                    accepted = last
+                break
+            time.sleep(0.25)
+        if accepted:
+            found[accepted] = (x, y, page)
+    for n, pos in found.items():
+        log(f"旅馆图鉴：{n} @(第{page + 1}屏 {pos[0]},{pos[1]})")
     return found
 
 
-def configure_team(L, log=None, main=HOTEL_TEAM_MAIN,
-                   partners=HOTEL_TEAM_PARTNERS) -> bool:
-    """把主控设为灰姑娘（游戏内名 厄什栗），并配置 3 名协战。
+def _discover_roster(L, log=None):
+    """扫当前图鉴页，返回 {名字: (x, y, page)}。
 
-    只有「登记入住」页才改阵容；若识别不到目标角色则保留当前位。
+    当前账号图鉴为 4×4 共 16 人（12-26 实机），滚轮不会换出新一屏；只扫一屏，
+    避免重复扫描耗时和错名。若账号图鉴超过一屏，靠前可见的角色仍可自动选到。
+    """
+    log = _log_factory(log)
+    _roster_scroll_to(L, 0)
+    roster = _scan_roster_view(L, log, 0)
+    log(f"旅馆图鉴扫描：本屏识别 {len(roster)} 人")
+    return roster
+
+
+def _scan_roster(L, wanted, log):
+    """当前画面扫描指定角色（非自动模式的兜底；不会滚动列表）。"""
+    view = _scan_roster_view(L, log, 0)
+    want = {_canon_hotel_name(w) for w in wanted}
+    found = {}
+    for name, pos in view.items():
+        if name in want:
+            found[name] = (pos[0], pos[1])
+    return found
+
+
+def _open_lineup(L, log) -> bool:
+    """从层级页打开「选择角色」；已在该页则直接返回 True。"""
+    t = L.text()
+    if "选择角色" in t or "搭档预览" in t or "选择主控角色" in t:
+        return True
+    if classify(t) != "tier":
+        log("旅馆阵容：当前不在层级/阵容页，跳过")
+        return False
+    time.sleep(1.0)
+    opened = False
+    # 已配置阵容时，层级页右下角有金色「配置阵容」按钮（避开上方的同名小标题）。
+    for opener in (lambda: _click_exact(L, "配置阵容", (1020, 760, 520, 110)),
+                   lambda: _click_exact(L, "配置阵容"),
+                   lambda: L.click(1188, 705)):
+        opener()
+        t = _wait_for(L, lambda s: ("选择角色" in s or "搭档预览" in s
+                                    or "选择主控角色" in s), timeout=5.0)
+        opened = ("选择角色" in t or "搭档预览" in t or "选择主控角色" in t)
+        if opened:
+            break
+        time.sleep(0.7)
+    if not opened:
+        log("旅馆阵容：未能打开「选择角色」页")
+    return opened
+
+
+def _clear_lineup(L, log=None) -> bool:
+    """点「选择角色」页右下角垃圾桶清空当前队伍，避免把已在队里的角色再选一次。
+
+    实机 12-26：不清队时若目标协战已在别的槽位，直接按 2/3/4 槽位点它可能不生效，
+    最终队伍会缺位或主控没换。垃圾桶在队伍栏上方右侧（1538×870 下的 1455,651），
+    如弹出确认框则点确认。
     """
     log = _log_factory(log)
     t = L.text()
-    if "选择角色" not in t and "搭档预览" not in t and "选择主控角色" not in t:
-        if classify(t) != "tier":
-            log("旅馆阵容：当前不在层级/阵容页，跳过")
-            return False
-        time.sleep(1.0)
-        opened = False
-        # 已配置阵容时，层级页右下角有金色「配置阵容」按钮（避开上方的同名小标题）。
-        for opener in (lambda: _click_exact(L, "配置阵容", (1020, 760, 520, 110)),
-                       lambda: _click_exact(L, "配置阵容"),
-                       lambda: L.click(1188, 705)):
-            opener()
-            t = _wait_for(L, lambda s: ("选择角色" in s or "搭档预览" in s
-                                        or "选择主控角色" in s), timeout=5.0)
-            opened = ("选择角色" in t or "搭档预览" in t or "选择主控角色" in t)
-            if opened:
-                break
-            time.sleep(0.7)
-        if not opened:
-            log("旅馆阵容：未能打开「选择角色」页")
-            return False
+    if "选择角色" not in t and "选择主控角色" not in t:
+        return False
+    L.click(1455, 651)
+    time.sleep(0.9)
+    t = L.text()
+    if ("清空" in t or "移除" in t or "卸下" in t) and ("确认" in t or "确定" in t):
+        if not (_click_exact(L, "确认") or _click_exact(L, "确定")):
+            log("旅馆阵容：清空确认框未找到确认按钮")
+        time.sleep(0.9)
+        t = L.text()
+    log("旅馆阵容：已清空当前队伍（此后按主控+协战重新落位）")
+    return "选择角色" in t or "选择主控角色" in t
+
+
+def configure_team(L, log=None, main=HOTEL_TEAM_MAIN,
+                   partners=HOTEL_TEAM_PARTNERS, roster=None,
+                   clear: bool = True) -> bool:
+    """把主控设为 ``main`` 并配置最多 3 名协战（2/3/4 号位）。
+
+    roster 为 ``_discover_roster`` 的结果时按名字选位（自动择优）；
+    未给 roster 时沿用固定图鉴位置/当前画面扫描的旧行为。
+    """
+    log = _log_factory(log)
+    if not _open_lineup(L, log):
+        return False
+    t = L.text()
     if "选择角色" in t and "搭档预览" in t:
         L.click_text("选择角色") or L.click(140, 45)
         time.sleep(0.5)
+    if clear:
+        _clear_lineup(L, log)
     wanted = [_canon_hotel_name(main)] + [_canon_hotel_name(p) for p in partners]
-    if all(name in ROSTER_KNOWN for name in wanted):
+    if roster:
+        found = {name: roster[name] for name in wanted if name in roster}
+        log("旅馆阵容：按账号现有图鉴自动择优 → "
+            + "/".join(wanted))
+    elif all(name in ROSTER_KNOWN for name in wanted):
         found = {name: ROSTER_KNOWN[name] for name in wanted}
         log("旅馆阵容：按图鉴固定位置配置（避免 OCR 详情延迟错配）")
     else:
@@ -423,11 +517,17 @@ def configure_team(L, log=None, main=HOTEL_TEAM_MAIN,
         if not pos:
             log(f"旅馆阵容：未找到 {name}，保留第 {i + 1} 位")
             continue
+        page = int(pos[2]) if len(pos) > 2 else None
         L.click(*TEAM_SLOTS[i])
-        time.sleep(0.4)
-        L.click(*pos)
-        time.sleep(0.85)
-        log(f"旅馆阵容：第 {i + 1} 位 → {name} @{pos}")
+        time.sleep(0.55)
+        if page is not None:
+            _roster_scroll_to(L, page)
+        L.click(pos[0], pos[1])
+        time.sleep(1.0)
+        log(f"旅馆阵容：第 {i + 1} 位 → {name} @{pos[:2]}")
+        # 选完后再滚回顶部，方便下一次按名字点击（若下一位也在底部则会再切回）。
+        if page is not None:
+            _roster_scroll_to(L, 0)
     time.sleep(0.4)
     return True
 
@@ -460,51 +560,12 @@ def _card_columns(entries, title):
     return cols
 
 
-def _score_card(title: str, col: dict) -> int:
-    s = "".join(col["text"])
-    name = col["name"]
-    if title == "催化剂选择":
-        sc = 0
-        if name == "发烟硫" or "发烟硫" in s:
-            sc += 30
-        if "高频" in s:
-            sc += 8
-        if "普攻" in s:
-            sc += 5
-        if "真实" in s:
-            sc += 2
-        if "直伤" in s:
-            sc += 2
-        if "低频" in s:
-            sc -= 2
-        if "协战" in s or "生存" in s:
-            sc -= 6
-        if "技能伤害" in s and "普攻" not in s:
-            sc -= 1
-        return sc
-    if title == "礼宾卡选择":
-        sc = 0
-        if "火中锻剑" in s or "火中锻剑" in name:
-            sc += 50
-        if "高频增势" in s:
-            sc += 12
-        if "高频" in s:
-            sc += 5
-        if "造成伤害时" in s:
-            sc += 3
-        if "淬火" in s or "复仇之火" in s:
-            sc += 8
-        if "灰姑娘" in s:
-            sc += 4
-        if "治疗" in s or "恢复" in s:
-            sc += 2
-        if "暴击" in s or "增伤" in s:
-            sc += 2
-        return sc
-    return 0
+def _score_card(title: str, col: dict, strategy: str = "cinderella") -> int:
+    """按当前主控流派评分；默认灰姑娘高频普攻/淬火流。"""
+    return _hs.score_card(title, col, strategy)
 
 
-def _pick_card(L, log):
+def _pick_card(L, log, strategy: str = "cinderella"):
     """选一张当页卡牌并确认；不会在过渡/已选卡片页上重复点。"""
     titles = ("催化剂选择", "礼宾卡选择", "纪念品选择")
     t = L.text()
@@ -525,8 +586,9 @@ def _pick_card(L, log):
         cols = _card_columns(L.texts(), title)
         present = [i for i in range(3) if cols[i]["name"]]
         if len(present) >= 2:
-            col = max(range(3), key=lambda i: (_score_card(title, cols[i]) if cols[i]["name"] else -999))
-            log(f"{title}：选第 {col + 1} 列「{cols[col]['name'] or '?'}」")
+            col = max(range(3), key=lambda i: (_score_card(title, cols[i], strategy)
+                                               if cols[i]["name"] else -999))
+            log(f"{title}：选第 {col + 1} 列「{cols[col]['name'] or '?'}」（流派 {strategy}）")
             L.click(CARD_XS[col], CARD_Y)
             time.sleep(0.7)
             if not (_click_exact(L, "确认") or _click_exact(L, "确定")):
@@ -537,7 +599,7 @@ def _pick_card(L, log):
     log(f"{title}：未读出三列卡牌，等待画面更新")
 
 
-def _fight(L, log, max_seconds=300.0, max_retry=2):
+def _fight(L, log, max_seconds=300.0, max_retry=2, support_plan=None):
     from tasks.autofight import AutoFight
     budget_end = time.time() + max_seconds
     tries = 0
@@ -546,7 +608,8 @@ def _fight(L, log, max_seconds=300.0, max_retry=2):
         tries += 1
         remain = max(20.0, budget_end - time.time())
         af = AutoFight(L.g, log=log, simple_mode=True)
-        res = af.run_simple(max_seconds=remain, claim=False, approach=True)
+        res = af.run_simple(max_seconds=remain, claim=False, approach=True,
+                            support_keys=support_plan)
         log(f"旅馆战斗第 {tries} 次：{res}")
         if res == "finished":
             time.sleep(1.2)
@@ -973,29 +1036,85 @@ def _settle_run(L, log, from_state=None) -> dict:
     return out
 
 
+# ---------------------------------------------------------------- 难度选择
+def _difficulty_locked(text: str) -> bool:
+    """层级页 OCR：点到未解锁难度时右下红字「危情等级达到N级且通关上一难度后解锁」。"""
+    flat = (text or "").replace(" ", "").replace("\n", "")
+    return "后解锁" in flat or ("危情等级达到" in flat and "解锁" in flat)
+
+
+def _difficulty_needs_self_select(text: str) -> bool:
+    """层级页 OCR：难度 III/IV 启用「自选奖励（自选启示）」时按钮变为自选奖励。
+
+    实机 12-26：摩登时代 III 页末按钮是「自选奖励」而不是「配置阵容/登记入住」；
+    选完两种启示才可入住。该选择流程尚未自动化，自动难度先跳过这一档。
+    """
+    flat = (text or "").replace(" ", "").replace("\n", "")
+    return "自选奖励" in flat or "自选启示" in flat
+
+
+def _select_difficulty(L, preferred: int, log) -> int | None:
+    """选择难度并核对解锁状态；preferred=0 表示自动（最高已解锁）。
+
+    点到锁定难度时页面仍会预览该难度数值，只有出现红字解锁提示才算锁定；
+    因此从目标档位往下试，锁定就退一档。难度 III/IV 若出现「自选奖励/自选启示」，
+    自动模式继续往下找不需要自选的档位；手动指定该档则返回 None（不静默降级）。
+    """
+    preferred = max(0, min(4, int(preferred or 0)))
+    if preferred == 0:
+        candidates = [4, 3, 2, 1]
+    else:
+        candidates = list(range(preferred, 0, -1))
+    for d in candidates:
+        L.click(*DIFF_POS[d])
+        time.sleep(0.65)
+        t = L.text()
+        if _difficulty_locked(t):
+            log(f"旅馆难度：{DIFF_NAMES[d]} 未解锁（{t[:70]}）")
+            continue
+        if _difficulty_needs_self_select(t):
+            log(f"旅馆难度：{DIFF_NAMES[d]} 需要「自选奖励/自选启示」，当前自动化未支持")
+            if preferred != 0:
+                return None
+            continue
+        if preferred == 0:
+            log(f"旅馆难度：自动选择 {DIFF_NAMES[d]}（最高已解锁且无需自选启示）")
+        elif d != preferred:
+            log(f"旅馆难度：{DIFF_NAMES.get(preferred, preferred)} 未解锁，回退到 {DIFF_NAMES[d]}")
+        return d
+    log("旅馆难度：未找到可用难度")
+    return None
+
+
 # ---------------------------------------------------------------- 主流程
 def run_hotel(g=None, log=None, tier=1, difficulty=1, rooms=1, runs=1,
-              max_seconds=None, progress=None) -> dict:
+              max_seconds=None, progress=None, tiers=None, cap_stop=True,
+              team_mode="auto", team=None, support_skills=True) -> dict:
     """刷取希尔伯特旅馆并核对每周积分。
 
-    tier: 1 摩登时代 / 2 窃语与秘辛 / 3 辉煌岁月
-    difficulty: 1..4（难度 I..IV）
-    rooms: 本次通关房间数（1..12）；进度达到该层后结算，默认 1。
-    runs: 连续刷取次数（每次重新登记入住），1..5。
-    max_seconds: 单次房间预算秒数；None 时按 rooms 自动给（12 层约 45 分钟）。
+    tiers: 选中的层级列表（1 摩登时代 / 2 窃语与秘辛 / 3 辉煌岁月）；
+           多选(2–3 个)时按期望周功绩排序、每层固定打满 12 间、到周上限即停。
+    tier: 兼容旧调用的单层级参数（未给 tiers 时生效）。
+    difficulty: 1..4；0=自动选该层级最高已解锁难度。锁定难度会自动回退。
+    rooms: 单层级时本次结算前通关的房间数；多层级固定 12。
+    runs: 单层级=同一层级的次数；多层级=每一轮各层级的轮数（到上限提前停）。
+    cap_stop: 周积分达到上限即停止后续层级/轮次。
+    team_mode: "auto"=扫描图鉴按角色池自动择优；"manual"=用 team/main/partners。
+    support_skills: 简化战斗里按 2/3/4 号位循环放协战奇袭技。
     """
     from sc.live import Live
     from tasks import hub
     log = _log_factory(log)
     t0 = time.time()
-    tier = max(1, min(3, int(tier or 1)))
-    difficulty = max(1, min(4, int(difficulty or 1)))
-    rooms = max(1, min(12, int(rooms or 1)))
-    runs = max(1, min(5, int(runs or 1)))
-    max_seconds = float(max_seconds) if max_seconds else max(1200.0, rooms * 225.0)
+    difficulty = max(0, min(4, int(difficulty or 0)))
+    selected = _hs.normalize_tiers(tiers, fallback=tier)
+    schedule = _hs.build_schedule(selected, difficulty, rooms, runs,
+                                  tier=selected[0])
+    team = team or {}
     res = {"ok": False, "status": "error", "weekly_before": None, "weekly_after": None,
            "delta": None, "settled": False, "runs": [], "rooms_cleared": 0,
-           "rewards": [], "error": None, "elapsed": 0.0, "weekly_max": 3000}
+           "rewards": [], "error": None, "elapsed": 0.0, "weekly_max": 3000,
+           "tiers": selected, "schedule": schedule}
     room_progress = 0
 
     def report(tag, detail):
@@ -1015,6 +1134,8 @@ def run_hotel(g=None, log=None, tier=1, difficulty=1, rooms=1, runs=1,
         res["elapsed"] = round(time.time() - t0, 1)
         if error:
             res["error"] = error
+        if res.get("status") == "cap" and res.get("ok"):
+            return res
         if res["settled"] and res["weekly_before"] is not None and res["weekly_after"] is not None:
             res["delta"] = res["weekly_after"] - res["weekly_before"]
             if res["delta"] > 0:
@@ -1047,10 +1168,36 @@ def run_hotel(g=None, log=None, tier=1, difficulty=1, rooms=1, runs=1,
         if wm:
             res["weekly_max"] = wm
     log(f"希尔伯特旅馆开始：每周积分 {res['weekly_before']}/{res['weekly_max']}，"
-        f"层级={TIER_NAMES[tier]}，难度={difficulty}，每次房间数={rooms}，次数={runs}")
+        f"层级={'/'.join(_hs.TIER_NAMES.get(t, str(t)) for t in selected)}，"
+        f"难度={'自动' if difficulty == 0 else difficulty}，"
+        f"排程={_hs.describe_schedule(schedule)}")
+    if cap_stop and res["weekly_before"] is not None \
+            and res["weekly_before"] >= res["weekly_max"]:
+        log(f"每周积分已达上限 {res['weekly_before']}/{res['weekly_max']}，本次跳过旅馆挑战"
+            "（如需首通奖励/启示，请在界面取消「周积分满即停」）")
+        try:
+            leave_to_world(L, log)
+        except Exception:
+            pass
+        res.update(ok=True, status="cap",
+                   detail="每周积分已达上限，未开始挑战")
+        res["weekly_after"] = res["weekly_before"]
+        return finish()
 
-    for run_i in range(runs):
+    roster = {}
+    team_info = {"main": _canon_hotel_name(team.get("main") or HOTEL_TEAM_MAIN),
+                 "partners": tuple(team.get("partners") or HOTEL_TEAM_PARTNERS),
+                 "strategy": "cinderella"}
+    if team.get("main"):
+        team_info["strategy"] = _hs.strategy_for_main(team_info["main"])
+    team_scanned = False
+
+    for run_i, entry in enumerate(schedule):
         _stop.check()
+        run_rooms = int(entry["rooms"])
+        req_diff = int(entry["difficulty"])
+        run_tier = int(entry["tier"])
+        entry_max = float(max_seconds) if max_seconds else max(1200.0, run_rooms * 225.0)
         if run_i > 0:
             ent = open_hotel(L, log)
             if not ent.get("ok"):
@@ -1058,16 +1205,21 @@ def run_hotel(g=None, log=None, tier=1, difficulty=1, rooms=1, runs=1,
                 break
             if res["weekly_before"] is None:
                 res["weekly_before"] = ent.get("weekly")
-        report("enter", f"第 {run_i + 1}/{runs} 次：进入大厅")
+        report("enter", f"第 {run_i + 1}/{len(schedule)} 次："
+                        f"{_hs.TIER_SHORT.get(run_tier, run_tier)}"
+                        f" · {'自动难度' if req_diff == 0 else req_diff}")
         # 点层级
-        clicked = L.click_text(TIER_NAMES[tier], region=LOBBY_TIER_REGION)
+        clicked = L.click_text(_hs.TIER_NAMES[run_tier], region=LOBBY_TIER_REGION)
         if not clicked:
-            L.click(*{1: (1385, 632), 2: (1210, 712), 3: (1010, 786)}[tier])
+            L.click(*{1: (1385, 632), 2: (1210, 712), 3: (1010, 786)}[run_tier])
         t = _wait_for(L, lambda s: classify(s) == "tier", timeout=10.0)
         if classify(t) != "tier":
             res["error"] = "tier_page_not_reached"
             break
-        run_rec = {"index": run_i + 1, "rooms": 0, "settled": False, "resumed": False}
+        actual_diff = req_diff
+        run_rec = {"index": run_i + 1, "tier": run_tier, "rooms": 0,
+                   "settled": False, "resumed": False,
+                   "difficulty": None, "team": ""}
         if "续订客房" in t:
             run_rec["resumed"] = True
             log("检测到已有进行中的旅馆进度：继续该进度（不终止、不丢进度）")
@@ -1076,16 +1228,51 @@ def run_hotel(g=None, log=None, tier=1, difficulty=1, rooms=1, runs=1,
             if not click_ok:
                 L.click(1392, 793)
         else:
-            # 难度 + 按攻略配置主控 DPS（灰姑娘）与协战 + 登记入住。
-            # 注意：不要再点「推荐搭档」——之前实测它给出了 4 个 Lv.1 角色（无主输出）。
-            L.click(*DIFF_POS[difficulty])
-            time.sleep(0.5)
-            if not configure_team(L, log):
-                log("旅馆：未能配置目标阵容，使用当前阵容")
+            actual_diff = _select_difficulty(L, req_diff, log)
+            if actual_diff is None:
+                res["error"] = "difficulty_unavailable"
+                break
+            run_rec["difficulty"] = actual_diff
+            # 自动择优 / 手动阵容；不再点「推荐搭档」（实测会给 4 个 Lv.1）。
+            configured = False
+            if team_mode == "auto":
+                if _open_lineup(L, log):
+                    if not team_scanned:
+                        roster = _discover_roster(L, log)
+                        team_scanned = True
+                    chosen = _hs.choose_team(roster) if roster else {"main": None}
+                    if chosen.get("main"):
+                        team_info = {"main": chosen["main"],
+                                     "partners": tuple(chosen.get("partners") or ()),
+                                     "strategy": _hs.strategy_for_main(chosen["main"])}
+                        log("旅馆自动阵容：" + _hs.describe_team(team_info)
+                            + (f"；缺位 {chosen.get('missing')}" if chosen.get("missing") else ""))
+                else:
+                    log("旅馆阵容：未打开选择角色页，沿用固定阵容")
+            # auto 与 manual 都必须真正落到阵容槽位；不能只算不配。
+            if team_info.get("main"):
+                configured = configure_team(
+                    L, log, main=team_info["main"],
+                    partners=team_info["partners"],
+                    roster=roster if team_mode == "auto" else None)
+            if not configured:
+                log("旅馆阵容：配置未确认（主控/协战未实际落位），放弃本次登记入住")
+                res["error"] = "team_not_configured"
+                break
+            log("旅馆：本次阵容 " + _hs.describe_team(
+                {"main": team_info["main"], "partners": team_info["partners"]}))
             if not (_click_exact(L, "登记入住", (1100, 700, 438, 170))
                     or _click_exact(L, "登记入住")):
                 L.click(1334, 786)
             time.sleep(0.8)
+        if run_rec["difficulty"] is None:
+            # 续订/回退时以实际进入后的难度为准；至少记录请求值。
+            run_rec["difficulty"] = actual_diff
+        run_rec["team"] = _hs.describe_team({
+            "main": team_info["main"], "partners": team_info["partners"]})
+        strategy = team_info.get("strategy", "cinderella")
+        support_plan = _hs.support_key_plan(team_info.get("partners")) \
+            if support_skills else None
         # 等待进入房间（进度 X/12 或 开启战斗/选择一扇门）
         t = _wait_for(L, lambda s: parse_progress(s)[0] is not None
                       and classify(s) not in ("tier", "lobby"),
@@ -1095,10 +1282,12 @@ def run_hotel(g=None, log=None, tier=1, difficulty=1, rooms=1, runs=1,
             break
         cur, total_rooms = parse_progress(t)
         room_progress = max(room_progress, int(cur or 1))
-        log(f"旅馆第 {run_i + 1} 次开始：进度 {cur}/{total_rooms}")
+        log(f"旅馆第 {run_i + 1} 次开始：{_hs.TIER_SHORT.get(run_tier, run_tier)}"
+            f" 难度 {DIFF_NAMES.get(run_rec['difficulty'], run_rec['difficulty'])}"
+            f" 进度 {cur}/{total_rooms}")
         fights = 0
         healed_progress = None
-        deadline = time.time() + max_seconds
+        deadline = time.time() + entry_max
         last_state = None
         stall = 0
         last_progress = cur or 1
@@ -1123,7 +1312,7 @@ def run_hotel(g=None, log=None, tier=1, difficulty=1, rooms=1, runs=1,
                 log(f"旅馆：进度 {last_progress}/{total_rooms} 已通关，准备结算")
                 break
             if st == "card":
-                _pick_card(L, log)
+                _pick_card(L, log, strategy)
                 continue
             if st == "room_idle":
                 if not _approach_and_start(L, log):
@@ -1133,7 +1322,8 @@ def run_hotel(g=None, log=None, tier=1, difficulty=1, rooms=1, runs=1,
                 t2 = _wait_for(L, lambda s: classify(s) in ("combat", "card", "room_door")
                                or "击败" in s, timeout=8.0)
                 if classify(t2) == "combat" or "击败" in t2:
-                    ok = _fight(L, log, max_seconds=max(30.0, deadline - time.time()))
+                    ok = _fight(L, log, max_seconds=max(30.0, deadline - time.time()),
+                                support_plan=support_plan)
                     if ok:
                         fights += 1
                         run_rec["rooms"] = fights
@@ -1145,7 +1335,8 @@ def run_hotel(g=None, log=None, tier=1, difficulty=1, rooms=1, runs=1,
                     log("旅馆：按 F 后未进入战斗")
                 continue
             if st == "combat":
-                ok = _fight(L, log, max_seconds=max(30.0, deadline - time.time()))
+                ok = _fight(L, log, max_seconds=max(30.0, deadline - time.time()),
+                            support_plan=support_plan)
                 if ok:
                     fights += 1
                     run_rec["rooms"] = fights
@@ -1177,8 +1368,8 @@ def run_hotel(g=None, log=None, tier=1, difficulty=1, rooms=1, runs=1,
                 continue
             if st == "room_door":
                 cur_now, _tot = parse_progress(t)
-                if cur_now is not None and cur_now >= rooms:
-                    log(f"旅馆：已达到本次计划房间数 {rooms}（进度 {cur_now}/{total_rooms}），结束并结算")
+                if cur_now is not None and cur_now >= run_rooms:
+                    log(f"旅馆：已达到本次计划房间数 {run_rooms}（进度 {cur_now}/{total_rooms}），结束并结算")
                     break
                 report("door", f"寻找下一扇门（当前进度 {cur_now}/{total_rooms}）")
                 if _try_next_room(L, log, cur_now or cur, duration=100.0):
@@ -1282,15 +1473,34 @@ def run_hotel(g=None, log=None, tier=1, difficulty=1, rooms=1, runs=1,
         run_rec["rooms"] = max(int(run_rec.get("rooms") or 0), int(last_progress or 0))
         res["rooms_cleared"] += int(last_progress or 0)
         res["runs"].append(run_rec)
+        # 周上限即停：每次结算后读一次 F2 旅馆页。多层级/多轮只持续到 3000。
+        if cap_stop:
+            try:
+                if "功能轮盘" not in L.text() and "召唤马匹" not in L.text():
+                    leave_to_world(L, log)
+                tab = hub.read_hotel_tab(L, log)
+                if tab.get("ok"):
+                    res["weekly_after"] = tab.get("weekly")
+                    if tab.get("weekly_max"):
+                        res["weekly_max"] = tab["weekly_max"]
+                    hub.close_hub(L)
+                    log(f"旅馆：本轮后每周积分 {res['weekly_after']}/{res['weekly_max']}")
+                    if res["weekly_after"] is not None \
+                            and res["weekly_after"] >= res["weekly_max"]:
+                        log("旅馆：每周积分已达上限，停止后续挑战")
+                        break
+            except Exception as e:  # noqa: BLE001
+                log(f"旅馆：结算后读取每周积分失败：{e}")
 
     # 结算后重新读 F2 旅馆页 → 每周积分
     try:
-        if "功能轮盘" not in L.text() and "召唤马匹" not in L.text():
-            leave_to_world(L, log)
-        tab = hub.read_hotel_tab(L, log)
-        if tab.get("ok"):
-            res["weekly_after"] = tab.get("weekly")
-        hub.close_hub(L)
+        if res["weekly_after"] is None:
+            if "功能轮盘" not in L.text() and "召唤马匹" not in L.text():
+                leave_to_world(L, log)
+            tab = hub.read_hotel_tab(L, log)
+            if tab.get("ok"):
+                res["weekly_after"] = tab.get("weekly")
+            hub.close_hub(L)
     except Exception as e:  # noqa: BLE001
         log(f"读取旅馆周积分失败：{e}")
     if res["settled"] and res["weekly_before"] is not None and res["weekly_after"] is not None:

@@ -314,13 +314,17 @@ class AutoFight:
 
     def run_simple(self, max_seconds: float = 200.0, dry: bool = False,
                    press_q: bool = True, claim: bool = True,
-                   approach: bool = False, finish_on_done: bool = False) -> str:
+                   approach: bool = False, finish_on_done: bool = False,
+                   support_keys: dict | None = None) -> str:
         """简化模式：中键锁定一次 → 按住左键（自动连段）→ 只响应中下方临时提示（右键化解 / Shift 闪避）。
 
         技能/处决/大招/切人由游戏辅助（设置→战斗，五项辅助）自己放；不按 E。
         press_q=True（默认）：战斗中也每 ~1.1s 按一次 Q（绝技）——实机 04:19 一场简化战斗后
         每日任务「释放3次绝技」仍是 0/3，说明不按 Q 不会推进（挑战进度可能未攒满或游戏辅助不计入）；
         补按 Q 用于推进该任务（招式未就绪时按键应无效果）。需要纯托管可不调用/传 False。
+        support_keys：只给旅馆用，{"mob": ["2","3","4"], "boss": ["3","4","2"], "slots": {...}}。
+        旅馆 HUD 左下角 2/3/4 号位头像亮起时对应奇袭技；简化模式不会切人，这里按小怪/BOSS
+        两种优先级循环按自己的协战键（没有能量时按了应无效果）。普通战斗不要传。
         返回 'finished' / 'not_combat' / 'timeout' / 'stopped'（与 run() 同语义）。
         finish_on_done=True：仅在带「击败 n/n」目标的战斗里启用；目标数满且倒计时
         消失时立即按 finished 返回，不等通用 12s 的无战斗特征空窗（旅馆默认关闭，
@@ -343,6 +347,11 @@ class AutoFight:
         n_q = 0
         last_progress_at = t0
         last_move_at = 0.0
+        last_support = 0.0
+        n_support = 0
+        support_idx = 0
+        hud_total = None
+        in_combat = False
         try:
             while time.time() - t0 < max_seconds:
                 if _stop.is_set():
@@ -370,6 +379,18 @@ class AutoFight:
                     if n_q == 1:
                         self.log("每 ~1.1s 按 Q（绝技；用于推进「释放绝技」类任务）")
                     self.g.press("q")
+                if (support_keys and not dry and seen_combat and in_combat
+                        and now - last_support >= 0.9):
+                    order = (support_keys.get("boss") if hud_total == 1 else None) \
+                        or support_keys.get("mob") or []
+                    if order:
+                        last_support = now
+                        key = order[support_idx % len(order)]
+                        support_idx += 1
+                        n_support += 1
+                        if n_support == 1:
+                            self.log(f"协战奇袭循环：{order}（按{'BOSS' if hud_total == 1 else '小怪'}顺序）")
+                        self.g.press(key)
                 if now - last_ocr > 0.7:
                     last_ocr = now
                     try:
@@ -393,6 +414,7 @@ class AutoFight:
                         last_counter = hud["counter"]
                         last_progress_at = now
                         self.log(f"击败 {hud['counter']}/{hud['total']} timer={hud['timer']}")
+                    hud_total = hud.get("total")
                     in_combat = bool(hud["in_combat"]) or ck.active(gray)
                     if in_combat:
                         seen_combat = True

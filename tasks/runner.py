@@ -100,8 +100,11 @@ def expected_text(item: str, plan: dict) -> str:
         return (f"{c.get('category', '日常筹备')}·{c.get('kind', '实战锻炼')}·"
                 f"{c.get('stage', '一阶')} ×{runs}：完成 {runs} 轮并领奖，精力 -{runs * cost}")
     if item == "auto.vine":
-        n = int((plan.get("vine") or {}).get("claims", 1) or 0)
-        return f"完成 1 局红藤秘弈" + (f"并领奖 {n} 次" if n else "（不领奖）")
+        c = plan.get("vine") or {}
+        n = int(c.get("claims", 1) or 0)
+        role = str(c.get("role") or "红蔷薇")
+        return (f"大厅切换为 {role} 并完成 1 局红藤秘弈"
+                + (f"并领奖 {n} 次" if n else "（不领奖）"))
     if item == "auto.coffee":
         n = int((plan.get("coffee") or {}).get("claims", 1) or 0)
         return f"完成 1 局咖啡工坊" + (f"并领奖 {n} 次" if n else "（不领奖）")
@@ -113,9 +116,18 @@ def expected_text(item: str, plan: dict) -> str:
         return "F2 城中漫游：领取已完成任务与活跃档位礼包"
     if item == "hotel":
         h = plan.get("hotel_cfg") or {}
-        return (f"{h.get('tier', 1)} 层级·难度 {h.get('difficulty', 1)}·"
-                f"每次 {h.get('rooms', 1)} 间 ×{h.get('runs', 1)} 次：结算后每周积分应增加"
-                f"（周上限 3000）")
+        tiers = [int(t) for t in (h.get("tiers") or [h.get("tier", 1)]) if str(t).isdigit()]
+        tiers = tiers or [1]
+        names = {1: "摩登时代", 2: "窃语与秘辛", 3: "辉煌岁月"}
+        tier_txt = "全部层级" if len(tiers) == 3 else "+".join(names.get(t, str(t)) for t in tiers)
+        diff = int(h.get("difficulty", 0) or 0)
+        diff_txt = "自动难度" if diff == 0 else f"难度{diff}"
+        if len(tiers) > 1:
+            how = f"每层满 12 间 ×{h.get('runs', 1)} 轮"
+        else:
+            how = f"每次 {h.get('rooms', 1)} 间 ×{h.get('runs', 1)} 次"
+        stop = "；周积分到 3000 即停" if h.get("cap_stop", True) else "；周积分满仍继续"
+        return f"{tier_txt}·{diff_txt}·{how}；结算后每周积分应增加（周上限 3000）{stop}"
     if item == "end.close_game":
         return "关闭游戏窗口/进程"
     if item == "end.close_script":
@@ -303,6 +315,7 @@ class DailyRunner:
         g = self._get_game()
         c = self.plan.get("vine") or {}
         claims = int(c.get("claims", 1) or 0)
+        role = str(c.get("role") or "红蔷薇")
         if self.dry:
             self._result("auto.vine", "planned", "干跑：未进入红藤秘弈")
             return
@@ -313,14 +326,14 @@ class DailyRunner:
         t0 = time.time()
         try:
             res = run_vine(Live(game=g), log=self.log, claims=claims,
-                           enter=True, exit_world=True)
+                           role=role, enter=True, exit_world=True)
         except Exception as e:  # noqa: BLE001
             self._result("auto.vine", "fail", f"红藤秘弈异常：{e}")
             return
         got = int(res.get("claimed", 0) or 0)
         world = bool(res.get("world"))
         stop = res.get("stop")
-        actual = (f"stop={stop}，完成 {len(res.get('runs', []))} 局，领奖 {got}"
+        actual = (f"角色={role}，stop={stop}，完成 {len(res.get('runs', []))} 局，领奖 {got}"
                   f"/{claims} 次，回世界={world}，用时 {time.time() - t0:.0f}s")
         if stop == "done" and got >= claims and world:
             self._result("auto.vine", "ok", actual)
@@ -472,8 +485,13 @@ class DailyRunner:
 
         try:
             res = run_hotel(g, log=self.log, tier=h.get("tier", 1),
-                            difficulty=h.get("difficulty", 1), rooms=h.get("rooms", 1),
-                            runs=h.get("runs", 1), progress=prog)
+                            tiers=h.get("tiers"), difficulty=h.get("difficulty", 0),
+                            rooms=h.get("rooms", 1), runs=h.get("runs", 1),
+                            cap_stop=bool(h.get("cap_stop", True)),
+                            team_mode=str(h.get("team_mode", "auto") or "auto"),
+                            team=h.get("team"),
+                            support_skills=bool(h.get("support_skills", True)),
+                            progress=prog)
         except Exception as e:  # noqa: BLE001
             self._result("hotel", "fail", f"旅馆异常：{e}")
             return

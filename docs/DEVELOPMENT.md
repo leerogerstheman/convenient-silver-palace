@@ -2,6 +2,22 @@
 
 面向想从源码运行、修改或构建 CSP 的用户。普通使用者请看 [README](../README.md) 和 [USER_GUIDE](USER_GUIDE.md)。
 
+## 2026-12-26：红藤秘弈角色切换与按角色策略
+
+- `tasks/vine.py`
+  - 角色表：`ROLE_ORDER`、`ROLE_INFO`（`hand`/`slots`/`focus`/`min_buy`/`passive`/`drop`/`boost`/`weaken`/`clue_saver`）。`role_from_passive(text)` 用被动说明的子串组识别，顺序为阿芙→劳伦→边沁→尔阁→库拉蒂→红蔷薇（避免边沁“额外线索”、库拉蒂锁定说明里的“红蔷薇难度V”误判）；`role_from_text(passive, full)` 被动优先、全页角色名兜底。
+  - `VineAuto(role=DEFAULT_ROLE)`：`role_info` / `hand_size` / `max_informants` 属性；`do_shop` 按角色槽位与偏好调用 `plan_shop_actions(..., max_informants=, role=)`；`play()` 把 `clue_saver` 传给 `choose_action`。
+  - `choose_action(..., clue_saver=False)`：边沁在 `discards==1 and plays>=2 and val>=floor(quota*0.85)` 时改为出牌，其余分支保持原逻辑（全部旧断言不变）。
+  - 手牌几何：`_hand_span(frame)` 取白卡水平范围；`_hand_xs` 对 8 张返回实机标定 `CARD_XS`，对 10 张（尔阁）用 `(right-86-left)/9` 反推步进并校验 58~80px，超界回退 `HAND_XS_10`；`_slots` 按 `self.hand_size` 与可见条宽 `vis_w` 检测上沿（8 张 need=60、10 张 need=45），`read_hand` / `_select` 的张数检查改为 `!= self.hand_size`。
+  - 大厅：`_read_role_passive(frame)`（基准帧 ROI (100,236)-(484,466)）、`lobby_role()`、`is_lobby(text)`（不能用“回合”一刀切排除：阿芙/边沁被动含“每回合/回合结束”，改用“回合 n/m”正则与具体页面词）、`_click_role_arrow()`（右侧 OCR `E/>E` 优先，`ROLE_NEXT_XY=(1480,427)` 兜底）、`switch_role(target, max_clicks=8)`。
+  - `run_vine(..., role=DEFAULT_ROLE)`：非法角色直接返回 `bad_role`；每轮在确认是角色大厅时先切换并复核，失败返回 `role_<reason>`（`locked`/`unreadable`/`not_found`）；结果 dict 多 `role` 状态。`_FakeLoopVine` 工厂兼容 `role=` 关键字（`tools/test_vine_offline.py`）。
+- 入口：`tasks/runner.py` 读取 `plan["vine"]["role"]` 传给 `run_vine` 并显示在预期/实际；`gui/qt_app.py` 红藤行新增 `cb_vine_role`（选项来自 `tasks.vine.ROLE_ORDER`），加载/保存 `daily.vine.role`，加入可选联动；`main.py` 增加 `--role`（默认红蔷薇）；`config.json` 默认 `"role": "红蔷薇"`；`sc/i18n_catalog.py` 补 6 个角色英文名与下拉提示。
+- 测试：`tools/test_vine_offline.py` 新增 `check_roles_offline()`（6 角色被动识别、锁定说明不误认、全页兜底、劳伦/库拉蒂/阿芙/尔阁购买过滤、尔阁 min_buy、边沁省弃牌、10 张合成白卡帧槽位、8 张槽位保持、大厅判定含“回合”被动、箭头切换/已到位/锁定状态机、>E OCR 定位、未知角色拒绝）；`tools/test_gui_actions_offline.py` 补角色下拉保存、配置落盘与新窗口恢复；`test_gui_i18n_offline.py`、`test_runner_offline.py`、`test_gui_actions_offline.py` 通过。
+- 大厅实测：`tools/job_vine_roles_lobby.py`（只在大厅：循环一圈记录角色/解锁、用正式 `switch_role` 切一个已解锁角色再切回、退出回世界，不点挑战）。2026-12-26 02:17–02:20（游戏 1.0.1.21，`tools/elev_run.py` + 实机锁）通过：当前红蔷薇（已通关 5/8）；6 角色全部识别为已解锁并循环；切阿芙 1 击成功、切回红蔷薇 5 击成功；退出回大世界、原角色恢复。日志 `logs/elev_job_vine_roles_lobby.log`；截图 `shots/vine_role_lobby_00.png`、`shots/vine_role_switched_alf.png`、`shots/vine_role_final.png`。`>E` OCR 未单独命中，走 `ROLE_NEXT_XY=(1480,427)` 兜底成功。此前 01:51 窗口被遮挡、02:00–02:13 游戏网络断开后不响应合成输入，均由统筹重启游戏排除，未向错误窗口发点击。
+- 诊断脚本（临时，可删）：`tools/job_vine_probe_menu.py`、`tools/job_vine_probe_input.py`、`tools/job_vine_probe_input2.py`。
+- **待实机复核**：尔阁 10 张手牌的实际几何与选牌上沿；阿芙/劳伦/边沁/尔阁/库拉蒂在对局中的商店购买与胜率。
+- 已知限制（未做）：难度/关卡选择、商店刷新、火漆/卡牌版本计分、从界面重读已持有知情者、阿芙 3 次出牌的专项模拟评估（当前沿用‘配额=需求/剩余出牌’公式）。
+
 ## 2026-12-26 凌晨：抽卡页按卡池分区、补高高星素材
 
 - `gui/qt_app.py`

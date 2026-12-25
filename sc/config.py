@@ -23,9 +23,11 @@ DAILY_DEFAULTS = {
                 "runs": 1, "cost": 30, "ensure_settings": False},
     "vine": {"claims": 1},
     "coffee": {"claims": 1},
-    # 希尔伯特旅馆：tier 1/2/3 = 摩登时代 / 窃语与秘辛 / 辉煌岁月；
-    # difficulty 1..4 = 难度 I..IV；rooms = 本次刷取通关房间数（1..12）。
-    "hotel_cfg": {"tier": 1, "difficulty": 1, "rooms": 1, "runs": 1},
+    # 希尔伯特旅馆：tiers 1/2/3 = 摩登时代 / 窃语与秘辛 / 辉煌岁月（可多选/全选）；
+    # difficulty 0 = 自动最高已解锁，1..4 = 难度 I..IV；rooms 单层级房间数（1..12）。
+    # 多层级固定满 12 间、按周功绩排序，cap_stop=True 时周积分到 3000 即停。
+    "hotel_cfg": {"tier": 1, "tiers": [1], "difficulty": 0, "rooms": 1, "runs": 1,
+                  "cap_stop": True, "team_mode": "auto", "support_skills": True},
     "schedule": {"enabled": False, "time": "08:00"},
 }
 

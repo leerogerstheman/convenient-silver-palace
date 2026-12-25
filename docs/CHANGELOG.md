@@ -1,5 +1,27 @@
 # 更新日志
 
+## 未发布 — 2026-12-26：希尔伯特旅馆三层级多选、自动组队与流派策略（v0.2 Beta 开发中）
+
+- 层级选择从单选下拉改为 **摩登时代 / 窃语与秘辛 / 辉煌岁月** 三个复选框 + 「全选」；新增「难度：自动（最高可用）」「周积分满 3000 即停」「协战自动奇袭（2/3/4）」。配置 `hotel_cfg` 新增 `tiers`、`cap_stop`、`team_mode`、`support_skills`，保留旧 `tier` 兼容。
+- 多层级行为：按期望周功绩排序（当前账号自动难度为 摩登 II → 辉煌 II → 窃语 I），每层固定打满 12 间，`runs` 轮；每次结算后读 F2，周积分 ≥3000 立即停止。开局已满 3000 默认跳过，取消「即停」仍可拿首通/启示。单层保持原 rooms/runs。
+- 新 `tasks/hotel_strategy.py`（纯函数）：层级排程、周功绩表、按账号图鉴自动组队（主控 厄什栗/侦探…，2/3/4 号位优先级 馨西亚二世 → 考狄莱 → 尔阁，法索补位）、主控流派选卡评分（灰姑娘高频/侦探技能/汀思黎破韧）、协战奇袭键位计划、角色名白名单/别名/绝技名解析。当前账号图鉴一屏 16 人（含考狄莱；游戏池 19 人），自动择优得到 厄什栗 + 馨西亚二世 + 考狄莱 + 尔阁。
+- `tasks/hotel.py`：图鉴 4×4 当前页按名字扫描（白名单 + 两次一致才接受 + 绝技名兜底；16/16 实机识别）；清空当前队伍后按 1/2/3/4 落位（垃圾桶 1455,651）；**`run_hotel` 的 auto 与 manual 两条路径都会真正调用 `configure_team` 落位，配置不确认时记 `team_not_configured` 并放弃登记入住（修复只算不配的缺陷）**；难度选择会识别「后解锁」红字并在锁定时回退；每层记录 tier/difficulty/team；周上限即停；`cap_stop` 跳过路径。**12-26 实机发现 1.0.1.21 的摩登 III 底部按钮为「自选奖励」（需先选两种启示），新增门禁：自动难度跳过需自选启示的档位（摩登 III→II）；手动指定则停止并报 `difficulty_unavailable`，不静默降级。** `open_hotel` 的 F2 从 50ms 轻点改为按住 0.3s（实机 02:08 轻点被卡顿漏掉）。`tasks/autofight.py` 的简化战斗新增可选 `support_keys`：按 2/3/4 位循环协战奇袭，小怪先聚怪、BOSS 先破韧再增伤（未实机验证）。
+- 入口：GUI、runner 预期/实际、CLI `main.py hotel all` / `hotel 1,3 --difficulty 0`；i18n 中英词条。
+- 离线验证：`tools/test_hotel_offline.py`（排程/组队/选卡/奇袭键位/锁档回退/自选奖励门禁/上限跳过/`run_hotel` auto 与 manual 都调用 `configure_team` 且失败返回 `team_not_configured`）、`tools/test_gui_actions_offline.py`、`tools/test_runner_offline.py`、`tools/test_gui_i18n_offline.py` 通过。`tools/test_p0_offline.py` 的旅馆控件断言已更新；该文件另有 2 项与本改动无关的既存失败（日常副本/阶数文案，来自并行改动）。
+- 实机验证（`tools/elev_run.py` + `tools/job_hotel_modes_check.py`，02:14–02:36，日志 `logs/elev_job_hotel_modes_check.log`、`shots/hotel_modes_lobby.png`/`hotel_modes_tier*_diff*.png`/`hotel_modes_team_after.png`）：进入大厅读到周积分 **3000/3000**；锁档红字正常；加门禁后自动难度为 **摩登 II / 窃语 I / 辉煌 II**；三选一排程输出正确，因满上限走 `cap_stop` 跳过（未进入任何一局，未消耗）。图鉴扫描与自动组队：02:15 第一版两屏扫描出现 4 个错名且队伍错位；改为白名单 + 单屏 + 清队落位后，02:33–02:35 复测 **16/16 识别，自动选出 厄什栗 + 馨西亚二世 + 考狄莱 + 尔阁 并成功落位**（未点登记入住；游戏内保存阵容因此更新）。
+- 实机验证（`tools/job_hotel_run_team_check.py`，02:43–02:45，日志 `logs/elev_job_hotel_run_team_check.log`、`shots/hotel_run_team_before_checkin.png`）：直接跑 `run_hotel(tiers=[1], difficulty=0, cap_stop=False, team_mode="auto")`，在 `_click_exact("登记入住")` 前用异常拦截。结果为 `run_hotel` 内自动扫描 16/16、选出并**实际经 `configure_team` 落位 厄什栗+馨西亚二世+考狄莱+尔阁**，到「登记入住」按钮被拦截，未登记、未消耗；测试后回到大世界。另可见图鉴顺序两次实机不同（按名字扫描仍正确）。协战按键与真实战斗全流程未跑，已与统筹约定全流程前先对齐。
+- 研究记录与来源：`docs/RESEARCH_HOTEL.md` 文首 2026-12-26 节；外部参考 B 站「靡弦」旅馆攻略、Hako 英文攻略、GameRant、18183。
+
+## 未发布 — 2026-12-26：红藤秘弈角色切换与按角色策略（v0.2 Beta 开发中）
+
+- `tasks/vine.py` 新增 6 角色表 `ROLE_ORDER` / `ROLE_INFO`（红蔷薇 / 阿芙 / 劳伦 / 边沁 / 尔阁 / 库拉蒂）及按角色策略：
+  - 大厅用左侧被动说明 OCR 识别当前角色（ROI 按 1280×720 `[85,200,315,185]` 换算到 1538×870），`switch_role()` 点右箭头（`>E`，OCR 定位优先、基准坐标兜底）循环切到目标角色并复核；未知角色、未解锁或读不清返回 `ok=False` 并停止，不盲点「挑战」。
+  - 阿芙：6 个知情者槽、每回合 3 次出牌（次数仍从牌桌 OCR 读取），购买权重偏向单次高倍/同谋类；劳伦：不买依赖人物牌的知情者（首秀 / 上流阶层 / 安可），偏向对子、数字、花色；边沁：只剩最后 1 次弃牌且估分达到配额 85% 时改为出牌（保留弃牌换线索），拉高节俭、压低最后一战/穷途；尔阁：4 槽、`min_buy=60` 只留强牌，支持 10 张重叠手牌（按白卡水平范围动态算槽位、只裁可见条）；库拉蒂：只买月/羽毛向知情者，不买雪/蔷花色。
+  - 新接口：`plan_shop_actions(..., role=, max_informants=)`、`choose_action(..., clue_saver=)`、`VineAuto(role=)`、`run_vine(..., role=)`；`role_from_passive()` / `role_from_text()` / `VineAuto.lobby_role()` / `is_lobby()` / `switch_role()`。
+- 入口：GUI 每日任务「红藤秘弈」行新增「角色」下拉（保存 `daily.vine.role`）；runner 传入角色并显示在预期/实际；CLI `main.py vine --role 尔阁`；`config.json` 默认 `红蔷薇`；中英词条已补。
+- 离线验证：`tools/test_vine_offline.py` 新增角色被动识别、各角色商店过滤、边沁省弃牌、尔阁 10 张槽位（合成白卡帧）、大厅箭头切换状态机（切换/已到位/锁定/OCR 定位箭头）、未知角色拒绝；`tools/test_gui_actions_offline.py` 补角色下拉保存与重建；`tools/test_gui_i18n_offline.py`、`tools/test_runner_offline.py` 通过（`tools/test_i18n_offline.py` 仍有 2 个与本次无关的既缺词条：gacha 的 `5★ {g} · 4★ {p}` 与 `tasks/gather_route.py` 的「本步重标定失败」）。
+- 实机（2026-12-26 02:17–02:20，游戏 1.0.1.21，`tools/elev_run.py` + 实机锁）：`tools/job_vine_roles_lobby.py` 进大厅时当前角色**红蔷薇**（已通关 5/8）；右箭头循环识别 6 个角色全部已解锁（红蔷薇 / 阿芙 / 劳伦 / 边沁 / 尔阁 / 库拉蒂）；`switch_role("阿芙")` 1 次点击成功、`switch_role("红蔷薇")` 5 次点击切回成功；`exit_to_world()` 返回 True，回大世界且原角色恢复。日志 `logs/elev_job_vine_roles_lobby.log`，截图 `shots/vine_role_lobby_00.png`、`shots/vine_role_switched_alf.png`、`shots/vine_role_final.png`。仅大厅验证，未进对局；02:00 左右游戏曾因网络波动（错误码 80）不响应输入，统筹 02:13 重启后恢复。**尔阁 10 张手牌几何与各角色对局策略仍待实机复核。**
+
 ## 未发布 — 2026-12-26 凌晨：抽卡页按卡池分区、补高高星素材（v0.2 Beta 开发中）
 
 - 卡池筛选改为 5 个页签：`全部卡池 / 限时剧目 / 限时独白 / 固定剧目 / 固定独白`。全部卡池时，出金记录、高星记录、明细表都按有记录的卡池分段，不再把不同池的记录混成一张流水表；单池页签只显示该池。

@@ -29,6 +29,7 @@ from sc import config, i18n, logbus, w32  # noqa: E402
 from sc.game import Game  # noqa: E402
 from sc.i18n import tr as T  # noqa: E402
 from tasks.gacha import BANNERS as GACHA_POOLS  # noqa: E402
+from tasks.vine import ROLE_ORDER as VINE_ROLES  # noqa: E402
 from gui.qt_i18n import localize_widget_tree  # noqa: E402
 
 ASSETS = os.path.join(ROOT, "gui", "assets")
@@ -856,6 +857,12 @@ class MainWindow(QMainWindow):
         row.setSpacing(6)
         self.ck_vine = QCheckBox("红藤秘弈")
         row.addWidget(self.ck_vine)
+        row.addWidget(QLabel("角色"))
+        self.cb_vine_role = QComboBox()
+        for _rn in VINE_ROLES:
+            self.cb_vine_role.addItem(_rn, _rn)
+        self.cb_vine_role.setToolTip("自动在大厅切换到所选角色，并按角色机制调整出牌与商店策略")
+        row.addWidget(self.cb_vine_role)
         row.addWidget(QLabel("领奖次数"))
         self.sp_vine_claims = QSpinBox()
         self.sp_vine_claims.setRange(0, 10)
@@ -933,13 +940,20 @@ class MainWindow(QMainWindow):
         self.ck_hotel = QCheckBox("希尔伯特旅馆")
         row.addWidget(self.ck_hotel)
         row.addWidget(QLabel("层级"))
-        self.cb_hotel_tier = QComboBox()
-        self.cb_hotel_tier.addItem("摩登时代层级", 1)
-        self.cb_hotel_tier.addItem("窃语与秘辛层级", 2)
-        self.cb_hotel_tier.addItem("辉煌岁月层级", 3)
-        row.addWidget(self.cb_hotel_tier)
+        self.ck_hotel_t1 = QCheckBox("摩登时代")
+        self.ck_hotel_t2 = QCheckBox("窃语与秘辛")
+        self.ck_hotel_t3 = QCheckBox("辉煌岁月")
+        for cb in (self.ck_hotel_t1, self.ck_hotel_t2, self.ck_hotel_t3):
+            row.addWidget(cb)
+        self.ck_hotel_all = QCheckBox("全选")
+        row.addWidget(self.ck_hotel_all)
+        row.addStretch(1)
+        lay.addLayout(row)
+        row = QHBoxLayout()
+        row.setSpacing(6)
         row.addWidget(QLabel("难度"))
         self.cb_hotel_diff = QComboBox()
+        self.cb_hotel_diff.addItem("自动（最高可用）", 0)
         for i in range(1, 5):
             self.cb_hotel_diff.addItem(("难度 I", "难度 II", "难度 III", "难度 IV")[i - 1], i)
         row.addWidget(self.cb_hotel_diff)
@@ -953,13 +967,23 @@ class MainWindow(QMainWindow):
         self.sp_hotel_runs.setRange(1, 5)
         self.sp_hotel_runs.setValue(1)
         row.addWidget(self.sp_hotel_runs)
+        self.ck_hotel_cap = QCheckBox("周积分满 3000 即停")
+        row.addWidget(self.ck_hotel_cap)
+        self.ck_hotel_support = QCheckBox("协战自动奇袭（2/3/4）")
+        self.ck_hotel_support.setToolTip(
+            "旅馆简化战斗里，按 2/3/4 号位循环按协战奇袭键；小怪先聚怪，BOSS 先破韧再增伤。")
+        row.addWidget(self.ck_hotel_support)
         row.addStretch(1)
         lay.addLayout(row)
         hhint = QLabel("F2 → 待办事项 → 希尔伯特旅馆 → 旅馆卡片 → 大厅 → 选层级/难度 → 登记入住。"
-                       "阵容未满 4 人时先应用「推荐搭档」；已有进行中的进度会继续而不会终止。"
-                       "主控角色在场战斗，其余 3 名协战角色由简化战斗的奇袭技辅助。"
-                       "每间房战斗后选催化剂/礼宾卡；达到房间数后退出战斗并结算。"
-                       "每次结算按当前进度给每周积分（周上限 3000）；流程结束会重新读取 F2 旅馆页核对积分是否增加。")
+                       "三个层级可分别勾选或全选：多选时按周功绩从高到低排序（摩登 II 优先），"
+                       "每层固定打满 12 间，周积分到 3000 即停；单层仍按「每次房间数/次数」执行。"
+                       "难度「自动」会选择最高已解锁且无需「自选启示」的档位，点到未解锁档位会自动回退；"
+                       "手动选到需要自选奖励的 III/IV 档会停止并提示。"
+                       "阵容默认按账号现有图鉴自动择优：主控 灰姑娘（厄什栗）/侦探等，"
+                       "2/3/4 号位优先 馨西亚二世（聚怪）+ 考狄莱（破韧）+ 尔阁（增伤）；"
+                       "已有进行中的进度会继续而不会终止。每间房战斗后按主控流派选催化剂/礼宾卡；"
+                       "流程结束重新读取 F2 旅馆页核对周积分。")
         hhint.setObjectName("Muted")
         hhint.setWordWrap(True)
         lay.addWidget(hhint)
@@ -986,11 +1010,14 @@ class MainWindow(QMainWindow):
         for ck in (self.ck_launch, self.ck_auto, self.ck_stamina, self.ck_vine,
                    self.ck_coffee, self.ck_gift, self.ck_reward, self.ck_estate,
                    self.ck_roaming, self.ck_hotel, self.ck_end, self.ck_close_game,
-                   self.ck_close_script):
+                   self.ck_close_script, self.ck_hotel_cap, self.ck_hotel_support):
             ck.toggled.connect(self._on_daily_changed)
         for cb in (self.tr_kind, self.tr_stage, self.tr_reward, self.cb_gift_mode,
-                   self.cb_hotel_tier, self.cb_hotel_diff):
+                   self.cb_hotel_diff, self.cb_vine_role):
             cb.currentIndexChanged.connect(self._on_daily_changed)
+        for ck in (self.ck_hotel_t1, self.ck_hotel_t2, self.ck_hotel_t3):
+            ck.toggled.connect(self._on_hotel_tier_toggled)
+        self.ck_hotel_all.toggled.connect(self._on_hotel_all_toggled)
         for sp in (self.tr_runs, self.sp_vine_claims, self.sp_coffee_claims,
                    self.sp_hotel_rooms, self.sp_hotel_runs):
             sp.valueChanged.connect(self._on_daily_changed)
@@ -1044,6 +1071,8 @@ class MainWindow(QMainWindow):
             i = self.tr_reward.findData(int(st.get("cost", 30) or 30))
             self.tr_reward.setCurrentIndex(i if i >= 0 else 0)
             self.sp_vine_claims.setValue(int((d.get("vine") or {}).get("claims", 1) or 0))
+            i = self.cb_vine_role.findData(str((d.get("vine") or {}).get("role") or "红蔷薇"))
+            self.cb_vine_role.setCurrentIndex(i if i >= 0 else 0)
             self.sp_coffee_claims.setValue(int((d.get("coffee") or {}).get("claims", 1) or 0))
             self.ck_gift.setChecked(bool(d.get("gift", True)))
             gp = self.cfg.get("gift_pref") or d.get("gift_pref") or {}
@@ -1056,12 +1085,21 @@ class MainWindow(QMainWindow):
             self.ck_roaming.setChecked(bool(rsub.get("roaming", True)))
             self.ck_hotel.setChecked(bool(d.get("hotel", True)))
             hc = d.get("hotel_cfg") or {}
-            i = self.cb_hotel_tier.findData(int(hc.get("tier", 1) or 1))
-            self.cb_hotel_tier.setCurrentIndex(i if i >= 0 else 0)
-            i = self.cb_hotel_diff.findData(int(hc.get("difficulty", 1) or 1))
+            tiers = hc.get("tiers")
+            if not tiers:
+                tiers = [hc.get("tier", 1)]
+            tiers = [int(t) for t in tiers if str(t).isdigit() and 1 <= int(t) <= 3] or [1]
+            for cb, num in ((self.ck_hotel_t1, 1), (self.ck_hotel_t2, 2),
+                            (self.ck_hotel_t3, 3)):
+                cb.setChecked(num in tiers)
+            self.ck_hotel_all.setChecked(all(
+                cb.isChecked() for cb in (self.ck_hotel_t1, self.ck_hotel_t2, self.ck_hotel_t3)))
+            i = self.cb_hotel_diff.findData(max(0, min(4, int(hc.get("difficulty", 0) or 0))))
             self.cb_hotel_diff.setCurrentIndex(i if i >= 0 else 0)
-            self.sp_hotel_rooms.setValue(int(hc.get("rooms", 1) or 1))
+            self.sp_hotel_rooms.setValue(12 if len(tiers) > 1 else int(hc.get("rooms", 1) or 1))
             self.sp_hotel_runs.setValue(int(hc.get("runs", 1) or 1))
+            self.ck_hotel_cap.setChecked(bool(hc.get("cap_stop", True)))
+            self.ck_hotel_support.setChecked(bool(hc.get("support_skills", True)))
             self.ck_end.setChecked(bool(d.get("end", True)))
             esub = d.get("end_sub") or {}
             self.ck_close_game.setChecked(bool(esub.get("close_game", False)))
@@ -1075,17 +1113,57 @@ class MainWindow(QMainWindow):
         auto = self.ck_auto.isChecked()
         for w in (self.ck_stamina, self.ck_vine, self.ck_coffee, self.tr_category,
                   self.tr_kind, self.tr_stage, self.tr_runs, self.tr_reward,
-                  self.sp_vine_claims, self.sp_coffee_claims):
+                  self.sp_vine_claims, self.cb_vine_role, self.sp_coffee_claims):
             w.setEnabled(auto)
         for w in (self.cb_gift_mode, self.ed_gift_pref):
             w.setEnabled(self.ck_gift.isChecked())
         for w in (self.ck_estate, self.ck_roaming):
             w.setEnabled(self.ck_reward.isChecked())
-        for w in (self.cb_hotel_tier, self.cb_hotel_diff, self.sp_hotel_rooms,
-                  self.sp_hotel_runs):
-            w.setEnabled(self.ck_hotel.isChecked())
+        hotel_on = self.ck_hotel.isChecked()
+        multi = sum(cb.isChecked() for cb in
+                    (self.ck_hotel_t1, self.ck_hotel_t2, self.ck_hotel_t3)) > 1
+        for w in (self.ck_hotel_t1, self.ck_hotel_t2, self.ck_hotel_t3,
+                  self.ck_hotel_all, self.cb_hotel_diff, self.sp_hotel_runs,
+                  self.ck_hotel_cap, self.ck_hotel_support):
+            w.setEnabled(hotel_on)
+        if hotel_on and multi:
+            self.sp_hotel_rooms.setValue(12)
+        self.sp_hotel_rooms.setEnabled(hotel_on and not multi)
         for w in (self.ck_close_game, self.ck_close_script):
             w.setEnabled(self.ck_end.isChecked())
+
+    def _hotel_tiers(self) -> list[int]:
+        out = [num for cb, num in ((self.ck_hotel_t1, 1), (self.ck_hotel_t2, 2),
+                                   (self.ck_hotel_t3, 3)) if cb.isChecked()]
+        return out or [1]
+
+    def _on_hotel_tier_toggled(self, *_):
+        if getattr(self, "_plan_loading", False):
+            return
+        if not any(cb.isChecked() for cb in
+                   (self.ck_hotel_t1, self.ck_hotel_t2, self.ck_hotel_t3)):
+            self.ck_hotel_t1.blockSignals(True)
+            self.ck_hotel_t1.setChecked(True)
+            self.ck_hotel_t1.blockSignals(False)
+        all_on = all(cb.isChecked() for cb in
+                     (self.ck_hotel_t1, self.ck_hotel_t2, self.ck_hotel_t3))
+        self.ck_hotel_all.blockSignals(True)
+        self.ck_hotel_all.setChecked(all_on)
+        self.ck_hotel_all.blockSignals(False)
+        self._on_daily_changed()
+
+    def _on_hotel_all_toggled(self, checked):
+        if getattr(self, "_plan_loading", False):
+            return
+        for cb in (self.ck_hotel_t1, self.ck_hotel_t2, self.ck_hotel_t3):
+            cb.blockSignals(True)
+            cb.setChecked(bool(checked))
+            cb.blockSignals(False)
+        if not checked:
+            self.ck_hotel_t1.blockSignals(True)
+            self.ck_hotel_t1.setChecked(True)
+            self.ck_hotel_t1.blockSignals(False)
+        self._on_daily_changed()
 
     def _collect_daily_plan(self) -> dict:
         kind = self.tr_kind.currentData() or "实战锻炼"
@@ -1112,12 +1190,16 @@ class MainWindow(QMainWindow):
                         "cost": int(self.tr_reward.currentData() or 30),
                         "ensure_settings": bool((self.cfg.get("daily", {}).get("stamina") or {})
                                                 .get("ensure_settings", False))},
-            "vine": {"claims": int(self.sp_vine_claims.value())},
+            "vine": {"claims": int(self.sp_vine_claims.value()),
+                     "role": self.cb_vine_role.currentData() or "红蔷薇"},
             "coffee": {"claims": int(self.sp_coffee_claims.value())},
-            "hotel_cfg": {"tier": int(self.cb_hotel_tier.currentData() or 1),
-                          "difficulty": int(self.cb_hotel_diff.currentData() or 1),
+            "hotel_cfg": {"tier": int(self._hotel_tiers()[0]),
+                          "tiers": self._hotel_tiers(),
+                          "difficulty": int(self.cb_hotel_diff.currentData() or 0),
                           "rooms": int(self.sp_hotel_rooms.value()),
-                          "runs": int(self.sp_hotel_runs.value())},
+                          "runs": int(self.sp_hotel_runs.value()),
+                          "cap_stop": bool(self.ck_hotel_cap.isChecked()),
+                          "support_skills": bool(self.ck_hotel_support.isChecked())},
             "schedule": {"enabled": self.chk_sched.isChecked(),
                          "time": self.time_edit.time().toString("HH:mm")},
         }

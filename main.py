@@ -215,6 +215,8 @@ def main() -> None:
                     help="历练开始前自动检查并开启简化模式+辅助（默认不进入设置、不修改战斗选项）")
     ap.add_argument("--claims", type=int, default=1,
                     help="活动自动领奖次数预算（红藤/咖啡 0~10；0=只玩不领；红藤单次=道具数×5 空闲行程，咖啡按结算页显示核对）")
+    ap.add_argument("--role", default="红蔷薇",
+                    help="红藤秘弈角色：红蔷薇/阿芙/劳伦/边沁/尔阁/库拉蒂（默认红蔷薇；脚本在大厅自动切换）")
     ap.add_argument("--speed", type=float, default=1.0)
     ap.add_argument("--no-verify", action="store_true")
     ap.add_argument("--region", default="", help="gucia：只看某个区域（如 临河区/桥前区/丰草区）")
@@ -230,8 +232,8 @@ def main() -> None:
     ap.add_argument("--need", type=int, default=-1, help="route_run 最多拾取次数（-1=按预设）")
     ap.add_argument("--targets", default="",
                     help="route_record 指定站点 target id（逗号分隔，按顺序录制；省略=该图钉周围全部）")
-    ap.add_argument("--difficulty", type=int, default=1, choices=[1, 2, 3, 4],
-                    help="hotel：难度 I~IV（默认 1）")
+    ap.add_argument("--difficulty", type=int, default=0, choices=[0, 1, 2, 3, 4],
+                    help="hotel：难度 0=自动最高已解锁，1~4=难度 I~IV（默认 0）")
     ap.add_argument("--rooms", type=int, default=1,
                     help="hotel：本次结算前通关的房间数 1~12（默认 1）")
     ap.add_argument("--hotel-runs", type=int, default=1,
@@ -513,7 +515,7 @@ def main() -> None:
                 return
             return
         claims = max(0, min(10, int(args.claims)))
-        res = run_vine(Live(game=g), log=print, claims=claims)
+        res = run_vine(Live(game=g), log=print, claims=claims, role=args.role)
         print("vine:", {k: v for k, v in res.items() if k != "runs"})
         for r in res.get("runs", []):
             print("  run", r)
@@ -536,9 +538,15 @@ def main() -> None:
             if relaunch_admin():
                 return
             return
-        tier = int(args.arg) if args.arg.isdigit() else 1
-        res = run_hotel(Live(game=g), log=print, tier=tier,
-                        difficulty=max(1, min(4, int(args.difficulty))),
+        raw_tiers = (args.arg or "").strip().replace("，", ",").replace(" ", ",")
+        if raw_tiers.lower() in ("all", "*", "全部", "全选"):
+            tiers = [1, 2, 3]
+        else:
+            parts = raw_tiers.split(",") if "," in raw_tiers else list(raw_tiers)
+            tiers = [int(p) for p in parts if p.isdigit() and 1 <= int(p) <= 3]
+            tiers = list(dict.fromkeys(tiers)) or [1]
+        res = run_hotel(Live(game=g), log=print, tiers=tiers,
+                        difficulty=max(0, min(4, int(args.difficulty))),
                         rooms=max(1, min(12, int(args.rooms))),
                         runs=max(1, min(5, int(args.hotel_runs))))
         print("hotel:", res)
