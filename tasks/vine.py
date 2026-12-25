@@ -1153,6 +1153,27 @@ class VineAuto:
                     continue
             else:
                 transient_since = None
+            # 红藤终局（12 回合通关后的结算选择）：同样带「竞秘成功/胜利奖励」，
+            # 但必须先点「结算」而不是按普通回合处理；位置过滤用真实 box 计算中心。
+            if "红藤尽头" in t:
+                hits = []
+                for h in self.L.texts(frame):
+                    if str(h[0]).strip() != "结算":
+                        continue
+                    b = h[-1]
+                    cx = int(b[0] + b[2] // 2)
+                    cy = int(b[1] + b[3] // 2)
+                    if cy > 650 and cx < 780:
+                        hits.append((cx, cy))
+                if hits:
+                    cx, cy = hits[0]
+                    self.L.click(cx, cy)
+                    self.log(f"红藤终局 → 点「结算」@ ({cx},{cy})")
+                    time.sleep(1.2)
+                    continue
+                self.log("红藤终局提示页没找到「结算」按钮，停止")
+                self._shot(t, "vine_final_prompt_no_settle")
+                return {"stop": "no_settle_button", "text": t[:400]}
             # 单回合结算页（竞秘成功/回合 n/8/秘密线索/胜利奖励/剩余出牌次数，底部点击空白继续）
             # OCR 常漏掉底部小字，所以没有“领取奖励/退出/重新挑战”的「竞秘成功」按回合继续处理。
             if any(k in t for k in ("竞秘失败", "竞秘成功", "竞秘胜利")):
@@ -1172,16 +1193,6 @@ class VineAuto:
                 time.sleep(0.5)
                 started = True
                 continue
-            # 红藤尽头（最后一回合结束后的结算选择）：选桌边左侧的「结算」
-            if "红藤尽头" in t and "结算" in t:
-                hits = [h for h in self.L.texts(frame)
-                        if h[0].strip() == "结算" and h[1] > 650 and h[2] < 780]
-                if hits:
-                    b = hits[0][-1]
-                    self.L.click(int(b[0] + b[2] // 2), int(b[1] + b[3] // 2))
-                    self.log("点「结算」")
-                    time.sleep(1.2)
-                    continue
             # 商店（秘密交易/桌边服务）：stop_at_shop 时截图返回供布局校准；否则跳过
             if is_shop_screen(t):
                 if stop_at_shop:

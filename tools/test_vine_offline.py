@@ -227,6 +227,55 @@ def check_shop_description_regression():
     print("PASS 商店描述含回合开始时不再卡死")
 
 
+def check_final_prompt_regression():
+    """回归：12 回合后的「红藤尽头」提示页必须先点结算，不能当普通结算狂点空白。"""
+    final_text = ("竞秘成功 | 回合12/12 | [秘密线索]获得 10 | 胜利奖励 3 | "
+                  "剩余出牌次数 2 | 额外线索 5 | 结算 | 红藤尽头")
+
+    class FakeL:
+        def __init__(self):
+            self.mode = "final"
+            self.clicks = []
+
+        def frame(self):
+            return object()
+
+        def text(self, frame=None):
+            if self.mode == "final":
+                return final_text
+            return ("竞秘成功 | 获得道具 8/8 | 可能获得 40000 | 消耗：40 | "
+                    "跳过并退出 | 重新挑战 | 领取奖励")
+
+        def texts(self, frame=None):
+            if self.mode == "final":
+                return [("结算", 0.99, (600, 700, 120, 40))]
+            return []
+
+        def move(self, *a):
+            pass
+
+        def click(self, x, y, *a, **k):
+            self.clicks.append((x, y))
+            if self.mode == "final":
+                self.mode = "result"
+
+    class FakeVine(vine_mod.VineAuto):
+        def __init__(self, live):
+            self.L = live
+            self.g = type("G", (), {"is_foreground": lambda self: True,
+                                    "focus": lambda self: None})()
+            self.log = lambda *a, **k: None
+
+    live = FakeL()
+    v = FakeVine(live)
+    with mock.patch.object(vine_mod.time, "sleep", lambda _s: None):
+        res = v.play(max_steps=20, time_limit=10)
+    check(res.get("stop") == "result", "红藤尽头点结算后进入结算页", res)
+    check(live.clicks == [(660, 720)], "只点红藤尽头页的结算按钮", live.clicks)
+    check((760, 790) not in live.clicks, "不对红藤尽头页狂点空白", live.clicks)
+    print("PASS 红藤尽头页优先结算不再空转")
+
+
 def check(cond, name, detail=""):
     print(("  PASS  " if cond else "  FAIL  ") + name + (f"  -> {detail}" if not cond and detail else ""))
     if not cond:
@@ -328,6 +377,7 @@ def main():
     # 连续对局状态机（离线假页面）
     check_loop_offline()
     check_shop_description_regression()
+    check_final_prompt_regression()
 
     # 手牌识别（需要实机截图；不存在则跳过）
     shot = os.path.join(ROOT, "shots", "redvine_board_0.png")
