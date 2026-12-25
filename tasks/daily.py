@@ -705,16 +705,19 @@ def collect_gacha(a: Actions, dry: bool) -> None:
         if "破幕" in txt and ("限时剧目" in txt or "破幕1次" in txt or "破幕记录" in txt):
             break
     from sc.live import Live
-    from tasks.gacha import GachaScraper, fetch_uid_from_ocr, load_history, merge_records, save_history, format_report
+    from tasks.gacha import (GachaScraper, fetch_uid_from_ocr, format_report, load_history,
+                             merge_records_ex, recognize_new_pulls, save_history)
 
     L = Live(game=a.g)
     scr = GachaScraper(L, log=a.log)
     rows = scr.scrape()
     hist = load_history()
-    hist, added = merge_records(hist, rows, uid=fetch_uid_from_ocr(L))
+    old_count = len(hist.get("records", []))
+    hist, added, new_records = merge_records_ex(hist, rows, uid=fetch_uid_from_ocr(L))
     save_history(hist)
     scr.close_dialog()
     a.log(f"抽卡记录：OCR {len(rows)} 行，新增 {added} 条，共 {len(hist['records'])} 条")
+    a.log(recognize_new_pulls(old_count, new_records)["text"])
     a.log(format_report(hist))
     a.press("esc")
     time.sleep(0.5)

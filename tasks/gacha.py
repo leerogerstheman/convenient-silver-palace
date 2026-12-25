@@ -396,7 +396,7 @@ class GachaScraper:
                     break
         return rows, page, total, ibox, frame
 
-    def next_page(self, prev_page, timeout=9.0):
+    def next_page(self, prev_page, timeout=9.0, attempts=2):
         items = self.L.texts()
         ind = find_page_indicator(items)
         if not ind:
@@ -406,14 +406,25 @@ class GachaScraper:
             return False
         cx = box[0] + box[2] // 2
         cy = box[1] + box[3] // 2
-        self.L.click(cx + NEXT_DX, cy)
-        end = time.time() + timeout
-        while time.time() < end:
-            _stop.check()
-            time.sleep(0.7)
-            ind2 = find_page_indicator(self.L.texts())
-            if ind2 and ind2[0] == page + 1:
+        for attempt in range(attempts):
+            self.L.click(cx + NEXT_DX, cy)
+            end = time.time() + timeout
+            while time.time() < end:
+                _stop.check()
+                time.sleep(0.7)
+                ind2 = find_page_indicator(self.L.texts())
+                if ind2 and ind2[0] == page + 1:
+                    return True
+                if ind2 and ind2[0] != page:
+                    return False  # 跳到了非下一页，避免再次点击越页
+            ind_now = find_page_indicator(self.L.texts())
+            if ind_now and ind_now[0] == page + 1:
                 return True
+            if ind_now and ind_now[0] != page:
+                return False
+            if attempt + 1 < attempts:
+                self.log(f"翻页未响应（停在第 {page}/{total} 页），重试")
+                time.sleep(0.3)
         return False
 
     # -- 一个类型的全部页
@@ -553,11 +564,12 @@ def fix_names(history):
     return fixed
 
 
-def merge_records(history, scraped, uid=""):
-    """合并采集结果（按 key 去重）→ (history, added_count)。
+def merge_records_ex(history, scraped, uid=""):
+    """合并采集结果（按 key 去重）→ (history, added_count, 本次新增记录)。
 
-    十连的同一秒里可能有重复物品（同名同秒），所以相同 (type,name,banner,time)
-    的第 1/2/3… 个出现分别记 n=0/1/2…，key 里带 n 才不会互相吃掉。
+    `merge_records` 的增强版。新增记录保持入库时的 n（同名同秒的第 n 条），
+    可供后续按「同卡池、同秒」聚合以推断单抽/十连。只返回本次新入库的记录，
+    不包含旧存档里已有的记录。
     """
     idx = {}
     for r in history.get("records", []):
@@ -565,6 +577,7 @@ def merge_records(history, scraped, uid=""):
         r["key"] = k
         idx[k] = r
     added = 0
+    new_records = []
     seen_sig = {}
     for r in scraped:
         rec = {
@@ -588,12 +601,135 @@ def merge_records(history, scraped, uid=""):
         rec["first_seen"] = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
         idx[k] = rec
         added += 1
+        new_records.append(rec)
     history["records"] = sorted(idx.values(), key=lambda x: x.get("time", ""), reverse=True)
     history["updated"] = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
     if uid:
         history["uid"] = uid
     fix_names(history)
+    if new_records:
+        # fix_names 可能纠正错字并重新计算 key；过滤掉纠正后与旧记录合并掉的条目。
+        final_keys = {r.get("key") for r in history.get("records", [])}
+        new_records = [r for r in new_records if r.get("key") in final_keys]
+    return history, added, new_records
+
+
+def merge_records(history, scraped, uid=""):
+    """合并采集结果（按 key 去重）→ (history, added_count)。
+
+    十连的同一秒里可能有重复物品（同名同秒），所以相同 (type,name,banner,time)
+    的第 1/2/3… 个出现分别记 n=0/1/2…，key 里带 n 才不会互相吃掉。
+    """
+    history, added, _new_records = merge_records_ex(history, scraped, uid=uid)
     return history, added
+
+
+RARITY_TEXT = {
+    "gold": "金（推断5★）",
+    "purple": "紫（推断4★）",
+    "blue": "蓝（推断3★）",
+    "": "普通",
+}
+
+
+def group_new_pulls(records):
+    """把本次新增记录按「卡池 + 同一秒」分组，推断单抽/十连。
+
+    破幕记录的十连 10 条记录共享同一个时间戳；单抽是一条。按组内条数判断：
+    1 条 → single，10 条 → ten，其余（OCR 漏行 / 同秒多次抽）→ unknown。
+    返回按时间倒序的组：
+      {"time", "banner", "count", "kind": "single"|"ten"|"unknown", "records": [...]}
+    """
+    buckets = {}
+    for r in records or []:
+        time_s = (r.get("time") or "").strip()
+        name = (r.get("name") or "").strip()
+        if not time_s or not name:
+            continue
+        banner = (r.get("banner") or r.get("banner_query") or "").strip()
+        buckets.setdefault((time_s, banner), []).append(r)
+    groups = []
+    for (time_s, banner), rs in buckets.items():
+        count = len(rs)
+        kind = "single" if count == 1 else ("ten" if count == 10 else "unknown")
+        groups.append({
+            "time": time_s,
+            "banner": banner,
+            "count": count,
+            "kind": kind,
+            "records": sorted(rs, key=lambda r: (r.get("type") or "", r.get("name") or "",
+                                                 r.get("n") or 0)),
+        })
+    groups.sort(key=lambda g: (g["time"], g["banner"]), reverse=True)
+    return groups
+
+
+def _pull_item_text(r):
+    typ = r.get("type") or "?"
+    name = r.get("name") or "?"
+    rarity = RARITY_TEXT.get(r.get("color") or "", "普通")
+    return f"{typ} {name}（{rarity}）"
+
+
+def _count_group_kinds(groups):
+    kinds = {"single": 0, "ten": 0, "unknown": 0}
+    for g in groups:
+        k = g.get("kind")
+        kinds[k if k in kinds else "unknown"] += 1
+    return kinds
+
+
+def format_new_pulls(groups, max_groups=60, compact=False):
+    """将 group_new_pulls 的结果转成可读文本。"""
+    if not groups:
+        return ""
+    kinds = _count_group_kinds(groups)
+    total = sum(int(g.get("count") or 0) for g in groups)
+    lines = [
+        f"本次新增识别：{len(groups)} 组 / {total} 条"
+        f"（单抽 {kinds['single']}、十连 {kinds['ten']}、未识别 {kinds['unknown']}）。"
+        "按同卡池、同秒的条数推断；仅基于破幕记录，约 1 小时延迟，不判断是否首次获得："
+    ]
+    for g in groups[:max_groups]:
+        count = int(g.get("count") or 0)
+        kind = g.get("kind")
+        label = {"single": "单抽", "ten": "十连"}.get(kind, "未识别抽数")
+        head = f"{label} · {g.get('time') or '?'} · {g.get('banner') or '未知卡池'}"
+        if compact:
+            names = "、".join(_pull_item_text(r) for r in g.get("records", []))
+            lines.append(f"{head}：{names}")
+        else:
+            lines.append(f"{head}（{count} 条）")
+            for r in g.get("records", []):
+                lines.append("  - " + _pull_item_text(r))
+    if len(groups) > max_groups:
+        lines.append(f"……其余 {len(groups) - max_groups} 组未展开；"
+                     f"完整记录见 {DATA_PATH}")
+    return "\n".join(lines)
+
+
+def recognize_new_pulls(old_record_count, new_records, max_groups=60):
+    """本次刷新相对旧存档的新增识别结果。
+
+    返回 {"mode", "count", "groups", "kinds", "text"}:
+      none      本次没有新增
+      first_sync 旧存档为空，无法区分历史记录与本次抽取，只入库不判断抽数
+      pulls     正常新增；groups 按同池同秒分组，可读取单抽/十连及明细
+    """
+    count = len(new_records or [])
+    if count == 0:
+        return {"mode": "none", "count": 0, "groups": [],
+                "kinds": {"single": 0, "ten": 0, "unknown": 0},
+                "text": "本次刷新未发现新增抽卡记录。"}
+    if int(old_record_count or 0) <= 0:
+        return {"mode": "first_sync", "count": count, "groups": [],
+                "kinds": {"single": 0, "ten": 0, "unknown": 0},
+                "text": f"首次建立抽卡存档：本次入库 {count} 条；"
+                        "缺少旧存档，不推断单抽/十连。"}
+    groups = group_new_pulls(new_records)
+    return {"mode": "pulls", "count": count, "groups": groups,
+            "kinds": _count_group_kinds(groups),
+            "text": format_new_pulls(groups, max_groups=max_groups)}
 
 
 # ------------------------------------------------------------------ 统计
@@ -744,27 +880,55 @@ def export_csv(records, path):
 
 
 # ------------------------------------------------------------------ 入口
-def run_gacha(g=None, banners=BANNERS, max_pages=80, log=None):
-    """采集全部破幕记录并合并进 data/gacha_history.json。返回 (added, history)。"""
+def scan_gacha(g=None, banners=BANNERS, max_pages=80, log=None):
+    """采集破幕记录并做「相对旧存档的新增识别」。
+
+    返回 dict：added / history / new_records / new_groups / new_mode / new_report 等。
+    游戏内破幕记录本身约有 1 小时延迟，且不标记是否首次获得；这里只能根据
+    「同一卡池、同一秒的条数」推断单抽（1 条）或十连（10 条）。
+    """
     log = log or print
+    history = load_history()
+    old_count = len(history.get("records", []))
+
+    def failed(err, message):
+        log(message)
+        return {
+            "added": 0, "history": history, "new_records": [], "new_groups": [],
+            "new_mode": "error", "new_report": message, "new_count": 0,
+            "old_count": old_count, "error": err,
+        }
+
     from sc.live import Live
     L = Live(game=g) if g is not None else Live()
     scraper = GachaScraper(L, log=log)
     if not scraper.in_dialog():
         if not scraper.go_to_pomu():
-            log("不在破幕页，且回不到破幕页（先回到游戏世界再试）")
-            return 0, load_history()
+            return failed("not_on_pomu", "不在破幕页，且回不到破幕页（先回到游戏世界再试）")
         if not scraper.open_dialog():
-            log("没能打开破幕记录对话框")
-            return 0, load_history()
+            return failed("no_record_dialog", "没能打开破幕记录对话框")
     uid = fetch_uid_from_ocr(L)
     rows = scraper.scrape(banners=banners, max_pages=max_pages)
-    history = load_history()
-    history, added = merge_records(history, rows, uid=uid)
+    history, added, new_records = merge_records_ex(history, rows, uid=uid)
     save_history(history)
     scraper.close_dialog()
-    log(f"抽卡记录：本次 OCR {len(rows)} 行，新增 {added} 条，存档共 {len(history['records'])} 条 → {DATA_PATH}")
-    return added, history
+    rec = recognize_new_pulls(old_count, new_records)
+    log(f"抽卡记录：本次 OCR {len(rows)} 行，新增 {added} 条，"
+        f"存档共 {len(history['records'])} 条 → {DATA_PATH}")
+    log(rec["text"])
+    return {
+        "added": added, "history": history, "new_records": new_records,
+        "new_groups": rec["groups"], "new_mode": rec["mode"],
+        "new_report": rec["text"], "new_count": rec["count"],
+        "new_kinds": rec["kinds"],
+        "old_count": old_count, "error": "",
+    }
+
+
+def run_gacha(g=None, banners=BANNERS, max_pages=80, log=None):
+    """兼容旧接口：采集并合并，返回 (added, history)。"""
+    res = scan_gacha(g=g, banners=banners, max_pages=max_pages, log=log)
+    return res["added"], res["history"]
 
 
 def print_report(path=DATA_PATH):

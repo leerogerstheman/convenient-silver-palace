@@ -2,6 +2,20 @@
 
 面向想从源码运行、修改或构建 CSP 的用户。普通使用者请看 [README](../README.md) 和 [USER_GUIDE](USER_GUIDE.md)。
 
+## 2026-12-26 凌晨：破幕记录新增识别
+
+- `tasks/gacha.py`
+  - `merge_records_ex()` 返回 `(history, added, new_records)`；保留每个新增记录的 `n`（同名同秒的第 n 条），经受 `fix_names()` 重新计算 key 后再过滤掉被合并的条目。`merge_records()` 仍返回 `(history, added)`。
+  - `group_new_pulls()` 按 `(time, banner)` 分组：组里 1 条=`single`（单抽），10 条=`ten`（十连），其余=`unknown`；真实历史里确认十连的 10 条记录共享同一秒。
+  - `recognize_new_pulls(old_count, new_records)` 包装分组、汇总和报告：空旧档时 `first_sync` 只入库不推断；本次无新增为 `none`；报告头显示「组数 / 条数（单抽、十连、未识别）」，默认最多展开 60 组。
+  - `scan_gacha()` 是新的详细入口，返回 `new_records` / `new_groups` / `new_mode` / `new_kinds` / `new_report` 等；`run_gacha()` 只是兼容包装，仍返回 `(added, history)`。扫描完成后日志直接打出新增识别结果。
+  - `GachaScraper.next_page()` 增加一次重试；若页码被读成非当前页则不再点击，避免越页。
+- 接入：GUI `do_gacha()` 改调 `scan_gacha()`，成功后在抽卡页顶部显示汇总、明细进日志；`daily.py::collect_gacha()` 改用 `merge_records_ex()` + `recognize_new_pulls()`。GUI 的新增汇总静态文案已加入中英词条。
+- 已知边界（不是 bug）：破幕记录页本身写明查询约有 1 小时延迟；表格只有类型/名称/破幕类型/时间，没有「是否首次获得」，也没有单抽/十连标识。单抽/十连只能是按同池同秒条数推断；一页 OCR 漏掉一条十连会落入「未识别」，不硬判。
+- 实机只读验证（2026-12-26 00:57–00:59，`tools/job_gacha_new_verify.py`；用临时存档副本，正式 `data/gacha_history.json` MD5 前后一致）：旧档 196 条 → 读 247 行 → 新增 55 条 → **46 组（单抽 45、十连 1、未识别 0）**。真实十连：`2026-12-25 00:39:32 · 固定剧目`（10 条，含 咯队长、汀思黎）。验证时限时独白停在 6/7 页，重试一次仍翻不过去（未能确认是页码 OCR 误读还是末页/点击问题），新增识别基于已读取页；正式存档未更新，保留 196 条以便用户下次刷新看到新增。结果 `logs/gacha_new_verify_result.json`。
+- 测试：`tools/test_gacha.py`（merge_ex、同秒分组、单抽/十连/未识别、首次建库、跨池不混、汇总报告）全过；`tools/test_gui_actions_offline.py`（新增汇总渲染）与 `tools/test_gui_i18n_offline.py` 全过；隔离配置下 `tools/test_p0_offline.py` 全过。对当前用户 config 直接跑 P0 仍有既有的 2 条默认值断言（实战锻炼/一阶 vs 配置中的动机分析/auto），与本改动无关。
+- 本次未做自动抽取，也未消耗任何抽卡道具；`daily.py` 的新增识别属于旧 `run_daily` 流程，当前 GUI 新每日计划未包含抽卡。
+
 ## 2026-12-26 凌晨：点击后的等待缩短
 
 - 训练：`Trainer.wait_until` 默认轮询从 0.8s 调到 0.25s；去掉点副本卡片/分类/选阶后没有必要的固定等待，选阶改成直接等标题出现。`goto_todo_lilian` 用 `_click_text_until` 等页签/分类出现即点，合并了原先「等整页 OCR 一次、再 OCR 找字」的两轮。
