@@ -2,6 +2,18 @@
 
 面向想从源码运行、修改或构建 CSP 的用户。普通使用者请看 [README](../README.md) 和 [USER_GUIDE](USER_GUIDE.md)。
 
+## 2026-12-25 上午：红藤小丑牌式策略与采集定位研究
+
+- **红藤**：`tasks/vine.py` 增加 `score5(..., informants=, informant_values=, discards=, plays=, levels=)`、33 项 `INFORMANT_DEFS`、永久成长更新、`plan_shop_actions`；`read_shop_offers` 解析标题/描述/价格，`do_shop` 优先买知情者再买非散证升级；`VineAuto.reset_run` 重置状态；修复商店描述含「弃牌」被误判手牌（`is_hand_buttons`）；
+  - 实机 09:13–09:29 一局第 8 回合成功：6/6、30000、消耗 30、空闲行程 266→236；前半段停在商店后续跑。日志 `logs/elev_job_vine_informant_test.log`、`logs/elev_job_vine_continue.log`。
+  - 新测试在 `tools/test_vine_offline.py`（知情者计分、二进/双射、商店计划、商店文本误判等）。后续仍应力争用最新代码从开局完整跑一局（本次两段之间存在进程重启，续跑时人工 seed 了长风之冠）；购买后的线索滚动动画修正也需要下一局实机复核。
+- **采集**：阅读 BetterGI `AutoPathing`/`AutoTrackPath` 源码，采用「小地图局部定位优先、失败/跳变回退大地图」思路；新增 `GatherCollector._locate_fast` 与 `RouteRunner(fast, recalibrate)`，`run_routes` 可选透传（默认关闭）。原因：实机相机跟随导致 W 世界方向在几分钟内改变，单次标定的长路线会走偏。测试见 `test_gather_offline.py`/`test_routes_offline.py`。
+  - 用 B 站白砂/小罐螺视频帧做地图/小地图 SIFT 反查，确认白砂目标在教堂南区屋顶，小罐螺视频点约 (3585,3705) 不在 Gucia 403 节点中；按该坐标实机从 TP0401 走到 (约 3633,3717)，画面地标相符但 F 无拾取。**未写成预设。**
+  - 09:32–09:44 用新导航走桥前区树篱侧 GM0207/0210/0209/0206/0204：7/7 路径点到达、0/5 拾取（764 秒），排除这些 2D 点可直接按 F；未保存新路线。
+  - 视频评论确认金色=小罐螺；88s 帧金色光点在临河区约 (3585,3705) 的 PHARMACIE 庭院。09:57–10:12 试走 TP0401→该庭院，仅 1/4 个 goto 点到达，在 (3614,3704) 后被墙/花坛挡住（855 秒）；研究脚本收尾的 `Live._to_world` 调用错误导致未截图/F 拾取，不影响导航失败结论。未新增路线。
+  - 详见 `docs/RESEARCH_GATHER.md` 第 0 节、`docs/GATHER_ROUTES_STATUS.md`。
+- **参考**：BetterGI `babalae/better-genshin-impact`（只阅读源码/数据模型，未复制代码）；MaaSilverPalace 的知情者目录（只核对名称/效果语义，未复制 AGPL 代码）。
+
 ## 2026-12-25 夜间实机记录
 
 - **希尔伯特旅馆**：

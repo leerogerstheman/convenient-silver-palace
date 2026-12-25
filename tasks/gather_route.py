@@ -34,11 +34,21 @@ def _log_from(cb):
 
 
 class RouteRunner(GatherCollector):
-    """Follow a recorded route's teleport pin and waypoints in order."""
+    """Follow a recorded route's teleport pin and waypoints in order.
 
-    def __init__(self, live, log=None):
+    ``fast=True`` uses the minimap SIFT localizer for post-move feedback
+    (BetterGI-style frequent mini-map position updates) and falls back to the
+    big map on failure.  ``recalibrate=True`` re-measures the camera-relative
+    W direction before each step, because the game camera slowly turns to
+    follow movement and a many-second straight walk otherwise curves away.
+    Pickup waypoints always use the big-map localizer for the final approach.
+    """
+
+    def __init__(self, live, log=None, fast: bool = False, recalibrate: bool = False):
         super().__init__(live, log=log, need=1, teleport=False, target_ids=None,
                          max_targets=1, region=None)
+        self.fast_position = bool(fast)
+        self.recalibrate_each_step = bool(recalibrate)
 
     def _navigate(self, wp: dict, loc: dict, idx: int, total: int):
         """Closed-loop move to one waypoint.  Returns (reached, loc, reason)."""
@@ -46,19 +56,37 @@ class RouteRunner(GatherCollector):
         tol = float(wp.get("tolerance", 3.0) or 3.0)
         stuck = 0
         reason = ""
+        # Pickup / tight targets are approached using the precise big map.
+        use_fast = (self.fast_position and wp.get("action") != "pickup" and tol >= 5.0)
         dx, dy = wx - loc["x"], wy - loc["y"]
         if math.hypot(dx, dy) <= tol:
             return True, loc, ""
         self._log(tr("路线：前往路径点 {i}/{n} ({x:.1f},{y:.1f})，当前距离 {dist:.1f}",
                      i=idx, n=total, x=wx, y=wy, dist=math.hypot(dx, dy)))
-        for step in range(6):
+        for step in range(8):
             _stop.check()
             dx, dy = wx - loc["x"], wy - loc["y"]
             dist = math.hypot(dx, dy)
             if dist <= tol:
                 return True, loc, ""
+            if self.recalibrate_each_step:
+                # 离目标 8 单位内不再做 1 秒标定（标定本身会移动 10+ 单位，
+                # 在树篱/台阶边会把角色推过目标并来回振荡）；最后几小步沿用
+                # 刚标定过的方向，由闭环位移继续收敛。
+                if dist > 8.0:
+                    cal = self._calibrate_forward(loc)
+                    if cal:
+                        self.vel = cal["vel"]
+                        loc = {"x": cal["to"][0], "y": cal["to"][1]}
+                        dx, dy = wx - loc["x"], wy - loc["y"]
+                        dist = math.hypot(dx, dy)
+                        if dist <= tol:
+                            return True, loc, ""
+                    else:
+                        self._log(tr("路线：本步重标定失败，继续用上次方向"))
             plan = self._move((dx, dy))
-            newloc = self._map_position("route_move_map")
+            newloc = (self._locate_fast((loc["x"], loc["y"]), "route_move_map")
+                      if use_fast else self._map_position("route_move_map"))
             if not newloc:
                 return False, loc, "localize_failed"
             moved = math.hypot(newloc["x"] - loc["x"], newloc["y"] - loc["y"])
@@ -74,7 +102,8 @@ class RouteRunner(GatherCollector):
                     return False, loc, "blocked"
                 self._log(tr("路线：位移很小，尝试带跳（{n}/2）", n=stuck))
                 self._hop(plan)
-                hoploc = self._map_position("route_hop_map")
+                hoploc = (self._locate_fast((loc["x"], loc["y"]), "route_hop_map")
+                          if use_fast else self._map_position("route_hop_map"))
                 if hoploc:
                     loc = hoploc
                     if math.hypot(wx - loc["x"], wy - loc["y"]) <= tol:
@@ -256,7 +285,8 @@ def plan_route(route_id: str, material: str, region: str, source: str = "both",
 
 def run_routes(g=None, route_ids=None, dry: bool = False, log=None, live=None,
                need: int | None = None, collect: bool = True,
-               use_teleport: bool = True) -> dict:
+               use_teleport: bool = True, fast: bool = False,
+               recalibrate: bool = False) -> dict:
     """Execute one or more saved presets in order.
 
     ``route_ids`` may be a single id, a list of ids, or route dicts.  With
@@ -299,8 +329,10 @@ def run_routes(g=None, route_ids=None, dry: bool = False, log=None, live=None,
     for r in routes:
         _stop.check()
         cb(tr("路线：开始预设 {name}", name=routelib.route_name(r, ui_lang)))
-        res = RouteRunner(live_obj, log=cb).run_route(r, need=need, collect=collect,
-                                                      use_teleport=use_teleport)
+        res = RouteRunner(live_obj, log=cb, fast=fast,
+                          recalibrate=recalibrate).run_route(
+                              r, need=need, collect=collect,
+                              use_teleport=use_teleport)
         results.append(res)
     ok = (not load_errors) and all(x.get("ok") for x in results)
     return {"ok": ok, "routes": results, "load_errors": load_errors,

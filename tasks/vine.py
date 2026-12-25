@@ -7,7 +7,7 @@
   * 选中：卡片整体上移 ~50px；抬起集合可直接从白卡顶部 y 判断，不需要 OCR
   * 按钮：弃牌(x≈555,y≈558) / 出牌(x≈983,y≈558)，剩余次数从 OCR 文本 弃牌(n)/出牌(n) 读
   * 牌型/估值：befores 参考规则（族中秘闻/四家族/三二互证/同族/连环/三方/双发/成对/散证）
-只处理牌桌、回合继续、商店跳过（下一回合）、结算页；遇到未知画面会停下并留影，不盲点。
+只处理牌桌、回合继续、商店购买（知情者/非散证牌型升级）、结算页；遇到未知画面会停下并留影，不盲点。
 """
 from __future__ import annotations
 
@@ -55,28 +55,91 @@ SHOP_SLOTS = {
 }
 UPGRADE_RE = re.compile(
     r"提升([\u4e00-\u9fff]{2,4})等级[，,。.]?\+?(\d+)传闻\+?(\d+)可信度")
-# 优先买我们最常用的牌型升级
+# 优先买我们最常用的牌型升级（只作为旧接口的排序参考；实际商店围绕 focus 购买）
 SHOP_PRIORITY = ["同族", "族中秘闻", "四家族", "三二互证", "连环", "三方", "双发", "成对", "散证"]
+DEFAULT_FOCUS = "同族"
+
+# 小丑牌式牌型计分：这里的小数值只有整数，先统一成「筹码 × 可信度」。
+POINTS = {r: (11 if r == "A" else min(RANK_NUM[r], 10)) for r in RANKS}
+FACE_RANKS = {"J", "Q", "K"}
+EVEN_NUMS = {2, 4, 6, 8, 10}
+ODD_NUMS = {14, 3, 5, 7, 9}
+CONTAINS = {
+    "pair": {"成对", "双发", "三方", "三二互证", "四家族"},
+    "two_pair": {"双发", "三二互证"},
+    "triple": {"三方", "三二互证", "四家族"},
+    "full_house": {"三二互证"},
+    "four": {"四家族"},
+    "flush": {"同族", "族中秘闻"},
+    "straight": {"连环", "族中秘闻"},
+}
+
+# 只纳入能确定性计分的知情者。cost 是 OCR 价格失败时的兜底；
+# buy 是综合强度/触发率/价格的购买优先级；未列出的知情者不会自动买。
+# 字段含义（全部是加法，x 系数最后乘）：
+#   face_mult/face_chips    每张计分人物牌
+#   suit_mult {花色: n}     每张该花色计分牌（R=蔷薇 B=雪花 G=羽毛 Y=月牙）
+#   even_mult/odd_chips     每张偶/奇数计分牌
+#   card_chips/card_mult    每张计分牌（储君之冠：未强化牌）
+#   contains_mult/chips/xmult {牌型类别: 数值}，类别见 CONTAINS
+#   non_scoring_chips       每张不计分牌
+#   exact_non_scoring       {刚好n张不计分: +可信度}
+#   min_discards_mult       {剩余弃牌至少n: +可信度}
+#   remaining_discard_chips 每剩余一次弃牌
+#   distinct_chips          计分牌点数全不同（至少2张）
+#   levels_mult/level_chips 全牌型等级和 / 当前牌型等级
+#   informant_mult          每名知情者
+#   retrigger_*             额外触发一次
+#   scaling                 每打出含某类别的牌，永久增长（双射/节律）
+INFORMANT_DEFS = {
+    "首秀": {"cost": 5, "buy": 94, "face_mult": 6},
+    "储君之冠": {"cost": 5, "buy": 96, "card_chips": 3, "card_mult": 2},
+    "公信之冠": {"cost": 6, "buy": 93, "levels_mult": 2},
+    "同乐之冠": {"cost": 4, "buy": 92, "contains_mult": {"flush": 10}},
+    "血亲之冠": {"cost": 4, "buy": 88, "contains_chips": {"flush": 60}},
+    "互斥集": {"cost": 3, "buy": 80, "distinct_chips": 60},
+    "高等教育": {"cost": 5, "buy": 78, "level_chips": 15},
+    "偶数至上": {"cost": 6, "buy": 76, "retrigger_even": 1},
+    "安可": {"cost": 6, "buy": 74, "retrigger_face": 1},
+    "霜雪之冠": {"cost": 5, "buy": 72, "suit_mult": {"B": 3}},
+    "血蔷之冠": {"cost": 5, "buy": 72, "suit_mult": {"R": 3}},
+    "金月之冠": {"cost": 5, "buy": 72, "suit_mult": {"Y": 3}},
+    "长风之冠": {"cost": 5, "buy": 72, "suit_mult": {"G": 3}},
+    "双子之冠": {"cost": 3, "buy": 70, "contains_mult": {"pair": 8}},
+    "二进之冠": {"cost": 4, "buy": 86, "scored_count_mult": {2: 15}},
+    "孪生之冠": {"cost": 3, "buy": 68, "contains_chips": {"pair": 50}},
+    "默契之冠": {"cost": 5, "buy": 54, "contains_chips": {"two_pair": 60}},
+    "众者之冠": {"cost": 4, "buy": 66, "contains_mult": {"triple": 12}},
+    "同谋": {"cost": 4, "buy": 66, "informant_mult": 3, "min_owned": 2},
+    "镜中之冠": {"cost": 5, "buy": 62, "contains_mult": {"two_pair": 10}},
+    "三位之冠": {"cost": 4, "buy": 60, "contains_chips": {"triple": 80}},
+    "上流阶层": {"cost": 4, "buy": 60, "face_chips": 30},
+    "双射之冠": {"cost": 5, "buy": 58, "scaling": {"contains": "pair", "delta": 8, "stat": "mult"}},
+    "偶合之冠": {"cost": 4, "buy": 56, "even_mult": 4},
+    "奇巧之冠": {"cost": 4, "buy": 56, "odd_chips": 31},
+    "节律之冠": {"cost": 5, "buy": 52, "scaling": {"contains": "straight", "delta": 15, "stat": "chips"}},
+    "穷途之冠": {"cost": 5, "buy": 34, "min_discards_mult": {2: 15}},
+    "节俭": {"cost": 5, "buy": 34, "remaining_discard_chips": 25},
+    "最后一战": {"cost": 6, "buy": 36, "last_play_xmult": 3},
+    "亲与爱": {"cost": 6, "buy": 96, "contains_xmult": {"flush": 2}},
+    "顺与从": {"cost": 6, "buy": 92, "contains_xmult": {"straight": 3}},
+    "稳定结构": {"cost": 6, "buy": 12, "exact_non_scoring": {2: 10}},
+    "弃子之冠": {"cost": 3, "buy": 8, "non_scoring_chips": 20},
+}
 
 
-def _norm_rank(tok: str):
-    tok = (tok or "").strip().upper().replace(" ", "")
-    if tok in ("10", "T"):
-        return "T"
-    # 实机 J 的字体细长：常被 OCR 读成 I / L / 1 / 11 / һ / 一（横）等；都不是合法点数（没有点数1）
-    if tok in ("I", "L", "1", "11", "һ", "Һ", "Ι", "一"):
-        return "J"
-    if tok in ("O",):
-        return "Q"
-    if len(tok) == 1 and tok in RANKS:
-        return tok
-    if tok.startswith("10"):
-        return "T"
-    return None
+def hand_categories(kind):
+    """牌型包含关系：成对/双发/三方等是否包含某一类。"""
+    return {cat for cat, kinds in CONTAINS.items() if kind in kinds}
 
 
-def score5(cards, values=None):
-    """5 张可见牌 → (牌型名, 估值, 参与计分的下标)。values=本局牌型估值（含商店升级）。"""
+def score5(cards, values=None, *, informants=None, informant_values=None,
+           discards=0, plays=None, levels=None):
+    """5 张牌 → (牌型, 计分, 计分下标)。values=牌型升级；informants=已知情者名单。
+
+    这是小丑牌式的简化计分：牌型基础筹码 + 逐张牌点数/牌面效果 +
+    知情者加算，最后乘可信度；x 倍率类知情者放在最后。不建模卡牌版本/印记。
+    """
     ranks = [RANK_NUM[c[0]] for c in cards]
     freq = Counter(ranks)
     flush = len(cards) == 5 and len({c[1] for c in cards}) == 1
@@ -105,9 +168,157 @@ def score5(cards, values=None):
         counted = tuple(i for i, n in enumerate(ranks) if freq[n] > 1)
     else:
         counted = tuple(range(len(cards)))
-    base, mult = (values or VALUES)[kind]
-    value = (base + sum(11 if ranks[i] == 14 else min(ranks[i], 10) for i in counted)) * mult
-    return kind, value, counted
+    chips, mult = (values or VALUES)[kind]
+    cats = hand_categories(kind)
+    if isinstance(informants, str):
+        informants = [informants]
+    active = [(n, INFORMANT_DEFS[n]) for n in (informants or []) if n in INFORMANT_DEFS]
+    face_extra = sum(int(e.get("retrigger_face", 0)) for _, e in active)
+    even_extra = sum(int(e.get("retrigger_even", 0)) for _, e in active)
+    odd_extra = sum(int(e.get("retrigger_odd", 0)) for _, e in active)
+    scored_ranks = []
+    # 1) 计分牌逐张结算（点数 + 知情者 per-card；额外触发会把两者再算一遍）
+    for pos in counted:
+        card = cards[pos]
+        rank, suit = card[0], card[1]
+        num = RANK_NUM[rank]
+        scored_ranks.append(num)
+        trig = 1
+        if rank in FACE_RANKS:
+            trig += face_extra
+        if num in EVEN_NUMS:
+            trig += even_extra
+        if num in ODD_NUMS:
+            trig += odd_extra
+        for _ in range(max(1, trig)):
+            chips += POINTS[rank]
+            for _name, eff in active:
+                if rank in FACE_RANKS:
+                    chips += int(eff.get("face_chips", 0))
+                    mult += int(eff.get("face_mult", 0))
+                if num in EVEN_NUMS:
+                    chips += int(eff.get("even_chips", 0))
+                    mult += int(eff.get("even_mult", 0))
+                if num in ODD_NUMS:
+                    chips += int(eff.get("odd_chips", 0))
+                    mult += int(eff.get("odd_mult", 0))
+                mult += int(eff.get("suit_mult", {}).get(suit, 0))
+                chips += int(eff.get("card_chips", 0))
+                mult += int(eff.get("card_mult", 0))
+    non_scoring = len(cards) - len(counted)
+    info_count = len(active)
+    levels = levels or {k: 1 for k in VALUES}
+    xmult = 1.0
+    # 2) 牌型条件 / 全局条件 / 永久成长
+    for name, eff in active:
+        for cat, val in (eff.get("contains_chips") or {}).items():
+            if cat in cats:
+                chips += int(val)
+        for cat, val in (eff.get("contains_mult") or {}).items():
+            if cat in cats:
+                mult += int(val)
+        for cat, val in (eff.get("contains_xmult") or {}).items():
+            if cat in cats:
+                xmult *= float(val)
+        if eff.get("distinct_chips"):
+            if len(scored_ranks) >= 2 and len(set(scored_ranks)) == len(scored_ranks):
+                chips += int(eff["distinct_chips"])
+        if eff.get("non_scoring_chips"):
+            chips += int(eff["non_scoring_chips"]) * non_scoring
+        for exact, val in (eff.get("exact_non_scoring") or {}).items():
+            if non_scoring == int(exact):
+                mult += int(val)
+        for score_count, val in (eff.get("scored_count_mult") or {}).items():
+            if len(counted) == int(score_count):
+                mult += int(val)
+        for th, val in sorted((eff.get("min_discards_mult") or {}).items(), reverse=True):
+            if discards >= int(th):
+                mult += int(val)
+                break
+        if eff.get("remaining_discard_chips"):
+            chips += int(eff["remaining_discard_chips"]) * max(0, int(discards))
+        if eff.get("levels_mult"):
+            mult += int(eff["levels_mult"]) * sum(int(v) for v in levels.values())
+        if eff.get("level_chips"):
+            chips += int(eff["level_chips"]) * int(levels.get(kind, 1))
+        if eff.get("informant_mult"):
+            mult += int(eff["informant_mult"]) * info_count
+        scaling = eff.get("scaling")
+        if scaling and scaling.get("contains") in cats:
+            cur = int((informant_values or {}).get(name, 0))
+            if scaling.get("stat") == "chips":
+                chips += cur
+            else:
+                mult += cur
+        if eff.get("last_play_xmult") and plays == 1:
+            xmult *= float(eff["last_play_xmult"])
+    return kind, int(chips * mult * xmult), counted
+
+
+def scaling_triggered(kind, cards):
+    """本次出牌后需要永久成长的知情者（目前只保留 双射/节律）。"""
+    cats = hand_categories(kind)
+    out = []
+    for name, eff in INFORMANT_DEFS.items():
+        sc = eff.get("scaling")
+        if sc and sc.get("contains") in cats:
+            out.append((name, int(sc.get("delta", 0))))
+    return out
+
+
+def plan_shop_actions(offers, clues, *, focus=DEFAULT_FOCUS, owned=0,
+                      max_informants=5, min_buy=30, upgrade_limit=2):
+    """纯函数：根据商店报价和当前秘密线索，排出要购买的商品。
+
+    优先级：可计分且能触发的知情者 > 牌型升级（focus 优先，散证不买）。
+    每个商品只买一次；金钱/槽位在调用方每次购买后再核对。返回 [(type, offer, score), ...]。
+    """
+    info_cands = []
+    up_cands = []
+    slots = max(0, int(max_informants) - int(owned))
+    for o in offers or []:
+        price = int(o.get("price") or 0)
+        name = o.get("informant")
+        if name and name in INFORMANT_DEFS:
+            d = INFORMANT_DEFS[name]
+            if price and price > clues:
+                continue
+            if int(owned) < int(d.get("min_owned", 0)):
+                continue
+            score = int(d.get("buy", 0))
+            if score >= min_buy:
+                info_cands.append((score, "informant", o))
+        elif o.get("kind") in VALUES and o.get("kind") != "散证":
+            if price and price > clues:
+                continue
+            kind = o["kind"]
+            if kind == focus:
+                score = 70
+            else:
+                score = max(35, 66 - SHOP_PRIORITY.index(kind) * 3)
+            up_cands.append((score, "upgrade", o))
+    info_cands.sort(key=lambda x: -x[0])
+    # 槽位不足时优先买最值钱的知情者；升级除散证外都可买，focus 排最前。
+    up_cands.sort(key=lambda x: -x[0])
+    cands = info_cands[:slots] + up_cands[:max(0, int(upgrade_limit))]
+    cands.sort(key=lambda x: (-x[0], x[1] != "informant"))
+    return [(typ, o, score) for score, typ, o in cands]
+
+
+def _norm_rank(tok: str):
+    tok = (tok or "").strip().upper().replace(" ", "")
+    if tok in ("10", "T"):
+        return "T"
+    # 实机 J 的字体细长：常被 OCR 读成 I / L / 1 / 11 / һ / 一（横）等；都不是合法点数（没有点数1）
+    if tok in ("I", "L", "1", "11", "һ", "Һ", "Ι", "一"):
+        return "J"
+    if tok in ("O",):
+        return "Q"
+    if len(tok) == 1 and tok in RANKS:
+        return tok
+    if tok.startswith("10"):
+        return "T"
+    return None
 
 
 def _discard_keep(cards, ranks, counted):
@@ -136,13 +347,20 @@ def _discard_keep(cards, ranks, counted):
     return list(counted)
 
 
-def choose_action(cards, discards, plays, needed=None, values=None):
-    """返回 ('play'|'discard', 选中的可见牌下标 tuple, 说明)。values 可含本局商店升级。"""
+def choose_action(cards, discards, plays, needed=None, values=None, *, informants=None,
+                  informant_values=None, levels=None):
+    """返回 ('play'|'discard', 选中的可见牌下标 tuple, 说明)。
+
+    values 含本局升级；informants/informant_values 含已知情者，分数会随其增长。
+    """
     if len(cards) < 5:
         raise ValueError("可见手牌不足 5 张")
     best = None
     for ix in itertools.combinations(range(len(cards)), 5):
-        kind, val, counted = score5([cards[i] for i in ix], values=values)
+        kind, val, counted = score5(
+            [cards[i] for i in ix], values=values, informants=informants,
+            informant_values=informant_values, discards=discards, plays=plays,
+            levels=levels)
         item = (val, kind, tuple(ix[i] for i in counted), ix)
         if best is None or item[0] > best[0]:
             best = item
@@ -164,7 +382,9 @@ def choose_action(cards, discards, plays, needed=None, values=None):
         keep = list(counted_pos)
     toss = sorted((i for i in range(len(cards)) if i not in keep), key=lambda i: ranks[i])[:5]
     if not toss:
-        _, _, counted = score5([cards[i] for i in full_ix], values=values)
+        _, _, counted = score5([cards[i] for i in full_ix], values=values, informants=informants,
+                               informant_values=informant_values, discards=discards,
+                               plays=plays, levels=levels)
         return "play", tuple(full_ix), f"{kind} 估分{val}（无牌可弃）"
     return "discard", tuple(toss), f"{kind} 估分{val}<配额{quota}，弃{len(toss)}张"
 
@@ -188,15 +408,43 @@ def parse_counts(text: str):
     return int(md.group(1)), int(mp.group(1))
 
 
+def is_hand_buttons(text: str) -> bool:
+    """当前 OCR 文本是否像牌桌（而不是含“弃牌次数”描述的商店）。
+
+    商店的知情者描述会含「弃牌」「出牌」字样；必须用「下一回合/桌边服务/购买」
+    等商店标志排除，否则 2026-12-25 09:19 实机曾把商店误判为手牌而 hand_fail。
+    """
+    t = text or ""
+    if not ("弃牌" in t or "出牌" in t):
+        return False
+    if "下一回合" in t or "桌边服务" in t or "购买" in t:
+        return False
+    return not any(k in t for k in ("竞秘成功", "竞秘失败", "竞秘胜利",
+                                    "剩余出牌次数", "领取奖励"))
+
+
 class VineAuto:
-    def __init__(self, live, log=print):
+    def __init__(self, live, log=print, focus=DEFAULT_FOCUS):
         self.L = live
         self.g = live.g
         self.log = log
         self._ocr = None
         self.shot_i = 0
-        # 本局牌型估值（含已购商店升级）；每次 --run 新开局重置为基础值
+        # 本局牌型估值（含已购商店升级）；每次新开局重置为基础值
+        self.focus = focus
         self.values = dict(VALUES)
+        self.levels = {k: 1 for k in VALUES}
+        self.informants = []
+        self.info_values = {}
+        self.shop_bought = []
+        self.reset_run()
+
+    def reset_run(self):
+        """新开一局：牌型升级、知情者与永久成长全部清零。"""
+        self.values = dict(VALUES)
+        self.levels = {k: 1 for k in VALUES}
+        self.informants = []
+        self.info_values = {}
         self.shop_bought = []
 
     # ----------------------------------------------------------- OCR 工具
@@ -552,24 +800,73 @@ class VineAuto:
     # ----------------------------------------------------------- 对局
     # ----------------------------------------------------------- 商店（桌边服务）
     def _read_shop_clues(self, frame):
-        """左上角秘密线索数（如 25）。读不到返回 None。"""
-        for box, sc in (((230, 25, 340, 80), 2.5), ((210, 15, 420, 95), 2.0)):
+        """左上角秘密线索数（如 25）。读不到返回 None。
+
+        多个裁切框/缩放投票后取最大值：实机里 19 有时被单次 OCR 漏掉十位读成 5、
+        把 24 读成 2；同一块画面只含这一个计数器时，较大且不超过 300 的读法更可靠。
+        不把 0/5（知情者槽）或商店价格区纳入裁切，避免读到别的数字。
+        """
+        boxes = (
+            ((200, 18, 380, 92), 2.5),
+            ((230, 25, 340, 80), 3.0),
+            ((180, 10, 430, 100), 2.0),
+            ((150, 10, 500, 110), 2.5),
+        )
+        cands = []
+        for box, sc in boxes:
             txt = self._crop_text(frame, *box, scale=sc).replace(" ", "")
-            m = re.search(r"\d{1,3}", txt)
-            if m:
-                return int(m.group())
-        return None
+            for m in re.finditer(r"\d{1,3}", txt):
+                try:
+                    v = int(m.group())
+                except Exception:
+                    continue
+                if 0 <= v <= 300:
+                    cands.append(v)
+        if not cands:
+            return None
+        return max(cands)
+
+    def _ocr_lines(self, frame, box, scale=2.2, min_score=0.2):
+        """给一个带标题/描述的商店格，返回按行 OCR（原始坐标系的相对坐标）。"""
+        try:
+            x0, y0, x1, y1 = [int(v) for v in box]
+            crop = frame[y0:y1, x0:x1]
+            crop = cv2.resize(crop, None, fx=scale, fy=scale, interpolation=cv2.INTER_CUBIC)
+            out = []
+            for txt, sc, b in self._ocr_obj().read(crop, min_score=min_score):
+                t = re.sub(r"\s+", "", txt or "")
+                if not t:
+                    continue
+                out.append({"text": t, "x": b[0] / scale, "y": b[1] / scale,
+                            "w": b[2] / scale, "h": b[3] / scale, "score": sc})
+            out.sort(key=lambda d: (round(d["y"] / 6.0), d["x"]))
+            return out
+        except Exception:
+            return []
 
     def read_shop_offers(self, frame):
-        """读商店：返回 (clues, offers)。每个 offer 含 slot/kind/dchips/dmult/price/point/label/btn。"""
+        """读商店：返回 (clues, offers)。
+
+        offer 含 slot/kind/dchips/dmult/title/informant/price/point/label/btn：
+        升级由「提升XX等级」识别；知情者由标题精确匹配 INFORMANT_DEFS；
+        其余商品（火漆印章等）只记录，不自动买。
+        """
         clues = self._read_shop_clues(frame)
         offers = []
         for slot, reg in SHOP_SLOTS.items():
-            label = self._crop_text(frame, *reg["label"], scale=2.2).replace(" ", "")
+            lines = self._ocr_lines(frame, reg["label"])
+            label = "".join(l["text"] for l in lines)
             m = UPGRADE_RE.search(label)
             kind = m.group(1) if (m and m.group(1) in VALUES) else None
             dchips = int(m.group(2)) if m else 0
             dmult = int(m.group(3)) if m else 0
+            title = ""
+            tops = [l for l in lines if l["y"] <= 42]
+            if tops:
+                title = min(tops, key=lambda l: l["x"])["text"]
+            elif lines:
+                title = lines[0]["text"]
+            informant = title if title in INFORMANT_DEFS else None
             btn = self._crop_text(frame, *reg["btn"], scale=3.0).replace(" ", "")
             if "购买" not in btn:
                 continue
@@ -598,40 +895,51 @@ class VineAuto:
             except Exception:
                 pass
             if price is None:
-                # 数字 OCR 失败时的兜底：当前商店的牌型升级价格都是 3
+                # 数字 OCR 失败时的兜底：升级价 3；知情者用图鉴标价
                 nums = [int(x) for x in re.findall(r"\d+", btn) if 1 <= int(x) <= 99]
                 if nums:
                     price = min(nums)
                 elif kind:
                     price = 3
+                elif informant:
+                    price = int(INFORMANT_DEFS[informant].get("cost", 0) or 0) or None
             offers.append({"slot": slot, "kind": kind, "dchips": dchips, "dmult": dmult,
+                           "title": title, "informant": informant,
                            "price": price, "point": point, "label": label, "btn": btn})
         return clues, offers
 
     def do_shop(self, frame=None):
-        """按牌型升级购买：只买画面明确写出的「提升XX等级，+N传闻+N可信度」；
-        每次购买后核对秘密线索减少；未确认立即停手并留影，绝不重复点。"""
+        """购买知情者/目标牌型升级。
+
+        知情者按 INFORMANT_DEFS 的可计分能力与价格排序购买；牌型升级
+        除散证外都可买，focus 优先；火漆印章等其它商品不自动买。
+        每次购买后核对秘密线索减少；未确认立即停手并留影，绝不重复点。
+        """
         frame = frame if frame is not None else self.L.frame()
         clues_before, offers = self.read_shop_offers(frame)
         if clues_before is None:
             self.log("商店：读不到秘密线索，跳过购买")
             return {"clues_before": None, "clues_after": None, "bought": []}
         summary = ", ".join(
-            f"{o['slot']}:{o['kind'] or '非升级'} {o['price']}线索" for o in offers) or "无"
-        self.log(f"商店：线索 {clues_before}；{summary}")
+            f"{o['slot']}:{o.get('informant') or o['kind'] or '其他'}:{o.get('title') or ''} {o['price']}线索"
+            for o in offers) or "无"
+        self.log(f"商店：线索 {clues_before}，focus={self.focus}，知情者{len(self.informants)}/5；{summary}")
         bought = []
         clues = clues_before
-        cands = [o for o in offers if o["kind"] and o["kind"] in VALUES and o["price"]]
-        cands.sort(key=lambda o: SHOP_PRIORITY.index(o["kind"]) if o["kind"] in SHOP_PRIORITY else 99)
-        for o in cands:
+        actions = plan_shop_actions(offers, clues, focus=self.focus,
+                                    owned=len(self.informants))
+        for typ, o, _score in actions:
             f2 = self.L.frame()
             t2 = self.L.text(f2)
             c2 = self._read_shop_clues(f2)
             if c2 is None:
                 c2 = clues
-            price = int(o["price"] or 3)
-            if c2 < price:
-                self.log(f"商店：线索 {c2} < {price}，跳过 {o['kind']} 升级")
+            price = int(o["price"] or 0)
+            if not price or c2 < price:
+                self.log(f"商店：线索 {c2} < {price}，跳过 {o.get('title') or o.get('kind')}")
+                continue
+            if typ == "informant" and len(self.informants) >= 5:
+                self.log("商店：知情者槽已满，停止买知情者")
                 continue
             if "购买" not in t2 and "桌边服务" not in t2:
                 self.log("商店画面已变化，停止购买")
@@ -640,36 +948,61 @@ class VineAuto:
             c3 = None
             t3 = ""
             dialog_handled = False
-            # 升级动画/结算提示会短暂盖住商店（实测 >0.9s，按钮格短暂变“暂无道具”），
-            # 不能只读一次；按钮只点一次，之后只读画面最多 ~3 秒确认线索扣减。
-            for _ in range(6):
-                time.sleep(0.65)
+            last_low = None
+            # 购买后线索计数器会播放滚动动画；2026-12-25 实机在动画中单次读取曾把
+            # 60-9=51 读成 9、64-10=54 读成 10。等首帧动画结束，并要求连续两次
+            # 读到同一个已扣款值后再认定，避免把中间帧写进状态/日志。
+            for i in range(10):
+                time.sleep(2.0 if i == 0 and not dialog_handled else 0.55)
                 f3 = self.L.frame()
                 t3 = self.L.text(f3)
                 if not dialog_handled and ("确认" in t3 or "确定" in t3) and ("取消" in t3 or "是否" in t3):
                     self._click_exact(f3, ("确认", "确定"))
                     dialog_handled = True
-                    time.sleep(0.5)
+                    last_low = None
+                    time.sleep(2.0)
                     continue
-                c3 = self._read_shop_clues(f3)
-                if c3 is not None and c3 <= c2 - price:
-                    break
+                val = self._read_shop_clues(f3)
+                if val is not None and val <= c2 - price:
+                    if last_low == val:
+                        c3 = val
+                        break
+                    last_low = val
+                elif val is not None:
+                    last_low = None
             if c3 is not None and c3 <= c2 - price:
-                base, mult = self.values.get(o["kind"], VALUES[o["kind"]])
-                self.values[o["kind"]] = (base + o["dchips"], mult + o["dmult"])
-                bought.append({"slot": o["slot"], "kind": o["kind"], "dchips": o["dchips"],
-                               "dmult": o["dmult"], "cost": c2 - c3,
-                               "clues": [c2, c3], "value": self.values[o["kind"]]})
-                self.shop_bought.append(bought[-1])
                 clues = c3
-                self.log(f"商店购买 {o['kind']} 升级 +{o['dchips']}传闻+{o['dmult']}可信度："
-                         f"线索 {c2}→{c3}，估值→{self.values[o['kind']]}")
+                if typ == "informant":
+                    name = o["informant"]
+                    self.informants.append(name)
+                    self.info_values.setdefault(name, 0)
+                    rec = {"slot": o["slot"], "type": "informant", "name": name,
+                           "cost": c2 - c3, "clues": [c2, c3],
+                           "owned": len(self.informants)}
+                    self.log(f"商店购买知情者「{name}」：线索 {c2}→{c3}，"
+                             f"槽 {len(self.informants)}/5，当前已买 {self.informants}")
+                else:
+                    kind = o["kind"]
+                    base, mult = self.values.get(kind, VALUES[kind])
+                    self.values[kind] = (base + o["dchips"], mult + o["dmult"])
+                    self.levels[kind] = self.levels.get(kind, 1) + 1
+                    rec = {"slot": o["slot"], "type": "upgrade", "kind": kind,
+                           "dchips": o["dchips"], "dmult": o["dmult"],
+                           "cost": c2 - c3, "clues": [c2, c3],
+                           "value": self.values[kind], "level": self.levels[kind]}
+                    self.log(f"商店购买 {kind} 升级（Lv{self.levels[kind]}）"
+                             f"+{o['dchips']}传闻+{o['dmult']}可信度："
+                             f"线索 {c2}→{c3}，估值→{self.values[kind]}")
+                bought.append(rec)
+                self.shop_bought.append(rec)
             else:
                 if self._read_shop_clues(self.L.frame()) is None:
                     self._shot(t3, "vine_shop_unverified")
-                self.log(f"商店购买未确认（{o['slot']} {o['kind']}，线索 {c2}→{c3}），停止购买")
+                self.log(f"商店购买未确认（{o['slot']} {o.get('title') or typ}，"
+                         f"线索 {c2}→{c3}），停止购买")
                 break
-        return {"clues_before": clues_before, "clues_after": clues, "bought": bought}
+        return {"clues_before": clues_before, "clues_after": clues,
+                "bought": bought, "informants": list(self.informants)}
 
     def play(self, max_steps=160, time_limit=600, stop_at_shop=False):
         """从竞秘对局/回合开始开始推，直到结算页或未知页面。返回 dict。"""
@@ -721,10 +1054,9 @@ class VineAuto:
             # 不要在每个过渡帧都调用（否则一次发牌动画会卡很久）。
             hand = None
             counts = None
-            # 注意：「剩余出牌次数」也含“出牌”两字（回合结算页），不能当手牌按钮
-            btn_words = (("弃牌" in t or "出牌" in t)
-                         and not any(k in t for k in ("竞秘成功", "竞秘失败", "竞秘胜利",
-                                                       "剩余出牌次数", "领取奖励")))
+            # 注意：「剩余出牌次数」也含“出牌”两字（回合结算页），商店描述也可能
+            # 含“弃牌/出牌”；统一用 is_hand_buttons 排除这些画面。
+            btn_words = is_hand_buttons(t)
             if btn_words:
                 # 选中的牌会被金色高亮，花色/点数 OCR 都会变差（红玫瑰被染成金黄）。
                 # 先点「重置」把所有牌放下再识别，保证每次决策都在未选中的原始牌面上读。
@@ -749,9 +1081,12 @@ class VineAuto:
                         discards, plays = counts
                         needed = parse_needed(t)
                         action, chosen, why = choose_action(
-                            hand["cards"], discards, plays, needed, values=self.values)
+                            hand["cards"], discards, plays, needed, values=self.values,
+                            informants=self.informants, informant_values=self.info_values,
+                            levels=self.levels)
                         self.log(f"[{step}] 手牌={hand['cards']} 已选={hand['raised']} "
-                                 f"出={plays} 弃={discards} 需={needed} → {action} {chosen} ({why})")
+                                 f"出={plays} 弃={discards} 需={needed} "
+                                 f"知情者={self.informants or '无'} → {action} {chosen} ({why})")
                         if not self._select(chosen):
                             self.log("选牌失败，重读")
                             unknown_hits += 1
@@ -761,6 +1096,17 @@ class VineAuto:
                             continue
                         if not self._action_click(action):
                             return {"stop": "no_button", "text": t[:160]}
+                        if action == "play":
+                            # 永久成长知情者（双射之冠等）在本次出牌后 +delta。
+                            try:
+                                played = [hand["cards"][i] for i in chosen]
+                                kind0, _, _ = score5(played, values=self.values)
+                                for nm, delta in scaling_triggered(kind0, played):
+                                    if nm in self.informants:
+                                        self.info_values[nm] = self.info_values.get(nm, 0) + delta
+                                        self.log(f"知情者成长：{nm} +{delta} → {self.info_values[nm]}")
+                            except Exception:
+                                pass
                         transient_since = None
                         time.sleep(1.3)
                         continue
@@ -835,7 +1181,7 @@ class VineAuto:
                     self.L.click(int(b[0] + b[2] // 2), int(b[1] + b[3] // 2))
                 else:
                     self.L.click(950, 780)
-                self.log("商店 → 下一回合（跳过购买）")
+                self.log("商店 → 下一回合")
                 time.sleep(1.4)
                 continue
             # 教学页（标题 + 确定）
@@ -1000,7 +1346,7 @@ class VineAuto:
 
 def run_vine(live, log=print, max_steps=800, time_limit=1200, enter=True,
              claims=1, max_runs=None, exit_world=True):
-    """完整流程：进入红藤 → 挑战/继续 → 自动对局（商店自动买牌型升级）→ 结算领奖（上限 claims 次）→ 退出回世界。
+    """完整流程：进入红藤 → 挑战/继续 → 自动对局（小丑牌式计分；商店优先买知情者/可用升级）→ 结算领奖（上限 claims 次）→ 退出回世界。
 
     claims=0 表示只玩不领；默认 1。领奖消耗 = 结算道具数 ×5 空闲行程（实测 2件=10、4件=20、5件=25）。
     一局约 10~15 分钟（动画已用点空白跳过；OCR 仍是主要耗时）。返回 dict。
@@ -1071,9 +1417,8 @@ def run_vine(live, log=print, max_steps=800, time_limit=1200, enter=True,
                         b = hits[0][-1]
                         v.L.click(int(b[0] + b[2] // 2), int(b[1] + b[3] // 2))
                         log("重新挑战 → 下一局")
-                        # 新一局游戏内升级清零，本地估值也回到基础值
-                        v.values = dict(VALUES)
-                        v.shop_bought = []
+                        # 新一局游戏内升级/知情者清零，本地估值也回到基础值
+                        v.reset_run()
                         time.sleep(1.6)
                         continue
                 log("没有重新挑战按钮，结束")

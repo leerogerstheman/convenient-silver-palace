@@ -2,6 +2,7 @@
 import math
 import os
 import sys
+from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from tasks import gather
@@ -42,6 +43,28 @@ l = left
 rx = d["wd"] * f[0] + d["ad"] * l[0]
 ry = d["wd"] * f[1] + d["ad"] * l[1]
 check(abs(rx - delta[0]) < 1e-6 and abs(ry - delta[1]) < 1e-6, "速度分解可准确还原位移")
+
+# BetterGI 式小地图局部定位：能命中时不用开大地图；识别点跳动过大时回退。
+class _FakeLive:
+    def frame(self):
+        return None
+
+
+g = object.__new__(gather.GatherCollector)
+g.L = _FakeLive()
+g.fixed_region = None
+with mock.patch.object(gather.minimap, "locate",
+                       return_value={"x": 12.0, "y": -3.0, "inliers": 14}):
+    got = g._locate_fast((10.0, 0.0))
+check(got["source"] == "minimap" and got["x"] == 12.0, "小地图定位直接命中")
+g._map_position = lambda debug_name=None: {"x": 99.0, "y": 99.0, "source": "map"}
+with mock.patch.object(gather.minimap, "locate",
+                       return_value={"x": 500.0, "y": 500.0, "inliers": 20}):
+    got = g._locate_fast((0.0, 0.0))
+check(got["source"] == "map", "小地图误跳过大时回退大地图")
+with mock.patch.object(gather.minimap, "locate", return_value=None):
+    got = g._locate_fast((0.0, 0.0))
+check(got["source"] == "map", "小地图无匹配时回退大地图")
 
 pts = gather.load_gather_points()
 check(len(pts) >= 390, f"自带采集点位 {len(pts)} 个")

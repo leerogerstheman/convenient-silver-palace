@@ -20,6 +20,7 @@ import math
 import re
 import time
 
+from sc import minimap
 from sc import stop as _stop
 from sc import worldmap
 
@@ -213,6 +214,27 @@ class GatherCollector:
                     break
                 L.press("esc")
                 time.sleep(0.75)
+
+    def _locate_fast(self, hint, debug_name: str | None = None):
+        """BetterGI 式小地图局部定位；失败回退到开大地图。
+
+        hint 是上一位置 (x,y)。小地图 SIFT 单次约 0.1–0.3 秒，与大地图
+        SIFT 的 ~10 单位误差同一量级，但打开地图本身要 10 秒以上。
+        若识别位置相对 hint 跳动过大（重复纹理误配），直接放弃并回退，
+        避免拿着假坐标继续走。
+        """
+        if hint is not None:
+            try:
+                frame = self.L.frame()
+                mm = minimap.locate(frame, (float(hint[0]), float(hint[1])))
+                if mm and math.hypot(mm["x"] - float(hint[0]),
+                                     mm["y"] - float(hint[1])) <= 120.0:
+                    return {"x": float(mm["x"]), "y": float(mm["y"]),
+                            "inliers": mm.get("inliers"), "source": "minimap",
+                            "region": self.fixed_region}
+            except Exception:  # noqa: BLE001
+                pass
+        return self._map_position(debug_name)
 
     def _calibrate_forward(self, p0):
         """按一个方向键 1.0s 后重新定位，得到当前朝向的 W 速度（Gucia 单位/秒）。

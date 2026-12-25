@@ -150,6 +150,55 @@ def test_fake_route_runner_order():
     assert out2["collected"] == 1 and out2["picked"] == ["A"], out2
 
 
+def test_recalibrate_each_step():
+    """Long routes drift when the camera turns; each step must re-measure W."""
+    _stop.clear()
+
+    class RecalRunner(RouteRunner):
+        def __init__(self):
+            super().__init__(None, log=lambda *a: None, fast=False, recalibrate=True)
+            self.loc = {"x": 0.0, "y": 0.0}
+            self.cal_calls = 0
+
+        def _to_world(self, tries=6):
+            return True
+
+        def _teleport_pin(self, hint):
+            self.loc = {"x": 0.0, "y": 0.0}
+            return {"ok": True, "name": hint.get("pin"), "text": ""}
+
+        def _map_position(self, debug_name=None):
+            return dict(self.loc)
+
+        def _calibrate_forward(self, p0):
+            self.cal_calls += 1
+            return {"vel": (1.0, 0.0), "speed": 1.0, "key": "w",
+                    "from": (self.loc["x"], self.loc["y"]),
+                    "to": (self.loc["x"], self.loc["y"])}
+
+        def _move(self, delta):
+            self.loc = {"x": self.loc["x"] + float(delta[0]),
+                        "y": self.loc["y"] + float(delta[1])}
+            return {"w_sec": 0.0, "a_sec": 0.0, "w_key": "w", "a_key": "a"}
+
+        def _hop(self, plan):
+            return None
+
+        def _pickup(self):
+            return True
+
+    route = {
+        "id": "recal", "name": {"zh": "重标定", "en": "recal"},
+        "teleport": {"pin_id": "TPX", "pos": [0, 0]}, "expected": 1,
+        "waypoints": [{"x": 10.0, "y": 0.0, "action": "pickup",
+                       "target_id": "A", "tolerance": 2.0}],
+    }
+    r = RecalRunner()
+    out = r.run_route(route)
+    assert out["ok"] is True and out["collected"] == 1, out
+    assert r.cal_calls >= 1, r.cal_calls
+
+
 def test_map_pan_helpers():
     # A pin far to the right/below must yield a bounded drag toward center.
     dx, dy = pan_delta_to_center((2500.0, 1500.0))
@@ -182,6 +231,7 @@ if __name__ == "__main__":
     test_gucia_source_joins_korv()
     test_record_route_from_fake_run()
     test_fake_route_runner_order()
+    test_recalibrate_each_step()
     test_map_pan_helpers()
     test_run_routes_dry()
     print("test_routes_offline OK")
