@@ -377,7 +377,8 @@ def test_gacha_filters_import_export():
         store = {"hist": {"uid": "TESTUID", "updated": "2026-12-23 01:00:00", "records": [
             rec("测试角色甲", "角色", "限时剧目", "gold", 1, 1),
             rec("测试动机乙", "动机", "固定剧目", "purple", 2, 2),
-            rec("旧动机丙", "动机", "固定独白", "blue", 24 * 40, 3)]}}
+            rec("旧动机丙", "动机", "固定独白", "blue", 24 * 40, 3),
+            rec("超旧动机丁", "动机", "限时独白", "purple", 24 * 200, 4)]}}
 
         def fake_load(path=None):
             return copy.deepcopy(store["hist"])
@@ -390,17 +391,64 @@ def test_gacha_filters_import_export():
         stack.enter_context(mock.patch.object(gacha, "load_history", fake_load))
         stack.enter_context(mock.patch.object(gacha, "save_history", fake_save))
         w.refresh_gacha()
+        # 默认近 180 天：三条在范围内，200 天前的一条只存档不展示。
         assert w.g_total.val.text() == "3" and w.g_five.val.text() == "1"
-        assert w.g_four.val.text() == "1" and w.g_table.rowCount() == 3
-        w.g_pool.setCurrentIndex(w.g_pool.findData("限时剧目"))
-        assert w.g_total.val.text() == "1"
-        w.g_pool.setCurrentIndex(w.g_pool.findData("all"))
-        w.g_type.setCurrentIndex(w.g_type.findData("动机"))
-        assert w.g_total.val.text() == "2"
-        w.g_type.setCurrentIndex(w.g_type.findData("all"))
+        assert w.g_four.val.text() == "1"
+        assert w._gacha_visible_rows == 3
+        assert w._gacha_visible_sections == ["限时剧目", "固定剧目", "固定独白"], \
+            w._gacha_visible_sections
+        assert w.g_pool == "all" and w.g_pool_btns["all"].isChecked()
+        assert w.g_table.columnCount() == 5
+        heads = [w.g_table.horizontalHeaderItem(c).text() for c in range(5)]
+        assert "类型" not in heads and "名称" in heads, heads
+        # 全部卡池：每个卡池一条分区标题行 + 该池记录，不混成一张流水表。
+        assert w.g_table.rowCount() == 6, w.g_table.rowCount()
+        assert w.g_table.columnSpan(0, 0) == 5
+        assert "限时剧目" in w.g_table.item(0, 0).text(), w.g_table.item(0, 0).text()
+        assert w.g_table.item(1, 1).text() == "测试角色甲"
+        assert "固定剧目" in w.g_table.item(2, 0).text(), w.g_table.item(2, 0).text()
+        assert w.g_table.item(3, 1).text() == "测试动机乙"
+        assert len(w.g_gold_charts) == 3, len(w.g_gold_charts)
+        assert [len(c.items) for c in w.g_gold_charts] == [1, 0, 0]
+        assert w.g_gold_charts[0].items[0].get("time"), "出金图应带日期/时间"
+        assert w.g_pity.val.text() == "分池", w.g_pity.val.text()
+
+        # 卡池页签：选中具体卡池时不显示分区标题，仅显示该池记录与表格行。
+        w.g_pool_btns["限时剧目"].click()
+        assert w.g_pool == "限时剧目" and w.g_pool_btns["限时剧目"].isChecked()
+        assert not w.g_pool_btns["all"].isChecked()
+        assert w.g_total.val.text() == "1" and w.g_table.rowCount() == 1
+        assert w._gacha_visible_sections == ["限时剧目"]
+        assert w.g_pity.val.text() == "0", w.g_pity.val.text()
+        assert len(w.g_gold_charts) == 1 and len(w.g_gold_charts[0].items) == 1
+
+        w.g_pool_btns["all"].click()
+        assert w.g_table.rowCount() == 6 and w.g_total.val.text() == "3"
+
         w.g_range.setCurrentIndex(w.g_range.findData("7"))
-        assert w.g_total.val.text() == "2"
-        w.g_range.setCurrentIndex(w.g_range.findData("all"))
+        assert w.g_range.currentData() == "7"
+        assert w.g_total.val.text() == "2" and w.g_table.rowCount() == 4
+        assert w._gacha_visible_sections == ["限时剧目", "固定剧目"]
+        w.g_range.setCurrentIndex(w.g_range.findData("30"))
+        assert w.g_total.val.text() == "2" and w.g_table.rowCount() == 4
+        w.g_range.setCurrentIndex(w.g_range.findData("180"))
+        assert w.g_total.val.text() == "3" and w.g_table.rowCount() == 6
+        assert w.g_table.item(4, 0).text().startswith("固定独白"), w.g_table.item(4, 0).text()
+
+        w._gacha_last_result = {
+            "new_mode": "pulls", "new_count": 11,
+            "new_kinds": {"single": 1, "ten": 1, "unknown": 0},
+            "new_groups": [
+                {"kind": "single", "banner": "限时剧目", "time": "2026-12-25 12:00:05",
+                 "count": 1, "records": [{"name": "测试角色甲"}]},
+                {"kind": "ten", "banner": "固定剧目", "time": "2026-12-25 12:00:00",
+                 "count": 10, "records": [{"name": f"测试结果{i}"} for i in range(10)]},
+            ],
+        }
+        w._render_gacha_new()
+        new_text = w.g_new.text()
+        assert "单抽" in new_text and "十连" in new_text and "测试角色甲" in new_text, new_text
+        assert "11 条 / 2 组" in new_text, new_text
 
         out_json = os.path.join(TMPDIR, "export.json")
         out_csv = os.path.join(TMPDIR, "export.csv")
@@ -410,7 +458,7 @@ def test_gacha_filters_import_export():
         w.btn_g_json.click()
         w.btn_g_csv.click()
         assert os.path.exists(out_json) and os.path.exists(out_csv)
-        assert len(json.load(open(out_json, encoding="utf-8"))["records"]) == 3
+        assert len(json.load(open(out_json, encoding="utf-8"))["records"]) == 4
         assert "测试角色甲" in open(out_csv, encoding="utf-8-sig").read()
 
         imp = os.path.join(TMPDIR, "import.json")
@@ -420,10 +468,12 @@ def test_gacha_filters_import_export():
         stack.enter_context(mock.patch.object(
             qt_app.QFileDialog, "getOpenFileName", return_value=(imp, "JSON")))
         w.btn_g_import.click()
-        assert len(store["hist"]["records"]) == 4
+        assert len(store["hist"]["records"]) == 5
         assert w.g_total.val.text() == "4"
+        assert w._gacha_visible_sections == ["限时剧目", "限时独白", "固定剧目", "固定独白"]
+        assert w.g_table.rowCount() == 8, w.g_table.rowCount()
     w.close()
-    print("PASS gacha filters/export/import (Starward-style page)")
+    print("PASS gacha banners/time/grouping/export/import")
 
 
 # ------------------------------------------------------------------ settings

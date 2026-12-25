@@ -28,6 +28,7 @@ from PySide6.QtWidgets import (QAbstractItemView, QApplication, QCheckBox, QComb
 from sc import config, i18n, logbus, w32  # noqa: E402
 from sc.game import Game  # noqa: E402
 from sc.i18n import tr as T  # noqa: E402
+from tasks.gacha import BANNERS as GACHA_POOLS  # noqa: E402
 from gui.qt_i18n import localize_widget_tree  # noqa: E402
 
 ASSETS = os.path.join(ROOT, "gui", "assets")
@@ -73,6 +74,15 @@ QPushButton:disabled {{ color: #5b6472; background: rgba(255,255,255,0.03); }}
 QPushButton#Primary {{ background: {GOLD}; color: #17140d; font-weight: 700; border: none; }}
 QPushButton#Primary:hover {{ background: #dcb96f; }}
 QPushButton#Primary:disabled {{ background: rgba(200,162,90,0.25); color: #5b6472; }}
+QPushButton#PoolTab {{
+    background: rgba(255,255,255,0.025); border: 1px solid rgba(255,255,255,0.10);
+    border-radius: 15px; padding: 6px 14px; color: #AEB7C7; font-size: 13px;
+}}
+QPushButton#PoolTab:hover {{ background: rgba(255,255,255,0.08); border-color: rgba(200,162,90,0.42); color: {TEXT}; }}
+QPushButton#PoolTab:checked {{
+    background: rgba(200, 162, 90, 0.18); border-color: rgba(200, 162, 90, 0.72);
+    color: {GOLD}; font-weight: 600;
+}}
 QPushButton#Ghost {{ background: transparent; border: none; color: {MUTED}; padding: 6px 10px; }}
 QPushButton#Ghost:hover {{ color: {TEXT}; background: rgba(255,255,255,0.06); }}
 QPushButton#Nav {{
@@ -128,7 +138,7 @@ QTableWidget {{
 }}
 QTableWidget::item {{ padding: 3px 6px; border: none; }}
 QHeaderView::section {{
-    background: rgba(255, 255, 255, 0.045); color: {MUTED}; border: none;
+    background-color: #151a21; color: {MUTED}; border: none;
     padding: 5px 6px; font-size: 12px; font-weight: 600;
 }}
 QTableCornerButton::section {{ background: transparent; border: none; }}
@@ -190,18 +200,26 @@ class StatCard(QFrame):
 
 
 class GachaChart(QWidget):
-    """Starward 风格出金记录图：每位五星一根横条，长度 = 距上次五星的抽数；虚线为平均。"""
+    """单卡池出金时间线：每根横条 = 距上次五星的抽数，并标注每次出金的时间。"""
+
+    ROW_H = 38
+    TOP = 4
+    BOTTOM = 24
+    LEFT = 196
+    RIGHT = 74
 
     def __init__(self):
         super().__init__()
-        self.setMinimumHeight(170)
-        self.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Expanding)
+        self.setMinimumHeight(90)
+        self.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
         self.items = []
         self.avg = 0.0
 
     def set_data(self, items, avg):
         self.items = list(items or [])
         self.avg = float(avg or 0)
+        h = 90 if not self.items else self.TOP + len(self.items) * self.ROW_H + self.BOTTOM
+        self.setFixedHeight(max(90, h))
         self.update()
 
     def paintEvent(self, e):
@@ -211,15 +229,15 @@ class GachaChart(QWidget):
         if not self.items:
             p.setPen(QColor(MUTED))
             p.setFont(QFont("Microsoft YaHei UI", 10))
-            p.drawText(self.rect(), Qt.AlignCenter, T("还没有金色记录（名字颜色为金色才算 5★）"))
+            p.drawText(self.rect(), Qt.AlignCenter, T("本卡池范围内还没有金色记录（名字颜色为金色才算 5★）"))
             p.end()
             return
-        items = self.items[:12]
-        max_n = max([it.get("since", 1) for it in items] + [int(self.avg or 0), 1])
-        left, right = 148, 74
-        top, bottom = 6, 26
+        items = self.items
+        max_n = max([int(it.get("since") or 0) for it in items] + [int(self.avg or 0), 1])
+        left, right = self.LEFT, self.RIGHT
+        top, bottom = self.TOP, self.BOTTOM
         n = len(items)
-        row_h = max(16, min(36, (h - top - bottom) / n))
+        row_h = self.ROW_H
         bar_x = left
         bar_w = max(40, w - left - right)
         rows_bottom = top + row_h * n
@@ -231,28 +249,34 @@ class GachaChart(QWidget):
             p.drawLine(int(ax), top - 2, int(ax), int(rows_bottom))
             p.setPen(QColor(MUTED))
             p.setFont(QFont("Microsoft YaHei UI", 8))
-            p.drawText(int(ax) - 30, int(rows_bottom + 6), 60, 16, Qt.AlignCenter,
+            p.drawText(int(ax) - 30, int(rows_bottom + 2), 60, 16, Qt.AlignCenter,
                        T("均 {n}", n=f"{self.avg:.0f}"))
         gold_top, gold_bot = QColor("#8a6a2f"), QColor("#E0B85C")
         for i, it in enumerate(items):
             y = top + i * row_h
+            name = str(it.get("name", ""))
             p.setPen(QColor(TEXT))
             p.setFont(QFont("Microsoft YaHei UI", 9))
-            p.drawText(6, int(y), left - 14, int(row_h), Qt.AlignVCenter | Qt.AlignLeft,
-                       str(it.get("name", ""))[:10])
-            bw = max(6, bar_w * (it.get("since", 0) / max_n))
+            p.drawText(6, int(y + 1), left - 14, 20, Qt.AlignVCenter | Qt.AlignLeft, name[:14])
+            when = str(it.get("time", ""))
+            if when:
+                p.setPen(QColor(MUTED))
+                p.setFont(QFont("Microsoft YaHei UI", 8))
+                p.drawText(6, int(y + 18), left - 14, 16, Qt.AlignVCenter | Qt.AlignLeft, when)
+            since = int(it.get("since") or 0)
+            bw = max(6, bar_w * (since / max_n))
             g = QLinearGradient(bar_x, 0, bar_x + bw, 0)
             g.setColorAt(0, gold_top)
             g.setColorAt(1, gold_bot)
             p.setPen(Qt.NoPen)
             p.setBrush(QBrush(g))
-            bh = max(10, int(row_h - 10))
+            bh = max(10, row_h - 18)
             p.drawRoundedRect(int(bar_x), int(y + (row_h - bh) / 2), int(bw), bh, 4, 4)
             p.setPen(QColor(TEXT))
             p.setFont(QFont("Microsoft YaHei UI", 8))
             p.drawText(int(bar_x + bw + 6), int(y), 70, int(row_h),
                        Qt.AlignVCenter | Qt.AlignLeft,
-                       T("抽 {n}", n=it.get("since", 0)))
+                       T("抽 {n}", n=since))
         p.end()
 
 
@@ -1186,38 +1210,45 @@ class MainWindow(QMainWindow):
         self.btn_g_import.clicked.connect(self.import_gacha_json)
         head_row.addWidget(self.btn_g_import)
         v.addLayout(head_row)
-        sub = QLabel(T("抽卡记录仅保存在本机 data/gacha_history.json；布局参考 Starward（统计卡片 / 出金条 / 高星记录 / 明细表）。"))
+        sub = QLabel(T("抽卡记录仅保存在本机 data/gacha_history.json；布局参考 Starward（统计卡片 / 按卡池分区的出金记录 / 高星记录 / 明细表）。"))
         sub.setObjectName("Muted")
         v.addWidget(sub)
-        filt = QHBoxLayout()
-        filt.setSpacing(6)
-        filt.addWidget(QLabel("卡池"))
-        self.g_pool = QComboBox()
-        self.g_pool.addItem("全部卡池", "all")
-        for _b in ("限时剧目", "限时独白", "固定剧目", "固定独白"):
-            self.g_pool.addItem(T(_b), _b)
-        filt.addWidget(self.g_pool)
-        filt.addSpacing(8)
-        filt.addWidget(QLabel("类型"))
-        self.g_type = QComboBox()
-        self.g_type.addItem("全部类型", "all")
-        self.g_type.addItem("角色", "角色")
-        self.g_type.addItem("动机", "动机")
-        filt.addWidget(self.g_type)
-        filt.addSpacing(8)
-        filt.addWidget(QLabel("时间"))
+        self.g_new = QLabel(T("本次新增：刷新后按本地旧存档差异判断单抽/十连（记录页约 1 小时延迟，不判断是否首次获得）。"))
+        self.g_new.setObjectName("Muted")
+        self.g_new.setWordWrap(True)
+        v.addWidget(self.g_new)
+        self._gacha_last_result = None
+
+        tabs = QHBoxLayout()
+        tabs.setSpacing(6)
+        tabs.setContentsMargins(0, 2, 0, 2)
+        self.g_pool_btns: dict[str, QPushButton] = {}
+        self.g_pool = "all"
+        for _p in ("all",) + GACHA_POOLS:
+            label = T("全部卡池") if _p == "all" else T(_p)
+            b = QPushButton(label)
+            b.setObjectName("PoolTab")
+            b.setCheckable(True)
+            b.setCursor(Qt.PointingHandCursor)
+            b.clicked.connect(lambda _=False, p=_p: self._set_gacha_pool(p))
+            tabs.addWidget(b)
+            self.g_pool_btns[_p] = b
+        self.g_pool_btns["all"].setChecked(True)
+        tabs.addStretch(1)
+        tabs.addWidget(QLabel(T("时间")))
         self.g_range = QComboBox()
-        self.g_range.addItem("全部时间", "all")
-        self.g_range.addItem("近 7 天", "7")
-        self.g_range.addItem("近 30 天", "30")
-        filt.addWidget(self.g_range)
-        for c in (self.g_pool, self.g_type, self.g_range):
-            c.currentIndexChanged.connect(lambda _i=0: self.refresh_gacha())
-        filt.addStretch(1)
+        self.g_range.addItem(T("近 7 天"), "7")
+        self.g_range.addItem(T("近 30 天"), "30")
+        self.g_range.addItem(T("近 180 天"), "180")
+        self.g_range.setCurrentIndex(self.g_range.findData("180"))
+        tabs.addWidget(self.g_range)
         self.g_lbl_info = QLabel("")
         self.g_lbl_info.setObjectName("Muted")
-        filt.addWidget(self.g_lbl_info)
-        v.addLayout(filt)
+        tabs.addSpacing(8)
+        tabs.addWidget(self.g_lbl_info)
+        self.g_range.currentIndexChanged.connect(lambda _i=0: self.refresh_gacha())
+        v.addLayout(tabs)
+
         cards = QHBoxLayout()
         cards.setSpacing(8)
         self.g_total = StatCard("总抽数", "—")
@@ -1229,33 +1260,53 @@ class MainWindow(QMainWindow):
         for c in (self.g_total, self.g_five, self.g_four, self.g_avg, self.g_pity, self.g_chars):
             cards.addWidget(c, 1)
         v.addLayout(cards)
+
         mid = QHBoxLayout()
         mid.setSpacing(8)
-        chart_card, cl = self._card("出金记录（每根条 = 距上次五星的抽数）")
-        self.g_chart = GachaChart()
-        cl.addWidget(self.g_chart, 1)
+        chart_card, cl = self._card(T("出金记录（每根条 = 距上次五星的抽数）"))
+        self.g_gold_sections = QVBoxLayout()
+        self.g_gold_sections.setSpacing(10)
+        cl.addLayout(self.g_gold_sections)
+        cl.addStretch(1)
         mid.addWidget(chart_card, 3)
-        side_card, sl = self._card("高星记录（5★ / 4★）")
-        self.g_gold_box = QVBoxLayout()
-        self.g_gold_box.setSpacing(6)
-        sl.addLayout(self.g_gold_box)
+        side_card, sl = self._card(T("高星记录（5★ / 4★）"))
+        self.g_high_hint = QLabel(T("按卡池分区；全部卡池时每池显示最近 1 次 5★ 与 2 次 4★，全部高星见下表。"))
+        self.g_high_hint.setObjectName("Muted")
+        self.g_high_hint.setWordWrap(True)
+        sl.addWidget(self.g_high_hint)
+        self.g_high_box = QVBoxLayout()
+        self.g_high_box.setSpacing(6)
+        sl.addLayout(self.g_high_box)
         sl.addStretch(1)
         mid.addWidget(side_card, 2)
-        v.addLayout(mid, 3)
-        tbl_card, tl = self._card("全部记录")
-        self.g_table = self._table(["时间", "类型", "名称", "卡池", "稀有度", "距上次五星"], stretch_col=2)
+        v.addLayout(mid)
+
+        tbl_card, tl = self._card(T("全部记录"))
+        self.g_table = self._table(["时间", "名称", "卡池", "稀有度", "距上次五星"], stretch_col=1)
         self.g_table.setIconSize(QSize(30, 30))
         self.g_table.verticalHeader().setDefaultSectionSize(36)
-        self.g_table.setMinimumHeight(150)
+        self.g_table.horizontalHeader().setStyleSheet(
+            "QHeaderView::section { background-color: #151a21; color: #AEB7C7;"
+            " border: none; padding: 6px 8px; font-size: 12px; font-weight: 600; }")
+        self.g_table.setFixedHeight(330)
         tl.addWidget(self.g_table)
-        foot = QLabel(T("星级按游戏内名字颜色推断（金 5★ / 紫 4★ / 蓝 3★ / 普通）；「垫 N」= 该卡池内距上一次五星已抽 N 发。来源：游戏内「破幕记录」OCR，约 1 小时延迟。"))
+        foot = QLabel(T("最多显示近 180 天；可按 7 / 30 / 180 天切换。星级按游戏内名字颜色推断（金 5★ / 紫 4★ / 蓝 3★ / 普通）；「垫 N」= 该卡池内距上一次五星已抽 N 发。来源：游戏内「破幕记录」OCR，约 1 小时延迟。四/五星图标为官方立绘/官方卡面（来源见 data/gacha_icons.json），仅本地展示，版权归 Elementa/乐元素 所有。"))
         foot.setObjectName("Muted")
         foot.setWordWrap(True)
         tl.addWidget(foot)
-        v.addWidget(tbl_card, 3)
+        v.addWidget(tbl_card)
+        v.addStretch(1)
         self._gacha_ready = True
         self.refresh_gacha()
-        return w
+        return self._scroll_page(w)
+
+    def _set_gacha_pool(self, pool: str):
+        if pool not in self.g_pool_btns:
+            return
+        self.g_pool = pool
+        for key, btn in self.g_pool_btns.items():
+            btn.setChecked(key == pool)
+        self.refresh_gacha()
 
     def _table(self, headers, stretch_col: int = -1) -> QTableWidget:
         t = QTableWidget(0, len(headers))
@@ -1274,22 +1325,55 @@ class MainWindow(QMainWindow):
         return t
 
     def _gacha_records(self):
+        """按当前卡池页签 + 时间范围取记录；since 始终按完整历史、分卡池计算。"""
+        from datetime import datetime, timedelta
         from tasks import gacha
         hist = gacha.load_history()
         recs = gacha.enrich(hist.get("records", []))
-        pool = self.g_pool.currentData() or "all"
-        typ = self.g_type.currentData() or "all"
-        rng = self.g_range.currentData() or "all"
+        pool = self.g_pool or "all"
+        days = int(self.g_range.currentData() or "180")
+        cutoff = (datetime.now() - timedelta(days=days)).strftime("%Y-%m-%d %H:%M:%S")
+        recs = [r for r in recs if (r.get("time") or "") >= cutoff]
         if pool != "all":
             recs = [r for r in recs if r.get("banner") == pool]
-        if typ != "all":
-            recs = [r for r in recs if r.get("type") == typ]
-        if rng != "all":
-            from datetime import datetime, timedelta
-            days = int(rng)
-            cutoff = (datetime.now() - timedelta(days=days)).strftime("%Y-%m-%d %H:%M:%S")
-            recs = [r for r in recs if (r.get("time") or "") >= cutoff]
-        return hist, recs
+        return hist, recs, days
+
+    @staticmethod
+    def _gacha_pool_pity(rows):
+        """单卡池垫抽：范围内该池距最后一次五星之后的记录数。"""
+        asc = sorted(rows, key=lambda r: (r.get("time", ""), r.get("n", 0)))
+        last = -1
+        for i, r in enumerate(asc):
+            if r.get("color") == "gold":
+                last = i
+        return len(asc) if last < 0 else len(asc) - 1 - last
+
+    def _clear_gacha_layout(self, layout):
+        while layout.count():
+            item = layout.takeAt(0)
+            wg = item.widget()
+            if wg is not None:
+                wg.setParent(None)
+                wg.deleteLater()
+            else:
+                sub = item.layout()
+                if sub is not None:
+                    self._clear_gacha_layout(sub)
+
+    def _gacha_group_head(self, pool, summary):
+        w = QWidget()
+        h = QHBoxLayout(w)
+        h.setContentsMargins(0, 2, 0, 0)
+        h.setSpacing(8)
+        name = QLabel(T(pool))
+        name.setStyleSheet(f"color:{GOLD}; font-size:13px; font-weight:600;")
+        info = QLabel(summary)
+        info.setObjectName("Muted")
+        info.setStyleSheet("font-size:11px;")
+        h.addWidget(name)
+        h.addStretch(1)
+        h.addWidget(info)
+        return w
 
     def _gacha_pm(self, name, w, h):
         try:
@@ -1340,87 +1424,182 @@ class MainWindow(QMainWindow):
         row.addWidget(lab, 1)
         return w
 
+    def _gacha_table_row(self, row, r, colors, gacha):
+        color = r.get("color") or ""
+        rarity = T(gacha.RARITY_LABEL.get(color, "普通"))
+        since = (T("抽 {n}", n=r.get("since", "")) if color == "gold"
+                 else T("垫 {n}", n=r.get("since", "")))
+        vals = [r.get("time", ""), r.get("name", ""), T(r.get("banner", "")), rarity, since]
+        pm = self._gacha_pm(r.get("name", ""), 30, 30)
+        for c, val in enumerate(vals):
+            it = QTableWidgetItem(str(val))
+            if color and c in (1, 3):
+                it.setForeground(QColor(colors.get(color, TEXT)))
+            elif color == "gold":
+                it.setForeground(QColor("#E0B85C"))
+            if c == 1 and pm is not None:
+                it.setIcon(QIcon(pm))
+            self.g_table.setItem(row, c, it)
+
     def refresh_gacha(self):
         if not getattr(self, "_gacha_ready", False):
             return
         try:
             from tasks import gacha
-            hist, recs = self._gacha_records()
+            hist, recs, days = self._gacha_records()
         except Exception as e:  # noqa: BLE001
             self.log(f"读取抽卡记录失败：{e}", "err")
             return
+        pool = self.g_pool or "all"
+        by_pool = {b: [r for r in recs if r.get("banner") == b] for b in GACHA_POOLS}
+        active = [b for b in GACHA_POOLS if by_pool[b]] if pool == "all" else [pool]
         total = len(recs)
+        self._gacha_visible_rows = total
+        self._gacha_visible_sections = active
         gold = [r for r in recs if r.get("color") == "gold"]
         purple = [r for r in recs if r.get("color") == "purple"]
         chars = [r for r in recs if r.get("type") == "角色"]
-        self.g_total.set(str(total), T("存档共 {n} 条", n=len(hist.get("records", []))))
+        self.g_total.set(str(total), T("存档共 {n} 条 · 近 {d} 天",
+                                      n=len(hist.get("records", [])), d=days))
         self.g_five.set(str(len(gold)), T("按名字颜色推断"))
         self.g_four.set(str(len(purple)), T("按名字颜色推断"))
         if gold:
             self.g_avg.set(f"{total / len(gold):.1f}", T("抽 / 金"))
         else:
             self.g_avg.set("—", T("暂无金色记录"))
-        asc = sorted(recs, key=lambda r: (r.get("time", ""), r.get("n", 0)))
-        last_gold = None
-        for i, r in enumerate(asc):
-            if r.get("color") == "gold":
-                last_gold = i
-        pity = len(asc) if last_gold is None else len(asc) - 1 - last_gold
-        self.g_pity.set(str(pity), T("筛选范围内距上次金"))
+        if pool == "all":
+            self.g_pity.set(T("分池"), T("各池独立计算，见出金记录"))
+        else:
+            self.g_pity.set(str(self._gacha_pool_pity(by_pool[pool])), T("本卡池距上次五星"))
         self.g_chars.set(str(len(chars)), T("角色记录数"))
-        self.g_lbl_info.setText(T("存档更新：{t} · 显示 {n} 条",
-                                  t=hist.get("updated") or "—", n=total))
-        self.g_chart.set_data(gold, (total / len(gold)) if gold else 0.0)
-        while self.g_gold_box.count():
-            it = self.g_gold_box.takeAt(0)
-            wg = it.widget()
-            if wg is not None:
-                wg.deleteLater()
-        gold_sorted = sorted(gold, key=lambda r: r.get("time", ""), reverse=True)
-        purple_sorted = sorted(purple, key=lambda r: r.get("time", ""), reverse=True)
-        if not gold_sorted and not purple_sorted:
+        self.g_lbl_info.setText(T("更新 {t} · {n} 条",
+                                  t=(hist.get("updated") or "—")[:16], n=total))
+        self.g_high_hint.setText(
+            T("按卡池分区；全部卡池时每池显示最近 1 次 5★ 与 2 次 4★，全部高星见下表。")
+            if pool == "all" else
+            T("本池显示最近 2 次 5★ 与 3 次 4★，全部高星见下表。"))
+
+        # 出金记录：按卡池分段，每段独立平均线；每行标出金日期。
+        self._clear_gacha_layout(self.g_gold_sections)
+        charts = []
+        if not recs:
+            lab = QLabel(T("近 {d} 天没有抽卡记录。", d=days))
+            lab.setObjectName("Muted")
+            lab.setWordWrap(True)
+            self.g_gold_sections.addWidget(lab)
+        else:
+            for b in active:
+                rows = by_pool[b]
+                golds = [r for r in rows if r.get("color") == "gold"]
+                purples = [r for r in rows if r.get("color") == "purple"]
+                avg = (len(rows) / len(golds)) if golds else 0.0
+                summary = T("{n} 条 · 5★ {g} · 4★ {p} · 均 {avg} 抽 · 垫 {pity}",
+                            n=len(rows), g=len(golds), p=len(purples),
+                            avg=(f"{avg:.1f}" if golds else "—"),
+                            pity=self._gacha_pool_pity(rows))
+                self.g_gold_sections.addWidget(self._gacha_group_head(b, summary))
+                chart = GachaChart()
+                chart.set_data(golds, avg)
+                self.g_gold_sections.addWidget(chart)
+                charts.append(chart)
+        self.g_gold_charts = charts
+
+        # 高星记录：同样按卡池分段，避免不同池的五星/四星混排。
+        self._clear_gacha_layout(self.g_high_box)
+        if not gold and not purple:
             lab = QLabel(T("还没有四/五星记录。\n金色/紫色按游戏内名字颜色推断。"))
             lab.setObjectName("Muted")
             lab.setWordWrap(True)
-            self.g_gold_box.addWidget(lab)
+            self.g_high_box.addWidget(lab)
         else:
-            if gold_sorted:
-                for r in gold_sorted[:2]:
-                    self.g_gold_box.addWidget(self._gacha_rare_row(r, 64, "#E0B85C", "★★★★★"))
-            else:
-                lab = QLabel(T("暂无五星记录"))
-                lab.setObjectName("Muted")
-                self.g_gold_box.addWidget(lab)
-            if purple_sorted:
-                head = QLabel(T("最近四星（共 {n} 条）", n=len(purple_sorted)))
-                head.setObjectName("Muted")
-                self.g_gold_box.addWidget(head)
-                for r in purple_sorted[:3]:
-                    self.g_gold_box.addWidget(self._gacha_rare_row(r, 36, "#B58BE0", "★★★★"))
-                if len(purple_sorted) > 3:
-                    more = QLabel(T("其余 {n} 条见图标表格 ↓", n=len(purple_sorted) - 3))
-                    more.setObjectName("Muted")
-                    self.g_gold_box.addWidget(more)
+            gold_limit = 1 if pool == "all" else 2
+            purple_limit = 2 if pool == "all" else 3
+            for b in active:
+                rows = by_pool[b]
+                golds = [r for r in rows if r.get("color") == "gold"]
+                purples = [r for r in rows if r.get("color") == "purple"]
+                if not golds and not purples:
+                    continue
+                summary = T("5★ {g} · 4★ {p}", g=len(golds), p=len(purples))
+                self.g_high_box.addWidget(self._gacha_group_head(b, summary))
+                for r in golds[:gold_limit]:
+                    self.g_high_box.addWidget(self._gacha_rare_row(r, 64, "#E0B85C", "★★★★★"))
+                for r in purples[:purple_limit]:
+                    self.g_high_box.addWidget(self._gacha_rare_row(r, 36, "#B58BE0", "★★★★"))
+
+        # 明细表：全部卡池时先插入卡池分区标题行；单池页签只列该池。
         colors = {"gold": "#E0B85C", "purple": "#B58BE0", "blue": "#5AC8FA"}
+        self.g_table.clearSpans()
         self.g_table.setRowCount(0)
-        self.g_table.setRowCount(total)
-        for i, r in enumerate(recs):
-            color = r.get("color") or ""
-            rarity = T(gacha.RARITY_LABEL.get(color, "普通"))
-            since = (T("抽 {n}", n=r.get("since", "")) if color == "gold"
-                     else T("垫 {n}", n=r.get("since", "")))
-            vals = [r.get("time", ""), T(r.get("type", "")), r.get("name", ""),
-                    T(r.get("banner", "")), rarity, since]
-            pm = self._gacha_pm(r.get("name", ""), 30, 30)
-            for c, val in enumerate(vals):
-                it = QTableWidgetItem(str(val))
-                if color and c in (2, 4):
-                    it.setForeground(QColor(colors.get(color, TEXT)))
-                elif color == "gold":
-                    it.setForeground(QColor("#E0B85C"))
-                if c == 2 and pm is not None:
-                    it.setIcon(QIcon(pm))
-                self.g_table.setItem(i, c, it)
+        if pool == "all":
+            sections = [b for b in active if by_pool[b]]
+            n_rows = sum(len(by_pool[b]) for b in sections) + len(sections)
+            self.g_table.setRowCount(n_rows)
+            row = 0
+            for b in sections:
+                rows = by_pool[b]
+                golds = [r for r in rows if r.get("color") == "gold"]
+                purples = [r for r in rows if r.get("color") == "purple"]
+                label = (f"{T(b)}  ·  {T('{n} 条', n=len(rows))}"
+                         f"  ·  5★ {len(golds)}  ·  4★ {len(purples)}")
+                head = QTableWidgetItem(label)
+                head.setFlags(Qt.ItemIsEnabled)
+                head.setForeground(QColor(GOLD))
+                head.setBackground(QColor(200, 162, 90, 30))
+                font = head.font()
+                font.setBold(True)
+                head.setFont(font)
+                self.g_table.setItem(row, 0, head)
+                self.g_table.setSpan(row, 0, 1, self.g_table.columnCount())
+                self.g_table.setRowHeight(row, 36)
+                row += 1
+                for r in rows:
+                    self._gacha_table_row(row, r, colors, gacha)
+                    row += 1
+        else:
+            self.g_table.setRowCount(len(recs))
+            for i, r in enumerate(recs):
+                self._gacha_table_row(i, r, colors, gacha)
+        self._render_gacha_new()
+
+    def _render_gacha_new(self):
+        """把最近一次「刷新记录」识别出的新增抽卡显示在抽卡页顶部。"""
+        res = getattr(self, "_gacha_last_result", None)
+        if not res:
+            self.g_new.setText(T("本次新增：刷新后按本地旧存档差异判断单抽/十连（记录页约 1 小时延迟，不判断是否首次获得）。"))
+            return
+        mode = res.get("new_mode")
+        if mode == "error":
+            self.g_new.setText(T("本次刷新未完成，没有识别新增记录。"))
+            return
+        count = int(res.get("new_count") or len(res.get("new_records") or []))
+        if mode == "none":
+            self.g_new.setText(T("本次刷新没有发现新增抽卡记录。"))
+            return
+        if mode == "first_sync":
+            self.g_new.setText(T("首次建立抽卡存档：本次入库 {n} 条；不判断单抽/十连。", n=count))
+            return
+        groups = res.get("new_groups") or []
+        kinds = res.get("new_kinds") or {}
+        if not kinds:
+            kinds = {"single": sum(1 for g in groups if g.get("kind") == "single"),
+                     "ten": sum(1 for g in groups if g.get("kind") == "ten"),
+                     "unknown": sum(1 for g in groups if g.get("kind") not in ("single", "ten"))}
+        total = int(res.get("new_count") or count)
+        line = T("本次新增：{n} 条 / {g} 组（单抽 {s}、十连 {t}、未识别 {u}）。",
+                 n=total, g=len(groups), s=kinds.get("single", 0),
+                 t=kinds.get("ten", 0), u=kinds.get("unknown", 0))
+        recent = []
+        for g in groups[:2]:
+            label = {"single": T("单抽"), "ten": T("十连")}.get(g.get("kind"), T("未识别"))
+            names = "、".join(str(r.get("name") or "?") for r in g.get("records", []))
+            ambient = f"{T(g.get('banner') or '')} {str(g.get('time') or '')[5:16]}".strip()
+            recent.append(f"{label}: {names} ({ambient})")
+        if recent:
+            line += "\n" + "；".join(recent)
+        if len(groups) > 2:
+            line += T("；另有 {n} 组见日志", n=len(groups) - 2)
+        self.g_new.setText(line)
 
     def do_gacha(self):
         g = self._game()
@@ -1432,9 +1611,10 @@ class MainWindow(QMainWindow):
             return
 
         def task():
-            from tasks.gacha import run_gacha, format_report
-            added, hist = run_gacha(g, log=self._log_any)
-            self.log(format_report(hist), "ok")
+            from tasks.gacha import format_report, scan_gacha
+            res = scan_gacha(g, log=self._log_any)
+            self._gacha_last_result = res
+            self.log(format_report(res["history"]), "ok")
             self.bridge.gacha.emit()
 
         self.run_bg("破幕记录", task)

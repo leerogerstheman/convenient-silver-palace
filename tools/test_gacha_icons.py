@@ -51,6 +51,9 @@ else:
     print(f"  ok   本地抽卡存档的 {len(rare_names)} 个高星名称都能找到图标")
 check(gacha.icon_path("尔阁") and gacha.icon_path("咯队长") and gacha.icon_path("石中流火之谜")
       and gacha.icon_path("心跳率之谜"), "别名/动机图标解析")
+check(gacha.icon_path("劳伦") and gacha.icon_path("劳伦警长")
+      and gacha.icon_path("骑士精神之谜") and gacha.icon_path("青春期之谜"),
+      "补全的高星图片：劳伦别名 / 骑士精神之谜 / 青春期之谜")
 check(gacha.icon_path("不存在的记录") is None, "未知名字返回 None（GUI 退回文字卡）")
 for n in rare_names:
     p = gacha.icon_path(n)

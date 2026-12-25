@@ -2,6 +2,21 @@
 
 面向想从源码运行、修改或构建 CSP 的用户。普通使用者请看 [README](../README.md) 和 [USER_GUIDE](USER_GUIDE.md)。
 
+## 2026-12-26 凌晨：抽卡页按卡池分区、补高高星素材
+
+- `gui/qt_app.py`
+  - 卡池下拉框改为 5 个可选中页签（`全部卡池` + `tasks.gacha.BANNERS` 的四池）；当前值存在 `self.g_pool`，页签在 `self.g_pool_btns`。卡池顺序直接复用 `gacha.BANNERS`，新增池时只在采集端改一处。
+  - 移除 `g_type` 和「类型」列；`self.g_range` 改为 `7 / 30 / 180` 天，默认 180。`_gacha_records()` 返回 `(hist, recs, days)`；先对完整历史 `gacha.enrich()` 再截时间，所以出金条的 `since` 仍按完整池历史计算，不被时间窗截断。
+  - `refresh_gacha()` 统一按 `banner` 分组：全部卡池时只取有记录的池，出金区每组一个 `GachaChart`，高星区每组一个标题 + 最近高星，明细表在有记录的池前插入跨列的分区标题行；单池页签不再插入标题行。
+  - `GachaChart` 去掉最多 12 行的限制，按行数动态定高；每行第一行显示名称、第二行显示出金日期时间；平均线/均值改为每池独立。
+  - 全部卡池时 `g_pity` 显示「分池」，避免把不同池的垫抽误相加；各池实际垫抽在出金段头与明细里。单池页签仍显示数值。
+  - 页面内容超过窗口高度，`_page_gacha()` 现在返回 `_scroll_page()` 滚动页；明细表固定约 330px 高并在表内滚动，表头在离屏渲染下也使用不透明的 `#151a21`。
+  - 新增 `_set_gacha_pool()`、`_gacha_pool_pity()`、`_clear_gacha_layout()`、`_gacha_group_head()`、`_gacha_table_row()` 供页签与分组刷新复用。
+  - 新增页签、分组、180 天、出金日期等中英词条在 `sc/i18n_catalog.py`。
+- 素材：`data/gacha_icons.json` 增加 `劳伦 -> char_laolun.jpg`、`骑士精神之谜 -> motive_qishijingshen.jpg`、`青春期之谜 -> motive_qingchunqi.jpg`，并记录 B 站官方视频来源；`tools/prepare_gacha_icons.py` 把四个动机卡面统一成 `MOTIVE_SOURCES` 配置（显示名、输出文件、封面 URL、裁剪框），再生成 128px JPEG。
+- 测试：`tools/test_gacha_icons.py` 增加上述名字的解析断言；`tools/test_gui_actions_offline.py` 覆盖 5 页签、全部卡池的分区标题行（含 `columnSpan`）、单池无标题行、180 天截止（200 天前的记录只存不显示）、时间筛选、出金图分池和每池垫抽。`tools/preview_gacha_ui.py` 用离屏渲染生成 1600×1050 截图，检查全部卡池和单池布局。
+- 边界：180 天限制只作用于抽卡页显示/统计，`data/gacha_history.json`、JSON/CSV 导出仍保留全部历史；`type` 字段只是不再显示。素材是官方公开物料，版权归 Elementa/乐元素 所有，仅本地展示。
+
 ## 2026-12-26 凌晨：破幕记录新增识别
 
 - `tasks/gacha.py`

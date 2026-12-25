@@ -233,6 +233,38 @@ EN: dict[str, str] = {
     "固定剧目": "Standard Play", "固定独白": "Standard Monologue",
     "全部类型": "All types", "角色": "Character", "动机": "Motif",
     "全部时间": "All time", "近 7 天": "Last 7 days", "近 30 天": "Last 30 days",
+    "近 180 天": "Last 180 days",
+    "抽卡记录仅保存在本机 data/gacha_history.json；布局参考 Starward（统计卡片 / 按卡池分区的出金记录 / 高星记录 / 明细表）。":
+        "Pull history is stored only in local data/gacha_history.json; layout follows Starward "
+        "(stat cards / 5★ history grouped by banner / high-rarity records / table).",
+    "出金记录（按卡池分区；每根条 = 距上次五星的抽数）":
+        "5★ history (grouped by banner; each bar = pulls since the previous 5★)",
+    "按卡池分区；全部卡池时每池显示最近 1 次 5★ 与 2 次 4★，全部高星见下表。":
+        "Grouped by banner; with All banners, each banner shows its latest 5★ and 2 latest 4★. "
+        "All high-rarity records are in the table below.",
+    "本池显示最近 2 次 5★ 与 3 次 4★，全部高星见下表。":
+        "This banner shows its latest 2 5★ and 3 latest 4★; all high-rarity records are in the table below.",
+    "全部记录（按卡池分区）": "All records (grouped by banner)",
+    "存档共 {n} 条 · 近 {d} 天": "{n} records in save · last {d} days",
+    "更新 {t} · {n} 条": "Updated {t} · {n} records",
+    "分池": "Per banner",
+    "各池独立计算，见出金记录": "Calculated separately per banner; see 5★ history",
+    "本卡池距上次五星": "Pulls since last 5★ on this banner",
+    "存档更新：{t} · 显示 {n} 条 · 近 {d} 天":
+        "Save updated: {t} · Showing {n} · last {d} days",
+    "近 {d} 天没有抽卡记录。": "No pull records in the last {d} days.",
+    "{n} 条 · 5★ {g} · 4★ {p} · 均 {avg} 抽 · 垫 {pity}":
+        "{n} records · 5★ {g} · 4★ {p} · avg {avg} pulls · pity {pity}",
+    "{n} 条": "{n} records",
+    "本卡池范围内还没有金色记录（名字颜色为金色才算 5★）":
+        "No 5★ records in this banner for this period (only gold names count as 5★)",
+    "最多显示近 180 天；可按 7 / 30 / 180 天切换。星级按游戏内名字颜色推断（金 5★ / 紫 4★ / 蓝 3★ / 普通）；"
+    "「垫 N」= 该卡池内距上一次五星已抽 N 发。来源：游戏内「破幕记录」OCR，约 1 小时延迟。"
+    "四/五星图标为官方立绘/官方卡面（来源见 data/gacha_icons.json），仅本地展示，版权归 Elementa/乐元素 所有。":
+        "At most the last 180 days are shown; switch between 7 / 30 / 180 days. "
+        "Rarity is inferred from the in-game name color (gold 5★ / purple 4★ / blue 3★ / normal). "
+        "\"Pity N\" = pulls since the last 5★ on that banner. Source: in-game Revelation records OCR, about 1 hour delayed. "
+        "4★/5★ icons are official art (see data/gacha_icons.json), shown locally only; copyright Elementa / 乐元素.",
     "总抽数": "Total pulls", "五星（金）": "5★ (gold)", "四星（紫）": "4★ (purple)",
     "平均出金": "Avg. pulls per 5★", "当前垫抽": "Current pity", "角色数量": "Characters",
     "出金记录（每根条 = 距上次五星的抽数）": "5★ history (each bar = pulls since the previous 5★)",
@@ -261,6 +293,20 @@ EN: dict[str, str] = {
         "\"Pity N\" = pulls since the last 5★ on that banner. Source: in-game Revelation records OCR, about 1 hour delayed. "
         "4★/5★ icons are official art (see data/gacha_icons.json), shown locally only; copyright Elementa / 乐元素.",
     "读取抽卡记录失败：": "Failed to read pull history: ",
+    "本次新增：刷新后按本地旧存档差异判断单抽/十连（记录页约 1 小时延迟，不判断是否首次获得）。":
+        "New this refresh: compared with the previous local archive to identify single/ten-pulls "
+        "(the in-game record page is about 1 hour delayed and does not mark first-time ownership).",
+    "本次新增：": "New this refresh: ",
+    "本次新增：{n} 条 / {g} 组（单抽 {s}、十连 {t}、未识别 {u}）。":
+        "New this refresh: {n} records / {g} groups "
+        "(single {s}, ten-pull {t}, unrecognized {u}).",
+    "本次刷新未完成，没有识别新增记录。": "This refresh did not finish; no new pulls were identified.",
+    "本次刷新没有发现新增抽卡记录。": "No new pull records were found in this refresh.",
+    "首次建立抽卡存档：本次入库 {n} 条；不判断单抽/十连。":
+        "First pull-history archive: {n} records imported; single/ten-pull is not inferred.",
+    "单抽": "Single pull",
+    "十连": "Ten-pull",
+    "；另有 {n} 组见日志": "; {n} more groups are in the log",
     # ---------------- logs/settings shared
     "项目目录：": "Project folder: ",
     "截图与临时文件：shots\\（旧截图按保留天数自动清理）；日志与报告：logs\\；模板：templates\\":

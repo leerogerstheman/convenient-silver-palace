@@ -2,14 +2,17 @@
   "source": {
     "characters": "https://www.eryou-wiki.com/baiyin/codex.html（立绘版权归 Elementa/乐元素 所有）",
     "石中流火之谜": "https://www.taptap.cn/moment/880752629909556957",
-    "心跳率之谜": "https://www.bilibili.com/video/BV1iWx962Eig"
+    "心跳率之谜": "https://www.bilibili.com/video/BV1iWx962Eig",
+    "骑士精神之谜": "https://www.bilibili.com/video/BV1qKxe64EpK",
+    "青春期之谜": "https://www.bilibili.com/video/BV1rByhzXEZm"
   },
   "note": "官方公开物料，内置仅供本地助手抽卡记录页展示；版权归 Elementa/乐元素 所有。缺失名字自动退回文字卡片。",
-  "updated": "2026-12-19",
+  "updated": "2026-12-26",
   "icons": {
     "侦探": "char_detective_f.jpg",
     "侦探（女）": "char_detective_f.jpg",
     "侦探（男）": "char_detective_m.jpg",
+    "劳伦": "char_laolun.jpg",
     "劳伦警长": "char_laolun.jpg",
     "古科": "char_guke.jpg",
     "咯噔队长": "char_gedeng.jpg",
@@ -32,7 +35,9 @@
     "边沁": "char_bianqin.jpg",
     "阿芙": "char_afu.jpg",
     "阿芙女仆": "char_afu.jpg",
+    "青春期之谜": "motive_qingchunqi.jpg",
     "馨西亚二世": "char_xinxiya.jpg",
-    "馨西亚二世·千金": "char_xinxiya.jpg"
+    "馨西亚二世·千金": "char_xinxiya.jpg",
+    "骑士精神之谜": "motive_qishijingshen.jpg"
   }
 }
