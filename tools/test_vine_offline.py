@@ -1,13 +1,169 @@
 """红藤秘弈离线测试：牌型估值、决策、OCR 行解析、手牌识别（实机截图）。"""
 import os
 import sys
+from unittest import mock
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 
+import tasks.vine as vine_mod  # noqa: E402
 from tasks.vine import (  # noqa: E402
-    INFORMANT_DEFS, VineAuto, choose_action, is_hand_buttons, parse_counts,
-    parse_needed, plan_shop_actions, score5)
+    INFORMANT_DEFS, VineAuto, choose_action, is_hand_buttons, is_result_page,
+    parse_counts, parse_needed, plan_shop_actions, run_vine, score5)
+
+
+class _FakeLoopLive:
+    """离线模拟红藤连续对局页面（不点击真实游戏）。"""
+
+    def __init__(self, idle=60, mode="confirm", claim_fail=None):
+        self.cur = "Alt | 功能轮盘Tab | 召唤马匹"
+        self.idle = idle
+        self.mode = mode
+        self.claim_fail = claim_fail
+        self.rechallenge_clicks = 0
+        self.confirm_clicks = 0
+
+    def text(self):
+        return self.cur
+
+    def texts(self):
+        return [(w, 0.99, (0, 0, 4, 2)) for w in ("重新挑战", "确认", "确定", "领取奖励")
+                if w in self.cur]
+
+    def frame(self):
+        return None
+
+    def click(self, _x, _y):
+        if "是否重新挑战" in self.cur:
+            self.confirm_clicks += 1
+            self.cur = "回合开始 | 竞秘 | 回合 1/8"
+        elif "重新挑战" in self.cur:
+            self.rechallenge_clicks += 1
+            if self.mode == "confirm":
+                self.cur = "是否重新挑战 | 取消 | 确认"
+            elif self.mode == "direct":
+                self.cur = "回合开始 | 竞秘 | 回合 1/8"
+            # mode == "stuck": 点击后仍停在结算页
+
+
+class _FakeLoopVine:
+    def __init__(self, live, log=print):
+        self.L = live
+        self.log = log
+        self.plays = []
+        self.claim_calls = 0
+        self.resets = 0
+        self.shots = []
+
+    @staticmethod
+    def is_world(t):
+        return ("召唤马匹" in t) or ("功能轮盘" in t)
+
+    def ensure_world(self, tries=8):
+        return True
+
+    def goto_lobby(self):
+        self.L.cur = "红藤秘弈 | 开始竞秘"
+        return True
+
+    def start_game(self):
+        self.L.cur = "回合开始 | 竞秘 | 回合 1/8"
+
+    def play(self, max_steps=800, time_limit=1200, stop_at_shop=False):
+        self.plays.append(1)
+        self.L.cur = (f"{self.L.idle}/300+ | 竞秘成功 | 获得道具 | 6/6 | 可能获得 | "
+                      "30000 | 消耗：30 | 退出 | 重新挑战 | 领取奖励")
+        return {"stop": "result", "text": self.L.cur}
+
+    def claim_result(self, allowed=True):
+        self.claim_calls += 1
+        if self.L.claim_fail:
+            return {"claimed": False, "reason": self.L.claim_fail, "cost": 30,
+                    "idle_before": self.L.idle, "idle_after": self.L.idle}
+        if self.L.idle < 30:
+            return {"claimed": False, "reason": "not_enough_idle", "cost": 30,
+                    "idle_before": self.L.idle, "idle_after": self.L.idle}
+        self.L.idle -= 30
+        self.L.cur = (f"{self.L.idle}/300+ | 竞秘成功 | 获得道具 | 6/6 | 可能获得 | "
+                      "30000 | 退出 | 重新挑战")
+        return {"claimed": True, "reason": "ok", "cost": 30,
+                "idle_before": self.L.idle + 30, "idle_after": self.L.idle}
+
+    def reset_run(self):
+        self.resets += 1
+
+    def _shot(self, t, name):
+        self.shots.append(name)
+
+    def _click_exact(self, frame, words):
+        for w in words:
+            if w in self.L.cur:
+                self.L.click(0, 0)
+                return w
+        return None
+
+    def exit_activity(self, tries=12):
+        self.L.cur = "Alt | 功能轮盘Tab | 召唤马匹"
+        return True
+
+
+def _run_fake_loop(live, **kw):
+    logs = []
+    created = []
+
+    def factory(lv, log=print):
+        v = _FakeLoopVine(lv, log=log)
+        created.append(v)
+        return v
+
+    with mock.patch.object(vine_mod, "VineAuto", factory), \
+            mock.patch.object(vine_mod.time, "sleep", lambda _s: None):
+        res = run_vine(live, log=lambda *a: logs.append(" ".join(str(x) for x in a)), **kw)
+    return res, created[-1], logs
+
+
+def check_loop_offline():
+    check(is_result_page("竞秘成功 | 领取奖励 | 再来 | 重新挑战"), "结算页判定")
+    check(not is_result_page("红藤秘弈 | 开始竞秘 | 开始竞秘"), "非结算页不误判")
+
+    # 连续模式：空闲行程只够 2 次领奖，但用「重新挑战」继续打到 4 局；确认弹窗可处理
+    live = _FakeLoopLive(idle=60, mode="confirm")
+    res, v, logs = _run_fake_loop(live, claims=10, max_runs=4, keep_playing=True)
+    check(res["stop"] == "done" and res["claimed"] == 2 and len(v.plays) == 4,
+          "连续 4 局只领 2 次奖", (res, len(v.plays)))
+    check(len(res["runs"]) == 4 and all(r["play"]["stop"] == "result" for r in res["runs"]),
+          "每局都有结果记录", res["runs"])
+    check(v.claim_calls == 4 and res["runs"][2]["claim"]["reason"] == "not_enough_idle",
+          "空闲不足后仍继续但不领奖", (v.claim_calls, res["runs"][2]))
+    check(live.rechallenge_clicks == 3 and live.confirm_clicks == 3,
+          "重新挑战与确认弹窗各 3 次", (live.rechallenge_clicks, live.confirm_clicks))
+    check(v.resets == 3 and live.cur.startswith("Alt | 功能轮盘Tab"),
+          "每局重置本地状态并最终回世界", (v.resets, live.cur))
+    check(any("第 4 局开始" in s for s in logs) and any("重新挑战确认弹窗" in s for s in logs),
+          "连续局有日志", logs)
+
+    # 默认模式：claims=1 时仍只打 1 局并领 1 次，不擅自多开
+    live = _FakeLoopLive(idle=120, mode="direct")
+    res, v, _ = _run_fake_loop(live, claims=1, max_runs=3, keep_playing=False)
+    check(res["stop"] == "done" and res["claimed"] == 1 and len(v.plays) == 1,
+          "非连续模式仍只领 1 次/1 局", (res, len(v.plays)))
+    check(live.rechallenge_clicks == 0 and live.cur.startswith("Alt | 功能轮盘Tab"),
+          "非连续模式领完即回世界", live.cur)
+
+    # 连续模式：点击重新挑战后仍停结算页 → 停止并留影，不空转
+    live = _FakeLoopLive(idle=0, mode="stuck")
+    res, v, _ = _run_fake_loop(live, claims=0, max_runs=3, keep_playing=True)
+    check(res["stop"] == "rechallenge_stuck" and len(v.plays) == 1,
+          "重新挑战卡住就停", (res, len(v.plays)))
+    check(v.shots == ["vine_rechallenge_stuck"], "重新挑战卡住留影", v.shots)
+
+    # 领奖已点击但未确认 → 连续模式也必须停手，不继续点下一局
+    live = _FakeLoopLive(idle=300, mode="direct", claim_fail="unverified")
+    res, v, _ = _run_fake_loop(live, claims=3, max_runs=3, keep_playing=True)
+    check(res["stop"] == "claim_unverified" and len(v.plays) == 1
+          and live.rechallenge_clicks == 0,
+          "领奖未确认就停手", (res, len(v.plays), live.rechallenge_clicks))
+    print("PASS 连续对局状态机（领奖预算/不领继续/确认弹窗/卡住/未确认停手）")
 
 
 def check(cond, name, detail=""):
@@ -107,6 +263,9 @@ def main():
     check(not is_hand_buttons(shop_text), "商店描述含弃牌时不误判手牌")
     check(is_hand_buttons("回合 3/8 | 弃牌(4) | 出牌(3) | 我方 0 对方 1500"), "牌桌按钮仍识别")
     check(not is_hand_buttons("剩余出牌次数 | 领取奖励"), "结算页不误判手牌")
+
+    # 连续对局状态机（离线假页面）
+    check_loop_offline()
 
     # 手牌识别（需要实机截图；不存在则跳过）
     shot = os.path.join(ROOT, "shots", "redvine_board_0.png")

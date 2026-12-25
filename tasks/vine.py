@@ -423,6 +423,13 @@ def is_hand_buttons(text: str) -> bool:
                                     "剩余出牌次数", "领取奖励"))
 
 
+def is_result_page(text: str) -> bool:
+    """红藤结算页（成功/失败，可能仍有领奖或重新挑战按钮）。"""
+    t = text or ""
+    return any(k in t for k in ("竞秘失败", "竞秘成功", "竞秘胜利")) and (
+        "领取奖励" in t or "重新挑战" in t)
+
+
 class VineAuto:
     def __init__(self, live, log=print, focus=DEFAULT_FOCUS):
         self.L = live
@@ -1345,25 +1352,33 @@ class VineAuto:
 
 
 def run_vine(live, log=print, max_steps=800, time_limit=1200, enter=True,
-             claims=1, max_runs=None, exit_world=True):
+             claims=1, max_runs=None, exit_world=True, keep_playing=False):
     """完整流程：进入红藤 → 挑战/继续 → 自动对局（小丑牌式计分；商店优先买知情者/可用升级）→ 结算领奖（上限 claims 次）→ 退出回世界。
 
     claims=0 表示只玩不领；默认 1。领奖消耗 = 结算道具数 ×5 空闲行程（实测 2件=10、4件=20、5件=25）。
+    keep_playing=True 时，领奖预算/空闲行程用完后仍继续「重新挑战」下一局（不再点领奖、不扣行程），
+    直到达到 max_runs 或遇到无法确认的画面；默认 False 保持原来的「最多领 claims 次」行为。
+    max_runs=None 时：普通模式=最大 1/claims 局；连续模式=100 局。
     一局约 10~15 分钟（动画已用点空白跳过；OCR 仍是主要耗时）。返回 dict。
     """
     v = VineAuto(live, log=log)
     claims_left = max(0, int(claims))
     if max_runs is None:
-        max_runs = max(1, claims_left)
+        max_runs = 100 if keep_playing else max(1, claims_left)
+    else:
+        max_runs = max(0, int(max_runs))
     results = []
     claimed = 0
     runs = 0
+    started_run = False  # 刚点完「重新挑战」：即使首帧 OCR 空白也直接进入 play，不误走进入链
     try:
         while runs < max_runs:
             t = v.L.text()
             # 大世界 HUD 里也可能带着“红藤秘弈”目标/交互提示，不能算已在活动界面
-            in_activity = (not v.is_world(t)) and any(
-                k in t for k in ("红藤秘弈", "红蔷薇", "竞秘", "关卡选择", "回合"))
+            in_activity = started_run or (
+                (not v.is_world(t)) and any(
+                    k in t for k in ("红藤秘弈", "红蔷薇", "竞秘", "关卡选择", "回合")))
+            started_run = False
             if enter and not in_activity:
                 if not v.is_world(t) and "红藤" not in t:
                     v.ensure_world()
@@ -1371,8 +1386,7 @@ def run_vine(live, log=print, max_steps=800, time_limit=1200, enter=True,
                     return {"stop": "no_lobby", "runs": results, "claimed": claimed}
                 t = v.L.text()
             # 结果页（可能是上一轮保留的）：直接进入结算
-            is_result = any(k in t for k in ("竞秘失败", "竞秘成功", "竞秘胜利")) and (
-                "领取奖励" in t or "重新挑战" in t)
+            is_result = is_result_page(t)
             if not is_result:
                 # 关卡选择 / 主界面 / 继续进度
                 if "开始竞秘" in t or "继续竞秘" in t or "继续游戏" in t:
@@ -1388,15 +1402,19 @@ def run_vine(live, log=print, max_steps=800, time_limit=1200, enter=True,
                         # 可能已经在关卡选择，按钮文本换行了
                         v.start_game()
                         time.sleep(0.8)
+                log(f"第 {runs + 1} 局开始（已领奖 {claimed} 次，累计完成 {runs} 局，"
+                    f"领奖预算余 {claims_left}）")
                 res = v.play(max_steps=max_steps, time_limit=time_limit)
                 results.append({"run": runs + 1, "play": res})
+                detail = re.sub(r"\s+", " ", str(res.get("text") or ""))[:220]
+                log(f"第 {runs + 1} 局结束：stop={res.get('stop')} | {detail}")
                 if res.get("stop") != "result":
                     return {"stop": res.get("stop"), "runs": results, "claimed": claimed}
             runs += 1
-            if not results:
+            if not results or results[-1].get("run") != runs:
                 results.append({"run": runs, "play": {"stop": "result_existing"}})
             # 结算领奖
-            t = v.L.text()
+            hard_stop = False
             if claims_left > 0:
                 cr = v.claim_result(allowed=True)
                 results[-1]["claim"] = cr
@@ -1404,23 +1422,51 @@ def run_vine(live, log=print, max_steps=800, time_limit=1200, enter=True,
                     claims_left -= 1
                     claimed += 1
                 else:
-                    log(f"领奖未完成：{cr}")
-                    # 不在未确认时重复点击/重试
-                    if claims_left > 0:
-                        break
-            # 还要继续下一局：点「重新挑战」直接再开（已验证有该按钮时）
-            if claims_left > 0 and runs < max_runs:
+                    log(f"第 {runs} 局未领奖：{cr.get('reason')} {cr}")
+                    # 已经在结算页点过领奖但未能确认时绝不再点；普通模式沿用停手策略。
+                    if cr.get("reason") == "unverified" or not keep_playing:
+                        hard_stop = True
+            if hard_stop:
+                if keep_playing:
+                    return {"stop": "claim_unverified", "runs": results, "claimed": claimed}
+                break
+            # 还要继续下一局：仅在还有领奖预算，或连续模式且未到局数上限时点「重新挑战」。
+            if runs < max_runs and (claims_left > 0 or keep_playing):
                 t = v.L.text()
                 if "重新挑战" in t:
                     hits = [h for h in v.L.texts() if h[0].strip() == "重新挑战"]
                     if hits:
                         b = hits[0][-1]
                         v.L.click(int(b[0] + b[2] // 2), int(b[1] + b[3] // 2))
-                        log("重新挑战 → 下一局")
+                        log(f"重新挑战 → 第 {runs + 1} 局")
                         # 新一局游戏内升级/知情者清零，本地估值也回到基础值
                         v.reset_run()
                         time.sleep(1.6)
+                        # 核对确实离开了结算页；若弹二次确认则确认，仍停结算页则停手留影。
+                        new_round = False
+                        for _ in range(10):
+                            tt = v.L.text()
+                            if (("确认" in tt or "确定" in tt)
+                                    and ("是否" in tt or "取消" in tt or "放弃" in tt)):
+                                w = v._click_exact(v.L.frame(), ("确认", "确定"))
+                                log(f"重新挑战确认弹窗 → {w}")
+                                time.sleep(1.2)
+                                continue
+                            if is_result_page(tt):
+                                time.sleep(0.8)
+                                continue
+                            new_round = True
+                            break
+                        if not new_round:
+                            log("重新挑战后仍停在结算页，停止")
+                            v._shot(v.L.text(), "vine_rechallenge_stuck")
+                            results[-1]["rechallenge"] = "stuck"
+                            return {"stop": "rechallenge_stuck", "runs": results,
+                                    "claimed": claimed}
+                        started_run = True
                         continue
+                    log("读到重新挑战但没找到点击坐标，结束")
+                    break
                 log("没有重新挑战按钮，结束")
                 break
             break
@@ -1429,8 +1475,10 @@ def run_vine(live, log=print, max_steps=800, time_limit=1200, enter=True,
             t = v.L.text()
             if not v.is_world(t):
                 v.exit_activity()
-        return {"stop": "done", "runs": results, "claimed": claimed,
-                "world": v.is_world(v.L.text())}
+        out = {"stop": "done", "runs": results, "claimed": claimed,
+               "world": v.is_world(v.L.text())}
+        log(f"红藤结束：完成 {len(results)} 局，领奖 {claimed} 次，回世界={out['world']}")
+        return out
     except _stop.StopRequested:
         log("收到停止请求")
         return {"stop": "stopped", "runs": results, "claimed": claimed}
