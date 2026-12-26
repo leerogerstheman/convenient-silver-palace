@@ -28,11 +28,14 @@ CSP（Convenient Silver Palace）是非官方、非营利的爱好者工具，�
 
 ## 参考实现、源码复用与第三方组件
 
-- **vgamepad 0.2.0**（Yann Bouteiller，<https://github.com/yannbouteiller/vgamepad>）：虚拟手柄支持，vgamepad 自身为 MIT License；原文见 [`vendor/vgamepad-0.2.0/LICENSE`](../vendor/vgamepad-0.2.0/LICENSE)（与已装 wheel 的许可文件逐字节一致）。包内还整目录保留了 vendor 源码副本，其中含 Nefarius 的 **ViGEmClient.dll（x86/x64）** 与 **ViGEmBus 驱动安装包 MSI（x86/x64，README 标注 v1.17.333）**；它们**不当然受 vgamepad 的 MIT 覆盖**，独立许可证、版本对应及安装器 EULA 见 `THIRD_PARTY_NOTICES.md` §4.3。是否需要在公开包内保留完整测试文件及驱动安装器，应由发布者按最小分发原则决定。
-- **OK-SP（作者 Els00Qan，<https://github.com/Els00Qan/ok-sp>）**：`tasks/combat_oksp.py` 的简化模式 HUD 识别思路曾参考该项目；`vendor/oksp_ref/` 还随包保存了第三方参考实现的代码/测试/模板权重文件（共 11 个文件：Python、NPZ、JSON、README/CHANGELOG/说明）。**本次在 vendor 副本及其上游 README/常见 LICENSE 路径中未找到明确的再分发许可或书面授权证据**；不能把“公开在 GitHub”“非商业”或项目自己的声明当成作者许可。发布前须取得原作者明确授权/书面澄清并从原始来源核验许可证，或从发布包移除这些文件及相应依赖。OK-SP 原 README 明确提示游戏公告禁止第三方辅助工具与自动挂机，使用有封号风险；本项目保留该风险提示，不表示作者认可本项目或对此负责。
+- **vgamepad 0.2.0**（Yann Bouteiller，<https://github.com/yannbouteiller/vgamepad>）：虚拟手柄支持，vgamepad 自身为 MIT License；原文见 [`vendor/vgamepad-0.2.0/LICENSE`](../vendor/vgamepad-0.2.0/LICENSE)（与已装 wheel 的许可文件逐字节一致）。**发布范围**：按 lead 的 v1 打包计划，v1 发布包仅随运行所需的 `vgamepad` Python 包、Nefarius 的 **ViGEmClient.dll（x86/x64）** 与 `LICENSE`；仓库的 [`vendor/vgamepad-0.2.0/`](../vendor/vgamepad-0.2.0/) 保留完整参考副本供追溯。`setup.py`、`setup.cfg`、`pyproject.toml`、`PKG-INFO`、`README.md`、`test/`、`vgamepad.egg-info/`、Linux 平台源码以及 **ViGEmBus 驱动安装包 MSI（x86/x64，README 标注 v1.17.333）** 均不属于 v1 计划随包子集。只读检查的预裁候选仍是整目录，v1 实际 `_internal/vendor` 子集须在构建完成后实测。
+  - **安装器与测试是否运行必需**：不是。应用在 `sc/gp.py` 把 vendored 目录加入 `sys.path`，导入链为 `vgamepad.__init__` → `vgamepad.win.virtual_gamepad` → `vgamepad.win.vigem_client` → 按架构加载 `ViGEmClient.dll`；该链不导入 `test/`、`setup.py`、README 或安装器。仅当有人运行 vgamepad 的 `setup.py` 安装钩子（且未设置 `VGAMEPAD_SKIP_VIGEMBUS_INSTALL=true`）时，才可能对不满足版本要求的系统安装 MSI；CSP 启动/导入不调用该钩子。许可材料整改不修改 `ConvenientSilverPalace.spec`。
+  - ViGEmClient 是 Nefarius 独立二进制（PE 1.0.0.1），**不当然受 vgamepad 的 MIT 覆盖**；归档的上游 master MIT 与旧版二进制的精确提交对应未证明。若 v1 重建后实际仍带入 ViGEmBus MSI，则其自带 EULA、内嵌组件及分发授权仍未审；独立许可证、版本对应及风险见 [`THIRD_PARTY_NOTICES.md`](../THIRD_PARTY_NOTICES.md) §4.4、§6。
+- **OK-SP（作者 Els00Qan，<https://github.com/Els00Qan/ok-sp>）**：`tasks/combat_oksp.py` 的简化模式 HUD 识别思路曾参考该项目。**发布范围**：按 lead 的 v1 打包计划，发布包仅保留运行所需 5 个数据/权重文件：`vendor/oksp_ref/combat_hud.npz`、`simple_hud.npz`、`tutorial_hud.npz`、`combat_model.json`、`red_model.json`；仓库 [`vendor/oksp_ref/`](../vendor/oksp_ref/) 仍保留参考实现的 11 个文件（另含 `combat.py`、`simple_combat.py`、`test_defense.py`、`README.md`、`CHANGELOG.md`、`使用说明.md`）供来源核对。只读预裁候选仍是 11 文件整目录，v1 实际随包子集须在构建后实测。
+  - **权利缺口**：vendor 副本及其上游 README/常见 LICENSE 路径中**未找到明确的再分发许可或书面授权证据**；不能把“公开在 GitHub”“非商业”或项目自己的声明当成作者许可。**即使 v1 只随上述 5 个运行时数据/权重文件，它们也未被清权**，仍须取得原作者明确授权/书面澄清并从原始来源核验，或移除这些数据与相应依赖后重新打包。OK-SP 原 README 明确提示游戏公告禁止第三方辅助工具与自动挂机，使用有封号风险；本项目保留该风险提示，不表示作者认可本项目或对此负责。
 - **Qt/PySide6、Qt WebEngine/Chromium、OpenCV、NumPy、RapidOCR/onnxruntime、Shapely、Pillow、pywin32、pywinauto、psutil、PyInstaller 等**：都是独立第三方软件，不在本项目开源；逐包版本、传递依赖、实际随包文件、许可声明/原文与未决问题（包括 Qt GPL-only 模块冲突、Chromium notices、RapidOCR 模型权重、Microsoft VC 运行库等）统一以 [`THIRD_PARTY_NOTICES.md`](../THIRD_PARTY_NOTICES.md) 和 `licenses/` 为准。不要仅用“LGPL/GPL/Apache/BSD/MIT”一个词概括整个发布包。
-- **`web/qwebchannel.js`**：Qt WebChannel 的 JavaScript 客户端，文件头载有 Qt Company/KDAB 版权与 `LicenseRef-Qt-Commercial OR LGPL-3.0-only OR GPL-2.0-only OR GPL-3.0-only`，属于第三方源码随包，详见通知 §4.2。
-- **PyInstaller**：构建工具为 GPLv2-or-later；其编译后的 bootloader 有专门的 Bootloader Exception，运行时钩子/部分运行时模块另有 Apache-2.0 授权。原文与适用范围见通知 §4.1，不能把整个 CSP 误称为 GPL，也不能把打包器例外理解为所有第三方义务消失。
+- **`web/qwebchannel.js`**：Qt WebChannel 的 JavaScript 客户端，文件头载有 Qt Company/KDAB 版权与 `LicenseRef-Qt-Commercial OR LGPL-3.0-only OR GPL-2.0-only OR GPL-3.0-only`，属于第三方源码随包，详见通知 §4.3。
+- **PyInstaller**：构建工具为 GPLv2-or-later；其编译后的 bootloader 有专门的 Bootloader Exception，运行时钩子/部分运行时模块另有 Apache-2.0 授权。原文与适用范围见通知 §3.2 与 §5，不能把整个 CSP 误称为 GPL，也不能把打包器例外理解为所有第三方义务消失。
 
 ## 攻略与资料参考
 
@@ -51,9 +54,9 @@ CSP（Convenient Silver Palace）是非官方、非营利的爱好者工具，�
 
 ## 本项目许可
 
-- 仓库内 CSP 自有代码目前**没有单独附加开源许可证文件**，默认保留所有权利；若需要复用或再分发，请先通过 Issues 联系维护者。本文件与 `licenses/` 是第三方材料汇编，**不为 CSP 自身选择或授予任何开源许可**。
+- 仓库内 CSP 自有代码目前**没有项目级 `LICENSE` 文件，也没有声明开源许可证**；项目未授予开源复用许可，若需要复用或再分发自有代码，请先通过 Issues 联系维护者。本文件与 `licenses/` 是第三方材料汇编，**不为 CSP 自身选择或授予任何开源许可**。
 - 第三方组件、参考实现与游戏素材仍分别遵循其原有许可或权利归属（见上）；开源许可不覆盖游戏素材、生成图标与未获许可的第三方参考文件。
-- v0.1 Beta 为测试版，接口与文件格式可能在后续版本变化。
+- 本许可材料随 **v1.0** 发布包提供并按该发布包的最终候选与实际 v1 随包范围核对；后续版本可能调整接口、文件格式与第三方组件，届时需同步复核许可与素材清单。
 
 ## 声明
 

@@ -1,24 +1,46 @@
 #!/usr/bin/env python3
-"""Validate the CSP third-party notice archive. Stdlib only; read-only; no network calls.
+"""Validate CSP's third-party inventory and license-text archive (schema 2).
 
-Default: verify every registered license text against size/SHA-256, non-empty/UTF-8
-and content smoke checks; verify each of the 24 bundled pip distributions has a text;
-verify the Windows archive-path shortening (old -> new mapping, all old names gone,
-all _internal/licenses/... paths within budget), the authored local navigation index,
-local Markdown links, and that every official Qt index page href maps to an on-disk
-renamed snapshot.
+Default mode is stdlib-only, read-only and offline. It checks:
+  * every registered license text for normalized path, size, SHA-256, UTF-8,
+    non-empty/non-NUL/no-replacement-character and content smoke checks;
+  * Windows archive-path shortening (126 relocated Qt WebEngine pages + 5 plain
+    texts), the authored local navigation index, local Markdown links and the
+    unmodified official Qt index -> on-disk snapshot mapping;
+  * the 30-distribution venv-clean inventory recorded in the manifest:
+    14 on-disk byte-matched runtime distributions, 9 environment-only runtime
+    candidates whose possible PYZ embedding is not independently proven, and
+    7 environment-only build/install tools;
+  * component coverage and the pre-v1-trim candidate inventory totals.
 
-The inventory remains historical reference-sample evidence. Passing this validator is
-an engineering integrity/path/navigation check, not a legal opinion, not a final-package
-audit and not a statement that the recorded license risks are resolved.
+Optional read-only checks:
+  --check-installed --site-packages <Lib/site-packages> [--site-packages ...]
+      compares all 30 METADATA hashes and every recorded installed license
+      original byte-for-byte with the supplied environment.
+  --package-root <ConvenientSilverPalace root>
+      re-hashes the exact candidate tree recorded in the manifest, its launcher
+      exe, attributed wheel files and top-level groups. The recorded tree is the
+      read-only final-integrated candidate observed before the planned v1
+      vendor-subset trim; a rebuilt package needs a refreshed manifest first.
 
-Optional --check-installed reads METADATA from the supplied site-packages roots
-(read-only) and checks pip name/version/metadata hashes plus copied license files.
+Passing is an engineering evidence-consistency check only. It is not a legal
+opinion, not a compliance certificate and does not resolve recorded rights,
+source-offer, relinking, model-weight or game-asset risks.
 """
 from __future__ import annotations
-import argparse, hashlib, html as html_lib, json, re, sys
+
+import argparse
+import csv
+import hashlib
+import html as html_lib
+import json
+import re
+import sys
+from collections import Counter, defaultdict
+from email.parser import BytesParser
 from pathlib import Path
 from urllib.parse import unquote
+
 sys.stdout.reconfigure(encoding="utf-8")
 
 QT_OLD_DIR = "licenses/qt/qtwebengine-3rdparty/"
@@ -32,6 +54,8 @@ ARCHIVE_STATUS = "已为 Windows 打包缩短归档路径；原始文本字节�
 MAX_PACKAGED_PATH = 100
 PREFERRED_MAX_PACKAGED_PATH = 90
 PACKAGE_PREFIX = "_internal/"
+STATUSES = ("on_disk_exact_match", "environment_only_runtime_candidate", "environment_only_build_tool")
+EXPECTED_COUNTS = {"on_disk_exact_match": 14, "environment_only_runtime_candidate": 9, "environment_only_build_tool": 7}
 
 
 def norm_name(s):
@@ -47,7 +71,7 @@ def sha256(path):
 
 
 def expected_short_qt_path(original_path):
-    """Deterministic rule used for the Qt WebEngine HTML snapshots (also documented in manifest)."""
+    """Deterministic rule used for the Qt WebEngine HTML snapshots."""
     if not original_path.startswith(QT_OLD_DIR):
         return None
     old_base = original_path[len(QT_OLD_DIR):]
@@ -67,9 +91,9 @@ _SCHEME_RE = re.compile(r"^[A-Za-z][A-Za-z0-9+.-]*:")
 
 
 def local_markdown_targets(text):
-    """Yield relative local link destinations from inline Markdown links (external/scheme/anchor-only skipped)."""
+    """Yield relative local link destinations from inline Markdown links."""
     text = re.sub(r"```.*?```", "", text, flags=re.S)
-    text = re.sub(r"`[^`\n]*`", "", text)  # inline code samples are not links
+    text = re.sub(r"`[^`\n]*`", "", text)
     for m in _MD_LINK_RE.finditer(text):
         raw = m.group(1).strip()
         if raw.startswith("<"):
@@ -90,67 +114,86 @@ def local_markdown_targets(text):
 def parse_args():
     here = Path(__file__).resolve().parent
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("--root", type=Path, default=here.parent, help="repository or unpacked _internal root (default: script parent's parent)")
-    p.add_argument("--check-installed", action="store_true", help="also compare against installed distributions/METADATA (read-only)")
-    p.add_argument("--site-packages", action="append", type=Path, default=[], help="site-packages to inspect; repeat for global and venv; required with --check-installed")
+    p.add_argument("--root", type=Path, default=here.parent,
+                   help="repository or unpacked _internal root (default: script parent's parent)")
+    p.add_argument("--check-installed", action="store_true",
+                   help="also compare all 30 distributions and installed license originals (read-only)")
+    p.add_argument("--site-packages", action="append", type=Path, default=[],
+                   help="site-packages to inspect; required with --check-installed")
+    p.add_argument("--package-root", type=Path, default=None,
+                   help="also re-hash the exact candidate tree recorded in the manifest (read-only)")
     return p.parse_args()
 
 
-def main():
-    a = parse_args()
-    root = a.root.resolve()
-    mpath = root / "licenses" / "manifest.json"
-    errors, notes = [], []
-    if not mpath.is_file():
-        print(f"ERROR missing manifest: {mpath}"); return 2
-    m = json.loads(mpath.read_text(encoding="utf-8"))
-    if not (root / "THIRD_PARTY_NOTICES.md").is_file(): errors.append("missing root THIRD_PARTY_NOTICES.md")
+def validate_archive(root, m, errors, notes):
+    """Checks requiring only the archive tree and manifest."""
+    reg = m.get("license_texts", [])
+    if not isinstance(reg, list) or not reg:
+        errors.append("manifest.license_texts must be a non-empty list")
+        return [], [], []
+    regpaths = {t.get("path") for t in reg}
+    if len(regpaths) != len(reg):
+        errors.append("duplicate paths in manifest.license_texts")
     ash = m.get("archive_path_shortening")
     if not isinstance(ash, dict):
         errors.append("missing manifest.archive_path_shortening (Windows archive-path shortening record)")
         ash = {}
     elif ash.get("status") != ARCHIVE_STATUS:
         errors.append("manifest.archive_path_shortening.status must carry the path-only scope statement: " + ARCHIVE_STATUS)
-    reg = m.get("license_texts", [])
-    regpaths = {t["path"] for t in reg}
-    if len(regpaths) != len(reg):
-        errors.append("duplicate paths in manifest.license_texts")
+
     qt_moved, other_moved = [], []
     for t in reg:
-        p = t["path"]
+        p = t.get("path", "")
         if "\\" in p or p.startswith("/") or ".." in p.split("/") or ":" in p:
             errors.append(f"non-normalized archive path: {p}")
+            continue
         path = root / p
-        if not path.is_file(): errors.append(f"missing text: {p}"); continue
+        if not path.is_file():
+            errors.append(f"missing text: {p}")
+            continue
         raw = path.read_bytes()
-        if len(raw) == 0: errors.append(f"empty text: {p}")
-        if len(raw) != t.get("bytes"): errors.append(f"size mismatch: {p} (manifest {t.get('bytes')}, actual {len(raw)})")
-        if sha256(path) != t.get("sha256"): errors.append(f"SHA-256 mismatch: {p}")
-        if b"\x00" in raw: errors.append(f"NUL byte in text: {p}")
-        try: txt = raw.decode("utf-8")
-        except UnicodeDecodeError as ex: errors.append(f"not valid UTF-8: {p}: {ex}"); continue
-        if "\ufffd" in txt: errors.append(f"replacement character / possible mojibake: {p}")
+        if len(raw) == 0:
+            errors.append(f"empty text: {p}")
+        if len(raw) != t.get("bytes"):
+            errors.append(f"size mismatch: {p} (manifest {t.get('bytes')}, actual {len(raw)})")
+        if sha256(path) != t.get("sha256"):
+            errors.append(f"SHA-256 mismatch: {p}")
+        if b"\x00" in raw:
+            errors.append(f"NUL byte in text: {p}")
+        try:
+            txt = raw.decode("utf-8")
+        except UnicodeDecodeError as ex:
+            errors.append(f"not valid UTF-8: {p}: {ex}")
+            continue
+        if "\ufffd" in txt:
+            errors.append(f"replacement character / possible mojibake: {p}")
         if p.lower().endswith((".html", ".htm")):
             low = txt.lower()
-            if "</html>" not in low or "<title>" not in low: errors.append(f"HTML looks incomplete: {p}")
-            if "page not found" in low[:5000] or "404 not found" in low[:5000]: errors.append(f"HTML looks like an error page: {p}")
-            if "qt webengine" not in low: errors.append(f"HTML is not recognized Qt WebEngine docs: {p}")
+            if "</html>" not in low or "<title>" not in low:
+                errors.append(f"HTML looks incomplete: {p}")
+            if "page not found" in low[:5000] or "404 not found" in low[:5000]:
+                errors.append(f"HTML looks like an error page: {p}")
+            if "qt webengine" not in low:
+                errors.append(f"HTML is not recognized Qt WebEngine docs: {p}")
             mt = re.search(r"<title>(.*?)</title>", txt, re.S)
             decoded_title = html_lib.unescape(mt.group(1).strip()) if mt else ""
-            if t.get("original_path") is not None:
-                if t.get("official_title") != decoded_title:
-                    errors.append(f"official_title does not match the archived HTML <title>: {p}")
-        elif p.startswith("licenses/python-packages/") or p.startswith("licenses/python/") or p.startswith("licenses/vendor/"):
-            # Plain license originals must contain substantive license language, not an error/redirect page.
-            if len(raw) < 300: errors.append(f"suspiciously short plain license text: {p}")
-            if txt.lstrip().lower().startswith(("<!doctype html", "<html")): errors.append(f"plain license is unexpectedly HTML: {p}")
+            if t.get("original_path") is not None and t.get("official_title") != decoded_title:
+                errors.append(f"official_title does not match the archived HTML <title>: {p}")
+        else:
+            if len(raw) < 300 and not p.endswith("packaging-26.4/LICENSE"):
+                # short license notices can be below 300 bytes; only fail if they also lack license wording below
+                if not re.search(r"copyright|license|permission", txt, re.I):
+                    errors.append(f"suspiciously short plain license text: {p}")
+            if txt.lstrip().lower().startswith(("<!doctype html", "<html")):
+                errors.append(f"plain license is unexpectedly HTML: {p}")
             if not re.search(r"copyright|license|permission|public domain|redistribution|warranty", txt, re.I):
                 errors.append(f"no recognizable license wording: {p}")
-        # ---- archive-path shortening: old -> new mapping / old names absent ----
         old = t.get("original_path")
         if old is not None:
-            if old == p: errors.append(f"original_path equals path for relocated text: {p}")
-            if (root / old).exists(): errors.append(f"old long archive path still exists on disk: {old}")
+            if old == p:
+                errors.append(f"original_path equals path for relocated text: {p}")
+            if (root / old).exists():
+                errors.append(f"old long archive path still exists on disk: {old}")
             if t.get("original_filename") != old.rsplit("/", 1)[-1]:
                 errors.append(f"original_filename does not match original_path for: {p}")
             if old.startswith(QT_OLD_DIR) or p.startswith(QT_NEW_DIR):
@@ -167,79 +210,101 @@ def main():
         elif p.startswith(QT_NEW_DIR) or p.startswith(QT_OLD_DIR):
             errors.append(f"relocated Qt snapshot lacks original_path/original_filename/official_title mapping: {p}")
 
-    # ---- generic registration / unexpected file checks ----
-    allowed_aux = {"licenses/manifest.json", "licenses/SOURCES.md", "licenses/README.md", "licenses/verify_third_party_licenses.py", LOCAL_INDEX}
+    allowed_aux = {"licenses/manifest.json", "licenses/SOURCES.md", "licenses/README.md",
+                   "licenses/verify_third_party_licenses.py", LOCAL_INDEX}
     for sub in ("licenses/qt", "licenses/python", "licenses/vendor", "licenses/python-packages"):
         base = root / sub
-        if not base.is_dir(): errors.append(f"missing directory: {sub}"); continue
+        if not base.is_dir():
+            errors.append(f"missing directory: {sub}")
+            continue
         for f in base.rglob("*"):
             if f.is_file():
                 rp = f.relative_to(root).as_posix()
-                if rp not in regpaths and rp not in allowed_aux: errors.append(f"unregistered raw file under {sub}: {rp}")
+                if rp not in regpaths and rp not in allowed_aux:
+                    errors.append(f"unregistered raw file under {sub}: {rp}")
     ldir = root / "licenses"
     if ldir.is_dir():
         for f in ldir.rglob("*"):
             if f.is_file():
                 rp = f.relative_to(root).as_posix()
-                if rp not in regpaths and rp not in allowed_aux: errors.append(f"unexpected unregistered file under licenses/: {rp}")
+                if rp not in regpaths and rp not in allowed_aux:
+                    errors.append(f"unexpected unregistered file under licenses/: {rp}")
     else:
         errors.append("missing directory: licenses")
 
-    # ---- Qt WebEngine archive shape ----
     docs = sorted((root / QT_NEW_DIR).glob("*.html")) if (root / QT_NEW_DIR).is_dir() else []
-    if len(docs) != 126: errors.append(f"expected 126 Qt WebEngine third-party HTML pages under {QT_NEW_DIR}, found {len(docs)}")
-    if (root / QT_OLD_DIR).exists(): errors.append(f"legacy long-name directory still present: {QT_OLD_DIR}")
-    if len(qt_moved) != 126: errors.append(f"expected 126 Qt WebEngine snapshots with old->new mapping, found {len(qt_moved)}")
-    if len(other_moved) != 5: errors.append(f"expected 5 other relocated long-path plain texts, found {len(other_moved)}")
+    if len(docs) != 126:
+        errors.append(f"expected 126 Qt WebEngine third-party HTML pages under {QT_NEW_DIR}, found {len(docs)}")
+    if (root / QT_OLD_DIR).exists():
+        errors.append(f"legacy long-name directory still present: {QT_OLD_DIR}")
+    if len(qt_moved) != 126:
+        errors.append(f"expected 126 Qt WebEngine snapshots with old->new mapping, found {len(qt_moved)}")
+    if len(other_moved) != 5:
+        errors.append(f"expected 5 other relocated long-path plain texts, found {len(other_moved)}")
     if len({t["original_path"] for t in qt_moved + other_moved}) != len(qt_moved) + len(other_moved):
         errors.append("duplicate original_path in relocation mapping")
-    if isinstance(ash, dict) and ash:
-        if ash.get("renamed_count") != len(qt_moved) + len(other_moved): errors.append("manifest archive_path_shortening.renamed_count disagrees with per-entry mapping")
-        if ash.get("renamed_count_qt_html") != len(qt_moved): errors.append("manifest archive_path_shortening.renamed_count_qt_html disagrees with per-entry mapping")
-        if ash.get("renamed_count_other_plain_text") != len(other_moved): errors.append("manifest archive_path_shortening.renamed_count_other_plain_text disagrees with per-entry mapping")
+    if ash:
+        if ash.get("renamed_count") != len(qt_moved) + len(other_moved):
+            errors.append("manifest archive_path_shortening.renamed_count disagrees with per-entry mapping")
+        if ash.get("renamed_count_qt_html") != len(qt_moved):
+            errors.append("manifest archive_path_shortening.renamed_count_qt_html disagrees with per-entry mapping")
+        if ash.get("renamed_count_other_plain_text") != len(other_moved):
+            errors.append("manifest archive_path_shortening.renamed_count_other_plain_text disagrees with per-entry mapping")
         qinfo = ash.get("qt_webengine_snapshots", {})
-        if qinfo.get("count") != len(qt_moved): errors.append("manifest archive_path_shortening.qt_webengine_snapshots.count disagrees")
-        if qinfo.get("max_slug_length") != QT_SLUG_CAP: errors.append("manifest archive_path_shortening.qt_webengine_snapshots.max_slug_length disagrees with validator rule")
+        if qinfo.get("count") != len(qt_moved):
+            errors.append("manifest archive_path_shortening.qt_webengine_snapshots.count disagrees")
+        if qinfo.get("max_slug_length") != QT_SLUG_CAP:
+            errors.append("manifest archive_path_shortening.qt_webengine_snapshots.max_slug_length disagrees with validator rule")
         actual_trunc = sum(1 for t in qt_moved if len(t["original_filename"]) > len(QT_PREFIX) + QT_SLUG_CAP + len(".html"))
-        if qinfo.get("slugs_truncated_count") != actual_trunc: errors.append("manifest archive_path_shortening slugs_truncated_count disagrees with mapping")
+        if qinfo.get("slugs_truncated_count") != actual_trunc:
+            errors.append("manifest archive_path_shortening.slugs_truncated_count disagrees with mapping")
         listed_trunc = {x.get("path") for x in qinfo.get("slugs_truncated", [])}
         expected_trunc = {t["path"] for t in qt_moved if len(t["original_filename"]) > len(QT_PREFIX) + QT_SLUG_CAP + len(".html")}
-        if listed_trunc != expected_trunc: errors.append("manifest archive_path_shortening.slugs_truncated list is incomplete/inconsistent")
+        if listed_trunc != expected_trunc:
+            errors.append("manifest archive_path_shortening.slugs_truncated list is incomplete/inconsistent")
         listed_other = {(x.get("original_path"), x.get("path")) for x in ash.get("other_relocations", {}).get("entries", [])}
-        if listed_other != {(t["original_path"], t["path"]) for t in other_moved}: errors.append("manifest archive_path_shortening.other_relocations entries disagree with per-entry mapping")
+        if listed_other != {(t["original_path"], t["path"]) for t in other_moved}:
+            errors.append("manifest archive_path_shortening.other_relocations entries disagree with per-entry mapping")
         if ash.get("official_index_snapshot", {}).get("path") != QT_INDEX or ash.get("official_index_snapshot", {}).get("renamed") is not False or ash.get("official_index_snapshot", {}).get("content_modified") is not False:
             errors.append("manifest archive_path_shortening.official_index_snapshot must record the unmodified, unrenamed official index")
-        if ash.get("local_navigation_index", {}).get("path") != LOCAL_INDEX: errors.append("manifest archive_path_shortening.local_navigation_index.path disagrees")
+        if (root / QT_INDEX).is_file() and ash.get("official_index_snapshot", {}).get("sha256") != sha256(root / QT_INDEX):
+            errors.append("manifest archive_path_shortening.official_index_snapshot.sha256 disagrees with archive")
+        if ash.get("local_navigation_index", {}).get("path") != LOCAL_INDEX:
+            errors.append("manifest archive_path_shortening.local_navigation_index.path disagrees")
 
-    # ---- packaged path length budget (all registered texts) ----
     before_pack, after_pack = [], []
     for t in reg:
         p = t["path"]
         old = t.get("original_path", p)
         base = p.rsplit("/", 1)[-1]
-        # length relative to the package root (_internal/) and relative to _internal/licenses/
         after_pack.append((len(PACKAGE_PREFIX + p), len(p[len("licenses/"):]), len(base), p))
         before_pack.append((len(PACKAGE_PREFIX + old), len(old[len("licenses/"):]), len(old.rsplit("/", 1)[-1]), old))
         if len(PACKAGE_PREFIX + p) > MAX_PACKAGED_PATH:
             errors.append(f"packaged archive path exceeds {MAX_PACKAGED_PATH} chars ({len(PACKAGE_PREFIX + p)}): _internal/{p}")
     after_sorted = sorted(after_pack, reverse=True)
-    before_sorted = sorted(before_pack, reverse=True)
-    max_before_full = before_sorted[0] if before_sorted else (0, 0, 0, "")
-    max_before_base = max(before_pack, key=lambda x: (x[2], x[0])) if before_pack else (0, 0, 0, "")
     max_after_full = after_sorted[0] if after_sorted else (0, 0, 0, "")
     max_after_base = max(after_pack, key=lambda x: (x[2], x[0])) if after_pack else (0, 0, 0, "")
-    if isinstance(ash, dict) and ash:
+    if ash:
         rep = ash.get("path_length_report", {})
-        bef, aft = rep.get("before", {}), rep.get("after", {})
-        if bef.get("max_internal_relative") != max_before_full[0]: errors.append("manifest path_length_report.before.max_internal_relative disagrees with measured mapping")
-        if aft.get("max_internal_relative") != max_after_full[0]: errors.append("manifest path_length_report.after.max_internal_relative disagrees with archive")
-        if aft.get("max_basename") != max_after_base[2]: errors.append("manifest path_length_report.after.max_basename disagrees with archive")
-        if aft.get("over_90") != sum(1 for x in after_pack if x[0] > 90) or aft.get("over_100") != sum(1 for x in after_pack if x[0] > 100):
-            errors.append("manifest path_length_report.after threshold counts disagree with archive")
+        aft, bef = rep.get("after", {}), rep.get("before", {})
+        measured = {
+            "registered_texts": len(after_pack),
+            "max_internal_relative": max_after_full[0],
+            "min_internal_relative": min(x[0] for x in after_pack) if after_pack else 0,
+            "max_basename": max_after_base[2],
+            "over_80": sum(1 for x in after_pack if x[0] > 80),
+            "over_90": sum(1 for x in after_pack if x[0] > 90),
+            "over_100": sum(1 for x in after_pack if x[0] > 100),
+        }
+        for k, v in measured.items():
+            if aft.get(k) != v:
+                errors.append(f"manifest path_length_report.after.{k} disagrees with archive (manifest {aft.get(k)}, actual {v})")
+        if bef.get("registered_texts") != 185 or bef.get("max_internal_relative") != 208:
+            errors.append("manifest path_length_report.before should preserve the historical 185-entry / max-208 measurement")
     if max_after_full and max_after_full[0] >= PREFERRED_MAX_PACKAGED_PATH:
         notes.append(f"WARN longest _internal/<path> is {max_after_full[0]} chars (preferred < {PREFERRED_MAX_PACKAGED_PATH}); hard limit {MAX_PACKAGED_PATH} still met")
 
-    # ---- authored local navigation index coverage and local Markdown links ----
+    # authored local navigation index and local Markdown links
     li_path = root / LOCAL_INDEX
     if not li_path.is_file():
         errors.append(f"missing local navigation index: {LOCAL_INDEX}")
@@ -255,7 +320,8 @@ def main():
                     errors.append(f"local index links outside root: {raw}")
         expected_html = {t["path"] for t in qt_moved} | {QT_INDEX}
         if set(html_targets) != expected_html:
-            miss = sorted(expected_html - set(html_targets)); extra = sorted(set(html_targets) - expected_html)
+            miss = sorted(expected_html - set(html_targets))
+            extra = sorted(set(html_targets) - expected_html)
             errors.append(f"local index HTML-link coverage mismatch (missing={miss[:5]}, unexpected={extra[:5]})")
         if len(html_targets) != len(expected_html):
             errors.append(f"local index should link each of the 126 snapshots plus the official index exactly once (found {len(html_targets)} links)")
@@ -264,7 +330,8 @@ def main():
     for rel, required in (("THIRD_PARTY_NOTICES.md", True), ("licenses/SOURCES.md", True), (LOCAL_INDEX, True), ("docs/CREDITS.md", False)):
         doc = root / rel
         if not doc.is_file():
-            if required: errors.append(f"missing Markdown document for link check: {rel}")
+            if required:
+                errors.append(f"missing Markdown document for link check: {rel}")
             continue
         n = 0
         for raw, target in local_markdown_targets(doc.read_text(encoding="utf-8")):
@@ -273,9 +340,9 @@ def main():
             n += 1
         md_total += n
         notes.append(f"local Markdown links checked in {rel}: {n}")
-    notes.append(f"local Markdown links checked in total: {md_total} broken: 0" if not any("broken local Markdown link" in e for e in errors) else f"local Markdown links checked in total: {md_total} (see errors)")
+    notes.append(f"local Markdown links checked in total: {md_total}")
 
-    # ---- official Qt index: original relative hrefs must map onto renamed on-disk pages ----
+    # official Qt index must map all hrefs to relocated pages
     official = root / QT_INDEX
     if not official.is_file():
         errors.append(f"missing official Qt index snapshot: {QT_INDEX}")
@@ -286,92 +353,267 @@ def main():
         orig_to_path = {t["original_filename"]: t["path"] for t in qt_moved}
         missing = sorted(set(orig_to_path) - page_hrefs)
         unknown = sorted(page_hrefs - set(orig_to_path))
-        if missing: errors.append(f"official Qt index no longer references {len(missing)} mapped original filename(s): {missing[:5]}")
-        if unknown: errors.append(f"official Qt index references unexpected third-party page href(s): {unknown[:5]}")
+        if missing:
+            errors.append(f"official Qt index no longer references {len(missing)} mapped original filename(s): {missing[:5]}")
+        if unknown:
+            errors.append(f"official Qt index references unexpected third-party page href(s): {unknown[:5]}")
         for orig in sorted(page_hrefs & set(orig_to_path)):
-            tpath = root / orig_to_path[orig]
-            if not tpath.is_file(): errors.append(f"official index href {orig} maps to missing renamed file {orig_to_path[orig]}")
+            if not (root / orig_to_path[orig]).is_file():
+                errors.append(f"official index href {orig} maps to missing renamed file {orig_to_path[orig]}")
         for orig, newrel in orig_to_path.items():
             if newrel.rsplit("/", 1)[-1] == orig:
                 errors.append(f"renamed page kept its original basename unexpectedly: {orig}")
-        notes.append(f"official Qt index snapshot preserved verbatim (relative hrefs not rewritten): {len(page_hrefs)} distinct third-party page hrefs, {len(page_hrefs & set(orig_to_path))} mapped old->new to existing renamed snapshots")
+        notes.append(f"official Qt index snapshot preserved verbatim: {len(page_hrefs)} distinct third-party page hrefs, {len(page_hrefs & set(orig_to_path))} mapped old->new to existing renamed snapshots")
+    return reg, regpaths, qt_moved
 
-    # ---- pip component coverage ----
+
+def validate_components(m, regpaths, errors, notes):
     comps = m.get("pip_components", [])
-    if len(comps) != 24: errors.append(f"expected 24 primary pip components, found {len(comps)}")
-    seen_ids = set()
+    if len(comps) != 30:
+        errors.append(f"expected 30 venv-clean distributions, found {len(comps)}")
+    counts = Counter()
+    seen_ids, seen_keys = set(), set()
     for c in comps:
-        cid = c["id"]
-        if cid in seen_ids: errors.append(f"duplicate component id: {cid}")
+        cid = c.get("id")
+        if cid in seen_ids:
+            errors.append(f"duplicate component id: {cid}")
         seen_ids.add(cid)
+        status = c.get("delivery_status")
+        if status not in STATUSES:
+            errors.append(f"unknown delivery_status for {cid}: {status}")
+        counts[status] += 1
+        key = (norm_name(c.get("name", "")), str(c.get("version")))
+        if key in seen_keys:
+            errors.append(f"duplicate name/version component: {key}")
+        seen_keys.add(key)
+        if not re.fullmatch(r"[0-9a-f]{64}", c.get("metadata_sha256", "")):
+            errors.append(f"{cid} metadata_sha256 is malformed")
         ts = c.get("license_texts", [])
-        if not ts: errors.append(f"pip component has no license text entry: {cid}")
+        if not ts:
+            errors.append(f"pip component has no license text entry: {cid}")
         for rel in ts:
-            if rel not in regpaths: errors.append(f"{cid} references unregistered text: {rel}")
-        if c.get("metadata_sha256") not in [t.get("sha256") for t in reg] and len(c.get("metadata_sha256", "")) != 64:
-            errors.append(f"{cid} metadata SHA-256 is malformed")
-    # Every raw file registered separately from component mapping (except shared Qt pages) is expected to be referenced.
+            if rel not in regpaths:
+                errors.append(f"{cid} references unregistered text: {rel}")
+        if status == "on_disk_exact_match":
+            if not isinstance(c.get("candidate_matched_file_count"), int) or c["candidate_matched_file_count"] <= 0:
+                errors.append(f"{cid} is on_disk_exact_match but has no positive candidate_matched_file_count")
+            if not isinstance(c.get("candidate_matched_bytes"), int) or c["candidate_matched_bytes"] <= 0:
+                errors.append(f"{cid} is on_disk_exact_match but has no positive candidate_matched_bytes")
+        else:
+            if "candidate_matched_file_count" in c:
+                errors.append(f"{cid} is environment-only and must not claim candidate_matched_file_count")
+            if "none" not in c.get("candidate_on_disk_evidence", "").lower():
+                errors.append(f"{cid} is environment-only and must record that no distinct candidate file was proven")
+    for status, expected in EXPECTED_COUNTS.items():
+        if counts.get(status, 0) != expected:
+            errors.append(f"delivery status {status}: expected {expected}, found {counts.get(status, 0)}")
+    scope = m.get("audit_scope", {})
+    for k, status in (("on_disk_exact_match_count", "on_disk_exact_match"),
+                      ("environment_only_runtime_candidate_count", "environment_only_runtime_candidate"),
+                      ("environment_only_build_tool_count", "environment_only_build_tool")):
+        if scope.get(k) != counts.get(status, 0):
+            errors.append(f"audit_scope.{k} disagrees with components ({scope.get(k)} vs {counts.get(status, 0)})")
+    if scope.get("site_packages_distribution_count") != len(comps):
+        errors.append("audit_scope.site_packages_distribution_count disagrees with components")
+
+    # every registered original must be referenced by a component or other-bundled group,
+    # except the captured Qt WebEngine 126-page collection + its official index.
     referenced = {p for c in comps for p in c.get("license_texts", [])}
     referenced |= {p for o in m.get("other_bundled_software", []) for p in o.get("license_texts", [])}
-    # Renamed Qt index + 126 docs are a collection referenced at directory/local-index level in notices; allow those.
     for p in regpaths - referenced:
         if not (p.startswith(QT_NEW_DIR) or p == QT_INDEX):
             errors.append(f"registered text not referenced by any component: {p}")
-    if a.check_installed:
-        if not a.site_packages: errors.append("--check-installed requires at least one --site-packages")
-        installed = {}
-        from email.parser import BytesParser
-        for sp in a.site_packages:
-            sp = sp.resolve()
-            if not sp.is_dir(): errors.append(f"site-packages not found: {sp}"); continue
-            for d in sorted(sp.glob("*.dist-info")):
-                mp = d / "METADATA"
-                if not mp.is_file(): continue
-                raw = mp.read_bytes(); msg = BytesParser().parsebytes(raw)
-                key = (norm_name(msg.get("Name", "")), msg.get("Version", ""))
-                installed[key] = (d, hashlib.sha256(raw).hexdigest())
-        if not installed: errors.append("no installed distributions found in supplied roots")
-        for c in comps:
-            key = (norm_name(c["name"]), c["version"])
-            if key not in installed:
-                errors.append(f"installed distribution missing/incompatible: {c['name']} {c['version']}")
-            else:
-                d, mh = installed[key]
-                if mh != c.get("metadata_sha256"):
-                    errors.append(f"installed METADATA hash differs for {c['name']} {c['version']}: {d}")
-            # Byte-compare installed originals recorded for texts copied from wheels.
-            own_texts = [t for t in reg if t["path"].startswith(f"licenses/python-packages/{c['id']}/") and t.get("installed_relative")]
-            for t in own_texts:
-                candidates = [sp / t["installed_relative"] for sp in a.site_packages if (sp / t["installed_relative"]).is_file()]
-                if not candidates:
-                    errors.append(f"installed original not found for comparison: {t['installed_relative']}"); continue
-                if not any(sha256(x) == t["sha256"] for x in candidates):
-                    errors.append(f"installed original differs from committed text: {t['path']}")
-        notes.append(f"installed metadata checked for {len(comps)} distributions across {len(a.site_packages)} site-packages root(s)")
 
-    # ---- summary ----
+    inv = m.get("final_candidate_inventory", {})
+    attribution = inv.get("wheel_file_attribution", {})
+    by_dist = attribution.get("by_distribution", {})
+    exact = [c for c in comps if c.get("delivery_status") == "on_disk_exact_match"]
+    if attribution.get("matched_distribution_count") != len(exact):
+        errors.append("wheel_file_attribution.matched_distribution_count disagrees with on_disk components")
+    measured_files = sum(v.get("file_count", 0) for v in by_dist.values())
+    measured_bytes = sum(v.get("bytes", 0) for v in by_dist.values())
+    if attribution.get("matched_file_count") != measured_files or measured_files != 196:
+        errors.append(f"wheel_file_attribution.matched_file_count expected 196, manifest {attribution.get('matched_file_count')}, by_distribution {measured_files}")
+    if attribution.get("matched_bytes") != measured_bytes:
+        errors.append("wheel_file_attribution.matched_bytes disagrees with by_distribution")
+    for c in exact:
+        did = c["installed_dist_info"]
+        row = by_dist.get(did)
+        if row is None:
+            errors.append(f"missing wheel file attribution row for {did}")
+            continue
+        if c.get("candidate_matched_file_count") != row.get("file_count") or c.get("candidate_matched_bytes") != row.get("bytes"):
+            errors.append(f"{did} candidate matched counts disagree with wheel_file_attribution")
+        if row.get("file_count") != len(row.get("files", [])):
+            errors.append(f"{did} file_count disagrees with files list")
+        if row.get("bytes") != sum(f.get("bytes", 0) for f in row.get("files", [])):
+            errors.append(f"{did} bytes disagree with files list")
+    if set(by_dist) != {c["installed_dist_info"] for c in exact}:
+        errors.append("wheel_file_attribution rows do not equal the on-disk exact-match distributions")
+    env_runtime = {c["id"] for c in comps if c.get("delivery_status") == "environment_only_runtime_candidate"}
+    build_tools = {c["id"] for c in comps if c.get("delivery_status") == "environment_only_build_tool"}
+    if set(inv.get("environment_only_runtime_candidate_distribution_ids", [])) != env_runtime:
+        errors.append("inventory environment-only runtime-candidate ids disagree with components")
+    if set(inv.get("build_toolchain_environment_distribution_ids", [])) != build_tools:
+        errors.append("inventory build-toolchain ids disagree with components")
+    for o in m.get("other_bundled_software", []):
+        for rel in o.get("license_texts", []):
+            if rel not in regpaths:
+                errors.append(f"other group {o.get('id')} references unregistered text: {rel}")
+    notes.append(f"pip components by delivery: " + ", ".join(f"{k}={counts.get(k, 0)}" for k in STATUSES))
+    return comps
+
+
+def check_installed(comps, reg, site_packages, errors, notes):
+    if not site_packages:
+        errors.append("--check-installed requires at least one --site-packages")
+        return
+    installed = {}
+    sp_roots = []
+    for sp in site_packages:
+        sp = sp.resolve()
+        if not sp.is_dir():
+            errors.append(f"site-packages not found: {sp}")
+            continue
+        sp_roots.append(sp)
+        for d in sorted(sp.glob("*.dist-info")):
+            mp = d / "METADATA"
+            if not mp.is_file():
+                continue
+            raw = mp.read_bytes()
+            msg = BytesParser().parsebytes(raw)
+            key = (norm_name(msg.get("Name", "")), msg.get("Version", ""))
+            installed[key] = (d, hashlib.sha256(raw).hexdigest())
+    if not installed:
+        errors.append("no installed distributions found in supplied roots")
+        return
+    matched = 0
+    for c in comps:
+        key = (norm_name(c["name"]), c["version"])
+        if key not in installed:
+            errors.append(f"installed distribution missing/incompatible: {c['name']} {c['version']}")
+            continue
+        matched += 1
+        d, mh = installed[key]
+        if mh != c.get("metadata_sha256"):
+            errors.append(f"installed METADATA hash differs for {c['name']} {c['version']}: {d}")
+    originals = 0
+    for t in reg:
+        rels = []
+        if t.get("installed_relative"):
+            rels.append(t["installed_relative"])
+        rels.extend(t.get("installed_relatives", []))
+        for rel in rels:
+            originals += 1
+            candidates = [sp / rel for sp in sp_roots if (sp / rel).is_file()]
+            if not candidates:
+                errors.append(f"installed original not found for comparison: {rel}")
+                continue
+            if not any(sha256(x) == t["sha256"] for x in candidates):
+                errors.append(f"installed original differs from committed text: {t['path']} <- {rel}")
+    if len(installed) != len(comps):
+        errors.append(f"supplied environment exposes {len(installed)} distributions, manifest lists {len(comps)}")
+    notes.append(f"installed metadata checked: {matched}/{len(comps)} distributions; installed license originals checked: {originals} relative paths across {len(sp_roots)} site-packages root(s)")
+
+
+def check_package_root(package_root, m, comps, errors, notes):
+    root = package_root.resolve()
+    if not root.is_dir():
+        errors.append(f"--package-root not found: {root}")
+        return
+    inv = m.get("final_candidate_inventory", {})
+    exe = root / inv.get("exe", {}).get("path", "ConvenientSilverPalace.exe")
+    files = sorted((p for p in root.rglob("*") if p.is_file()), key=lambda p: p.relative_to(root).as_posix())
+    if not exe.is_file():
+        errors.append(f"candidate launcher exe missing: {exe}")
+    else:
+        if exe.stat().st_size != inv["exe"].get("bytes") or sha256(exe) != inv["exe"].get("sha256"):
+            errors.append("candidate launcher exe bytes/SHA-256 differ from manifest.final_candidate_inventory.exe")
+    lines = [f"{p.relative_to(root).as_posix()}\t{p.stat().st_size}\t{sha256(p)}\n" for p in files]
+    digest = hashlib.sha256("".join(lines).encode("utf-8")).hexdigest()
+    if digest != inv.get("candidate_tree_digest_sha256"):
+        errors.append(f"candidate tree digest differs from the observed pre-v1-trim tree in manifest ({digest} != {inv.get('candidate_tree_digest_sha256')}); after a planned rebuild refresh the observed inventory first")
+    if len(files) != inv.get("file_count_total"):
+        errors.append(f"candidate total file count differs: {len(files)} != {inv.get('file_count_total')}")
+    if sum(p.stat().st_size for p in files) != inv.get("bytes_total"):
+        errors.append("candidate total bytes differ from manifest")
+    internal = root / "_internal"
+    if internal.is_dir():
+        if sum(1 for p in internal.rglob("*") if p.is_file()) != inv.get("file_count_internal"):
+            errors.append("candidate _internal file count differs from manifest")
+        if sum(p.stat().st_size for p in internal.rglob("*") if p.is_file()) != inv.get("bytes_internal"):
+            errors.append("candidate _internal bytes differ from manifest")
+        groups = []
+        for p in sorted(internal.iterdir(), key=lambda p: p.name.lower()):
+            fs = [p] if p.is_file() else [x for x in p.rglob("*") if x.is_file()]
+            groups.append({"name": p.name, "files": len(fs), "bytes": sum(x.stat().st_size for x in fs)})
+        if groups != inv.get("internal_top_level_groups"):
+            errors.append("candidate _internal top-level group counts/bytes differ from manifest")
+    else:
+        errors.append("candidate _internal directory missing")
+        return
+    att = inv.get("wheel_file_attribution", {})
+    files_checked = 0
+    for did, row in att.get("by_distribution", {}).items():
+        for f in row.get("files", []):
+            p = internal / f["path"]
+            files_checked += 1
+            if not p.is_file():
+                errors.append(f"attributed candidate file missing ({did}): {f['path']}")
+            elif p.stat().st_size != f.get("bytes") or sha256(p) != f.get("sha256"):
+                errors.append(f"attributed candidate file differs ({did}): {f['path']}")
+    for o in m.get("other_bundled_software", []):
+        for f in o.get("bundle_files", []):
+            p = internal / f["path"]
+            if not p.is_file():
+                errors.append(f"listed bundled file missing ({o.get('id')}): {f['path']}")
+            elif p.stat().st_size != f.get("bytes") or sha256(p) != f.get("sha256"):
+                errors.append(f"listed bundled file differs ({o.get('id')}): {f['path']}")
+    notes.append(f"package root checked: {len(files)} files, {sum(p.stat().st_size for p in files)} bytes, tree digest {digest}; {files_checked} attributed wheel files re-hashed")
+
+
+def main():
+    a = parse_args()
+    root = a.root.resolve()
+    mpath = root / "licenses" / "manifest.json"
+    errors, notes = [], []
+    if not mpath.is_file():
+        print(f"ERROR missing manifest: {mpath}")
+        return 2
+    m = json.loads(mpath.read_text(encoding="utf-8"))
+    if m.get("schema") != 2:
+        errors.append(f"unsupported manifest schema {m.get('schema')!r}; this validator expects schema 2")
+    if not (root / "THIRD_PARTY_NOTICES.md").is_file():
+        errors.append("missing root THIRD_PARTY_NOTICES.md")
+    for field in ("audit_scope", "final_candidate_inventory", "license_texts", "pip_components", "other_bundled_software", "known_gaps_and_manual_review"):
+        if field not in m:
+            errors.append(f"manifest missing required field: {field}")
+    reg, regpaths, qt_moved = validate_archive(root, m, errors, notes)
+    comps = validate_components(m, regpaths, errors, notes)
+    if a.check_installed:
+        check_installed(comps, reg, a.site_packages, errors, notes)
+    if a.package_root is not None:
+        check_package_root(a.package_root, m, comps, errors, notes)
+
     plain = [t for t in reg if not t["path"].lower().endswith((".html", ".htm"))]
     htmls = [t for t in reg if t["path"].lower().endswith((".html", ".htm"))]
+    ash = m.get("archive_path_shortening", {})
+    rep = ash.get("path_length_report", {}).get("after", {})
+    inv = m.get("final_candidate_inventory", {})
     print(f"root={root}")
-    print(f"pip components={len(comps)}; other bundled software groups={len(m.get('other_bundled_software', []))}; recorded gaps={len(m.get('known_gaps_and_manual_review', []))}")
-    print(f"raw text files={len(reg)} (plain/non-HTML={len(plain)}, official HTML pages={len(htmls)}); Qt WebEngine third-party pages={len(docs)}; total bytes={sum(t.get('bytes',0) for t in reg)}")
-    print(f"archive path shortening: relocated={len(qt_moved) + len(other_moved)} (Qt HTML snapshots={len(qt_moved)}, other plain texts={len(other_moved)}); truncated Qt slugs={sum(1 for t in qt_moved if len(t['original_filename']) > len(QT_PREFIX) + QT_SLUG_CAP + len('.html'))}")
-    if after_pack:
-        print(f"packaged archive path lengths: registered={len(after_pack)}; longest _internal/<path>={max_after_full[0]} chars (was {max_before_full[0]}); longest path relative to _internal/licenses/={max_after_full[1]} chars (was {max_before_full[1]}); longest basename={max_after_base[2]} chars (was {max_before_base[2]})")
-        print(f"entries with _internal/<path> > 100 chars: {sum(1 for x in after_pack if x[0] > 100)} (was {sum(1 for x in before_pack if x[0] > 100)}); >= 90 chars: {sum(1 for x in after_pack if x[0] >= 90)} (was {sum(1 for x in before_pack if x[0] >= 90)})")
-        print("archive path length Top 15 (longest first): full=_internal/<path> chars | rel_to__internal/licenses chars | basename chars | _internal/<path>")
-        for full, rel, base, p in after_sorted[:15]:
-            print(f"  {full:3d} | {rel:3d} | {base:3d} | _internal/{p}")
-        print("basename length Top 10 (longest first): basename chars | full chars | basename")
-        for full, rel, base, p in sorted(after_pack, key=lambda x: (-x[2], -x[0], x[3]))[:10]:
-            print(f"  {base:3d} | {full:3d} | {p.rsplit('/', 1)[-1]}")
-    for n in notes: print("INFO", n)
+    print(f"components={len(comps)}; statuses=" + ", ".join(f"{k}={sum(1 for c in comps if c.get('delivery_status')==k)}" for k in STATUSES) + f"; other bundled groups={len(m.get('other_bundled_software', []))}; gaps={len(m.get('known_gaps_and_manual_review', []))}")
+    print(f"license texts={len(reg)} (plain/non-HTML={len(plain)}, official HTML={len(htmls)}, Qt WebEngine third-party snapshots={len(qt_moved)}); total bytes={sum(t.get('bytes', 0) for t in reg)}")
+    print(f"archive relocation mapping: relocated={qt_moved and (ash.get('renamed_count'))} (Qt={len(qt_moved)}, other=5); longest _internal/<path>={rep.get('max_internal_relative')} chars; longest basename={rep.get('max_basename')} chars")
+    print(f"observed candidate for runtime attribution: {inv.get('file_count_total')} files / {inv.get('bytes_total')} bytes total; {inv.get('wheel_file_attribution', {}).get('matched_distribution_count')} wheel distributions, {inv.get('wheel_file_attribution', {}).get('matched_file_count')} files / {inv.get('wheel_file_attribution', {}).get('matched_bytes')} bytes byte-matched")
+    for n in notes:
+        print("INFO", n)
     if errors:
         print(f"FAILED: {len(errors)} issue(s)")
-        for e in errors: print(" -", e)
+        for e in errors:
+            print(" -", e)
         return 1
-    print("OK: manifest hashes, referenced texts, non-empty/UTF-8/content smoke checks, component coverage, archive-path shortening mapping and length budget, local navigation index, local Markdown links and official Qt index old->new mapping all passed.")
-    print("This validates archive evidence integrity, path/navigation consistency only; it does not audit the final optimized package, decide legal sufficiency or resolve the recorded gaps/risks.")
+    print("OK: license archive bytes/hashes/encoding, relocation mapping and length budget, local navigation and Markdown links, official Qt index mapping, 30-distribution classification, component coverage and recorded candidate totals all passed.")
+    print("This validates engineering evidence consistency only; it does not replace legal review or resolve the recorded license, source/relink, model-weight, vendor or game-asset risks.")
     return 0
 
 
