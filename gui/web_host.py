@@ -280,11 +280,17 @@ class WebPageHost(QWidget):
         self.page.setBackgroundColor(self._background)
         self.view.setPage(self.page)
         self.page.loadFinished.connect(self._on_load_finished)
+        # Reload/navigation tears down the old document while this QWebEnginePage
+        # (and its WebChannel transport) survives.  Release page preview delivery
+        # synchronously here instead of relying on an unload-time JS RPC; see
+        # OverviewWebBridge.pause_preview and docs/WEB_UI.md.
+        self.page.loadStarted.connect(self._on_page_load_started)
         try:
             self.profile.downloadRequested.connect(lambda item: item.cancel())
         except Exception:
             pass
         self.bridge = bridge
+        self._bind_preview_release(bridge)
         self.channel = QWebChannel(self)
         self.channel.registerObject(self.object_name, bridge)
         # Second tightly scoped object on the same channel: cspTheme only.
@@ -293,6 +299,35 @@ class WebPageHost(QWidget):
         self.page.setWebChannel(self.channel)
         self.view.load(QUrl(f"csp://{HOST}/{themed_entry(self.entry, self._theme)}"))
         self.view.setMinimumSize(QSize(320, 200))
+
+    def _bind_preview_release(self, bridge) -> None:
+        # Bridges without preview (logs/daily/settings) simply opt out.
+        self._pause_preview = None
+        release = getattr(bridge, "pause_preview", None)
+        if not callable(release):
+            return
+
+        def _safe(reason: str) -> None:
+            try:
+                release(reason)
+            except Exception:
+                pass
+
+        self._pause_preview = _safe
+        # QWidget.destroyed fires after the C++ host died; only the still-living
+        # bridge is touched through the closure, never the deleted widget/page.
+        self.destroyed.connect(lambda *_args, _safe=_safe: _safe("destroyed"))
+
+    def _on_page_load_started(self) -> None:
+        callback = getattr(self, "_pause_preview", None)
+        if callback is not None:
+            callback("navigation")
+
+    def closeEvent(self, event) -> None:  # noqa: N802
+        callback = getattr(self, "_pause_preview", None)
+        if callback is not None:
+            callback("close")
+        super().closeEvent(event)
 
     def _on_load_finished(self, ok: bool) -> None:
         self.loadState.emit(bool(ok))

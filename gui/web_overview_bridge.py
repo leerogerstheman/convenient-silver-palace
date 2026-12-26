@@ -849,13 +849,36 @@ class OverviewWebBridge(BackdropBridgeMixin):
         if dto is not None:
             self.state.emit(dto)
 
+    def pause_preview(self, reason: str = "navigation") -> bool:
+        """Idempotently release preview frame delivery from the native side.
+
+        Called synchronously by the host lifecycle (loadStarted, close, destroy)
+        and by stop().  Reload/navigation must not depend on a QWebChannel call
+        from the tearing-down document: the transport survives navigations and
+        its late response would land in the next document's channel.  Normal
+        page switches / user pause keep using the ``set_preview_active`` slot.
+        Returns True when an active preview was actually released.
+        """
+        with self._lock:
+            was_active = self._preview_active
+            if was_active:
+                self._preview_active = False
+                self._last_frame_emit = 0.0
+                # Deliberately no state broadcast/dirty flag here: during a
+                # reload/navigation the next document is not listening yet; it
+                # reads the fresh snapshot once its own channel is ready.
+            return was_active
+
     def stop(self) -> None:
-        """Stop timers (page teardown / tests)."""
+        """Stop timers and preview delivery (page teardown / tests)."""
         self._stopped = True
         try:
             self._timer.stop()
         except Exception:
             pass
+        with self._lock:
+            self._preview_active = False
+            self._last_frame_emit = 0.0
 
     # ------------------------------------------------------------ actions
     def _error(self, code: str, *, state: dict | None = None, **extra) -> dict:

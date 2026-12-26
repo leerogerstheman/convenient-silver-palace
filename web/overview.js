@@ -823,9 +823,12 @@
   async function boot() {
     bindUi();
     document.addEventListener('visibilitychange', onVisibilityChange);
-    window.addEventListener('pagehide', function () {
-      if (state.api) { try { state.api.setPreviewActive(false); } catch (err) { /* page is closing */ } }
-    });
+    // Preview release for reload/navigation/close is driven by the native host
+    // (QWebEnginePage.loadStarted / host close / destruction) instead of a
+    // QWebChannel call from this dying document: QWebEngine keeps ONE transport
+    // for the whole page lifetime, so a response to an unload-time request would
+    // be delivered to the next document's fresh QWebChannel. Visibility changes
+    // above still pause and resume normal page switches while this document lives.
     setInterval(function () {
       if (!state.ready || !state.snap) return;
       tickElapsed();

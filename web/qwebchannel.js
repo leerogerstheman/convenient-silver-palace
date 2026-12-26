@@ -18,6 +18,28 @@ var QWebChannelMessageTypes = {
     response: 10,
 };
 
+// CSP patch (release-five/native-ui -- overview reload race; see docs/WEB_UI.md).
+//
+// One QWebEnginePage owns ONE qt.webChannelTransport for its whole lifetime,
+// but every reload/navigation creates a new document with a fresh QWebChannel.
+// Upstream starts execId at 0 in every document.  A response to a call made by
+// the previous document can therefore arrive after the next channel exists and
+// either invoke an unrelated live callback that reused the same small id, or
+// throw "execCallbacks[message.id] is not a function".  This dispatcher lives
+// inside the vendored file, so page code cannot intercept that delivery.
+//
+// Minimal fix at the protocol boundary (two independent layers):
+//   1. Each QWebChannel instance starts its request ids in a random 4096-id
+//      slot below 2^31.  There are 523,776 slots, so calls issued by the new
+//      document normally cannot reuse an id still in flight from the previous
+//      document.  This is strong probabilistic mitigation, NOT a proof against
+//      a slot collision; only the native transport could make that deterministic.
+//   2. handleResponse ignores an id with no owning live callback, so an orphan
+//      response is harmless instead of an uncaught TypeError.
+// The self-inflicted late call from the overview's unload handler is removed
+// separately (web/overview.js); the native host releases preview delivery on
+// loadStarted/close/destroy (gui/web_host.py -> OverviewWebBridge.pause_preview).
+
 var QWebChannel = function(transport, initCallback, converters)
 {
     if (typeof transport !== "object" || typeof transport.send !== "function") {
@@ -97,7 +119,35 @@ var QWebChannel = function(transport, initCallback, converters)
     }
 
     this.execCallbacks = {};
-    this.execId = 0;
+    // CSP patch: one random id slot per channel instance; see the patch note above.
+    this.execId = (function () {
+        var word = null;
+        try {
+            if (typeof window !== "undefined" && window.crypto && window.crypto.getRandomValues) {
+                var buf = new Uint32Array(1);
+                window.crypto.getRandomValues(buf);
+                word = buf[0] >>> 0;
+            }
+        } catch (err) {
+            word = null;
+        }
+        if (word === null) {
+            try {
+                word = Math.floor(Math.random() * 0x100000000) >>> 0;
+            } catch (err) {
+                word = null;
+            }
+        }
+        if (word === null || typeof word !== "number" || !isFinite(word)) {
+            // Degraded runtime (no Web Crypto/Math.random): still vary by time;
+            // layer 2 above remains the safety net if two ids do overlap.
+            word = (Date.now() ^ ((typeof performance !== "undefined" && performance.now)
+                    ? Math.floor(performance.now() * 1000) : 0)) >>> 0;
+        }
+        // [0x00100000, 0x7FEFF000]: 4096 ids per slot, leaving >1,000,000 ids
+        // below 2^31-1 and well inside Qt's signed 32-bit request-id domain.
+        return ((word % 0x7FE00) + 0x100) * 0x1000;
+    })();
     this.exec = function(data, callback)
     {
         if (!callback) {
@@ -136,8 +186,15 @@ var QWebChannel = function(transport, initCallback, converters)
             console.error("Invalid response message received: ", JSON.stringify(message));
             return;
         }
-        channel.execCallbacks[message.id](message.data);
+        if (!Object.prototype.hasOwnProperty.call(channel.execCallbacks, message.id) ||
+            typeof channel.execCallbacks[message.id] !== "function") {
+            // Orphan response: the request belonged to a previous document of
+            // this QWebEnginePage (or was already answered).  No live waiter.
+            return;
+        }
+        var callback = channel.execCallbacks[message.id];
         delete channel.execCallbacks[message.id];
+        callback(message.data);
     }
 
     this.handlePropertyUpdate = function(message)

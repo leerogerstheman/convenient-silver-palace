@@ -75,6 +75,9 @@ __pycache__/
 !/tools/test_web_integration_offline.py
 !/tools/test_web_backdrop_offline.py
 !/tools/test_web_theme_offline.py
+!/tools/test_native_theme_offline.py
+!/tools/test_web_native_theme_offline.py
+!/tools/test_web_overview_reload_offline.py
 
 !/tools/check_runtime_deps.py
 !/tools/setup_source_venv.ps1

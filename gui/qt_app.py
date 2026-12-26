@@ -32,6 +32,8 @@ from tasks import stamina_plan as stamina_sp  # noqa: E402
 from tasks.gacha import BANNERS as GACHA_POOLS  # noqa: E402
 from tasks.vine import ROLE_ORDER as VINE_ROLES  # noqa: E402
 from gui.qt_i18n import localize_widget_tree  # noqa: E402
+from gui import qt_theme  # noqa: E402
+from gui.web_theme import normalize_theme as _normalize_theme, theme_controller_for  # noqa: E402
 
 ASSETS = os.path.join(ROOT, "gui", "assets")
 CHECK_ICON = os.path.join(ASSETS, "check.png").replace("\\", "/")
@@ -48,103 +50,7 @@ STATUS_TEXT = {"pending": "等待", "running": "运行中", "ok": "完成", "ski
 STATUS_COLOR = {"pending": MUTED, "running": GOLD, "ok": GREEN, "skip": MUTED,
                 "warn": AMBER, "mismatch": RED, "fail": RED, "planned": MUTED}
 
-QSS = f"""
-* {{ font-family: "Microsoft YaHei UI"; color: {TEXT}; }}
-QWidget#Root {{ background: transparent; }}
-QFrame#Sidebar {{ background: rgba(12, 15, 20, 0.72); border-radius: 14px; }}
-QFrame#Card {{
-    background: rgba(22, 27, 34, 0.82);
-    border: 1px solid rgba(200, 162, 90, 0.18);
-    border-radius: 12px;
-}}
-QFrame#Card:hover {{ border: 1px solid rgba(200, 162, 90, 0.45); }}
-QLabel#H1 {{ font-size: 20px; font-weight: 600; letter-spacing: 1px; }}
-QLabel#H2 {{ font-size: 14px; font-weight: 600; color: {GOLD}; }}
-QLabel#Muted {{ color: #AEB7C7; font-size: 13px; }}
-QLabel#Body {{ font-size: 13px; color: #D7DCE5; }}
-QScrollArea {{ background: transparent; border: none; }}
-QScrollArea > QWidget > QWidget {{ background: transparent; }}
-QLabel#Big {{ font-size: 18px; font-weight: 600; }}
-QPushButton {{
-    background: rgba(255, 255, 255, 0.06);
-    border: 1px solid rgba(255, 255, 255, 0.08);
-    border-radius: 9px; padding: 9px 14px; font-size: 13px;
-}}
-QPushButton:hover {{ background: rgba(255, 255, 255, 0.12); border-color: rgba(200,162,90,0.5); }}
-QPushButton:pressed {{ background: rgba(200, 162, 90, 0.25); }}
-QPushButton:disabled {{ color: #5b6472; background: rgba(255,255,255,0.03); }}
-QPushButton#Primary {{ background: {GOLD}; color: #17140d; font-weight: 700; border: none; }}
-QPushButton#Primary:hover {{ background: #dcb96f; }}
-QPushButton#Primary:disabled {{ background: rgba(200,162,90,0.25); color: #5b6472; }}
-QPushButton#PoolTab {{
-    background: rgba(255,255,255,0.025); border: 1px solid rgba(255,255,255,0.10);
-    border-radius: 15px; padding: 6px 14px; color: #AEB7C7; font-size: 13px;
-}}
-QPushButton#PoolTab:hover {{ background: rgba(255,255,255,0.08); border-color: rgba(200,162,90,0.42); color: {TEXT}; }}
-QPushButton#PoolTab:checked {{
-    background: rgba(200, 162, 90, 0.18); border-color: rgba(200, 162, 90, 0.72);
-    color: {GOLD}; font-weight: 600;
-}}
-QPushButton#Ghost {{ background: transparent; border: none; color: {MUTED}; padding: 6px 10px; }}
-QPushButton#Ghost:hover {{ color: {TEXT}; background: rgba(255,255,255,0.06); }}
-QPushButton#Nav {{
-    text-align: left; padding: 11px 14px; border-radius: 10px;
-    background: transparent; border: none; color: {MUTED}; font-size: 13px;
-}}
-QPushButton#Nav:hover {{ background: rgba(255,255,255,0.07); color: {TEXT}; }}
-QPushButton#Nav:checked {{
-    background: rgba(200, 162, 90, 0.18); color: {GOLD};
-    border-left: 3px solid {GOLD}; font-weight: 600;
-}}
-QCheckBox {{ spacing: 8px; font-size: 14px; }}
-QCheckBox::indicator {{ width: 18px; height: 18px; border-radius: 4px;
-    border: 1px solid rgba(255,255,255,0.38); background: rgba(0,0,0,0.35); }}
-QCheckBox::indicator:hover {{ border-color: {GOLD}; }}
-QCheckBox::indicator:checked {{ background: {GOLD}; border-color: {GOLD};
-    image: url("{CHECK_ICON}"); }}
-QCheckBox:disabled {{ color: #7b8494; }}
-QPlainTextEdit {{
-    background: rgba(6, 8, 11, 0.85); border: 1px solid rgba(255,255,255,0.06);
-    border-radius: 10px; padding: 8px; font-family: Consolas; font-size: 12px;
-}}
-QLineEdit, QTimeEdit {{
-    background: rgba(0,0,0,0.35); border: 1px solid rgba(255,255,255,0.12);
-    border-radius: 8px; padding: 6px 10px; font-size: 13px;
-}}
-QTimeEdit::up-button, QTimeEdit::down-button {{ width: 0px; border: none; height: 0px; }}
-QTimeEdit::drop-down {{ width: 0px; border: none; }}
-QScrollBar:vertical {{ background: transparent; width: 8px; }}
-QScrollBar::handle:vertical {{ background: rgba(255,255,255,0.15); border-radius: 4px; }}
-QScrollBar::add-line, QScrollBar::sub-line {{ height: 0; }}
-QComboBox, QSpinBox {{
-    background: rgba(0, 0, 0, 0.35); border: 1px solid rgba(255, 255, 255, 0.12);
-    border-radius: 8px; padding: 5px 10px; font-size: 13px; min-height: 20px;
-}}
-QComboBox:hover, QSpinBox:hover {{ border-color: rgba(200, 162, 90, 0.55); }}
-QComboBox::drop-down {{ border: none; width: 24px; }}
-QComboBox::down-arrow {{ image: url("{CHEVRON_ICON}"); width: 12px; height: 12px; }}
-QComboBox QAbstractItemView {{
-    background: #14181f; border: 1px solid rgba(200, 162, 90, 0.35);
-    selection-background-color: rgba(200, 162, 90, 0.28); outline: none;
-}}
-QSpinBox::up-button, QSpinBox::down-button {{ width: 16px; border: none; background: transparent; }}
-QProgressBar {{
-    background: rgba(255,255,255,0.06); border: none; border-radius: 5px;
-    max-height: 10px; min-height: 10px;
-}}
-QProgressBar::chunk {{ background: {GOLD}; border-radius: 5px; }}
-QTableWidget {{
-    background: rgba(6, 8, 11, 0.55); border: 1px solid rgba(255, 255, 255, 0.06);
-    border-radius: 8px; gridline-color: rgba(255, 255, 255, 0.04); font-size: 12px;
-    selection-background-color: rgba(200, 162, 90, 0.22); selection-color: {TEXT};
-}}
-QTableWidget::item {{ padding: 3px 6px; border: none; }}
-QHeaderView::section {{
-    background-color: #151a21; color: {MUTED}; border: none;
-    padding: 5px 6px; font-size: 12px; font-weight: 600;
-}}
-QTableCornerButton::section {{ background: transparent; border: none; }}
-"""
+QSS = qt_theme.DARK_QSS  # Moonlit dark, unchanged; Daylight lives in gui.qt_theme
 
 
 # Optional local HTML pages (progressive migration). Empty/unset => legacy Qt
@@ -199,10 +105,13 @@ class Bridge(QObject):
 
 
 class StatCard(QFrame):
-    def __init__(self, title: str, value: str = "—", accent: str = GOLD, parent=None):
+    def __init__(self, title: str, value: str = "—", accent: str = "gold", parent=None):
         super().__init__(parent)
         self.setObjectName("Card")
         self.setMinimumHeight(92)
+        self._theme = "dark"
+        self._accent = qt_theme.role_for(accent) or accent
+        self._accent_text = self._resolve_accent()
         lay = QVBoxLayout(self)
         lay.setContentsMargins(16, 12, 16, 14)
         lay.setSpacing(4)
@@ -210,17 +119,27 @@ class StatCard(QFrame):
         t.setObjectName("Muted")
         self.val = QLabel(value)
         self.val.setObjectName("Big")
-        self.val.setStyleSheet(f"color: {accent};")
+        self.val.setStyleSheet(f"color: {self._accent_text};")
         self.sub = QLabel("")
         self.sub.setObjectName("Muted")
         lay.addWidget(t)
         lay.addWidget(self.val)
         lay.addWidget(self.sub)
 
+    def _resolve_accent(self) -> str:
+        return qt_theme.color(self._accent, self._theme)
+
+    def set_theme(self, theme: str) -> None:
+        self._theme = _normalize_theme(theme)
+        self._accent_text = self._resolve_accent()
+        self.val.setStyleSheet(f"color: {self._accent_text};")
+
     def set(self, value: str, sub: str = "", accent: str | None = None):
         self.val.setText(value)
         if accent:
-            self.val.setStyleSheet(f"color: {accent};")
+            self._accent = qt_theme.role_for(accent) or accent
+            self._accent_text = self._resolve_accent()
+            self.val.setStyleSheet(f"color: {self._accent_text};")
         self.sub.setText(sub)
 
 
@@ -239,6 +158,13 @@ class GachaChart(QWidget):
         self.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
         self.items = []
         self.avg = 0.0
+        self._theme = "dark"
+
+    def set_theme(self, theme: str) -> None:
+        theme = _normalize_theme(theme)
+        if theme != self._theme:
+            self._theme = theme
+            self.update()
 
     def set_data(self, items, avg):
         self.items = list(items or [])
@@ -248,11 +174,13 @@ class GachaChart(QWidget):
         self.update()
 
     def paintEvent(self, e):
+        theme = self._theme
+        surface = qt_theme.WINDOW_SURFACE[theme]
         p = QPainter(self)
         p.setRenderHint(QPainter.Antialiasing)
         w, h = self.width(), self.height()
         if not self.items:
-            p.setPen(QColor(MUTED))
+            p.setPen(QColor(qt_theme.color("muted", theme)))
             p.setFont(QFont("Microsoft YaHei UI", 10))
             p.drawText(self.rect(), Qt.AlignCenter, T("本卡池范围内还没有金色记录（名字颜色为金色才算 5★）"))
             p.end()
@@ -268,24 +196,25 @@ class GachaChart(QWidget):
         rows_bottom = top + row_h * n
         if self.avg:
             ax = bar_x + bar_w * (self.avg / max_n)
-            pen = QPen(QColor(200, 162, 90, 120))
+            pen = QPen(QColor(*surface["chart_average"]))
             pen.setStyle(Qt.DashLine)
             p.setPen(pen)
             p.drawLine(int(ax), top - 2, int(ax), int(rows_bottom))
-            p.setPen(QColor(MUTED))
+            p.setPen(QColor(qt_theme.color("muted", theme)))
             p.setFont(QFont("Microsoft YaHei UI", 8))
             p.drawText(int(ax) - 30, int(rows_bottom + 2), 60, 16, Qt.AlignCenter,
                        T("均 {n}", n=f"{self.avg:.0f}"))
-        gold_top, gold_bot = QColor("#8a6a2f"), QColor("#E0B85C")
+        gold_top = QColor(qt_theme.color("chart_gold_top", theme))
+        gold_bot = QColor(qt_theme.color("chart_gold_bottom", theme))
         for i, it in enumerate(items):
             y = top + i * row_h
             name = str(it.get("name", ""))
-            p.setPen(QColor(TEXT))
+            p.setPen(QColor(qt_theme.color("text", theme)))
             p.setFont(QFont("Microsoft YaHei UI", 9))
             p.drawText(6, int(y + 1), left - 14, 20, Qt.AlignVCenter | Qt.AlignLeft, name[:14])
             when = str(it.get("time", ""))
             if when:
-                p.setPen(QColor(MUTED))
+                p.setPen(QColor(qt_theme.color("muted", theme)))
                 p.setFont(QFont("Microsoft YaHei UI", 8))
                 p.drawText(6, int(y + 18), left - 14, 16, Qt.AlignVCenter | Qt.AlignLeft, when)
             since = int(it.get("since") or 0)
@@ -297,7 +226,7 @@ class GachaChart(QWidget):
             p.setBrush(QBrush(g))
             bh = max(10, row_h - 18)
             p.drawRoundedRect(int(bar_x), int(y + (row_h - bh) / 2), int(bw), bh, 4, 4)
-            p.setPen(QColor(TEXT))
+            p.setPen(QColor(qt_theme.color("text", theme)))
             p.setFont(QFont("Microsoft YaHei UI", 8))
             p.drawText(int(bar_x + bw + 6), int(y), 70, int(row_h),
                        Qt.AlignVCenter | Qt.AlignLeft,
@@ -313,7 +242,7 @@ class TitleBar(QWidget):
         lay = QHBoxLayout(self)
         lay.setContentsMargins(18, 10, 12, 6)
         dot = QLabel("◆")
-        dot.setStyleSheet(f"color: {GOLD}; font-size: 14px;")
+        dot.setObjectName("TitleDot")
         self.title = QLabel("CSP · CONVENIENT SILVER PALACE")
         self.title.setObjectName("H2")
         lay.addWidget(dot)
@@ -341,12 +270,19 @@ class TitleBar(QWidget):
         self._drag = None
 
 
+STATUS_ROLE = {"pending": "muted", "running": "gold", "ok": "green", "skip": "muted",
+               "warn": "amber", "mismatch": "red", "fail": "red", "planned": "muted"}
+
+
 class StatusPanel(QFrame):
     """任务状态表：每行 = 步骤 / 状态 / 预期 / 实际说明；不符或失败标红。"""
 
     def __init__(self, compact: bool = False):
         super().__init__()
         self.setObjectName("Card")
+        self._theme = "dark"
+        self._roles: dict[tuple[int, int], str] = {}
+        self._statuses: dict[int, str] = {}
         self.compact = compact
         lay = QVBoxLayout(self)
         lay.setContentsMargins(10, 8, 10, 8)
@@ -373,12 +309,14 @@ class StatusPanel(QFrame):
         self.order = [r.get("id") for r in rows]
         self.rows = {rid: i for i, rid in enumerate(self.order)}
         self.results = {}
+        self._roles = {}
+        self._statuses = {}
         self.table.setRowCount(len(rows))
         for i, r in enumerate(rows):
-            self._set_cell(i, 0, r.get("title", ""), TEXT)
+            self._set_cell(i, 0, r.get("title", ""), "text")
             self._set_status(i, "pending")
-            self._set_cell(i, 2, r.get("expected", ""), MUTED)
-            self._set_cell(i, 3, "", MUTED)
+            self._set_cell(i, 2, r.get("expected", ""), "muted")
+            self._set_cell(i, 3, "", "muted")
         if not rows:
             self.table.setMinimumHeight(8 if self.compact else 60)
         else:
@@ -386,23 +324,51 @@ class StatusPanel(QFrame):
                                                      42 + 32 * len(rows))))
         self.table.resizeRowsToContents()
 
-    def _set_cell(self, row, col, text, color):
+    def _set_cell(self, row, col, text, role):
+        self._roles[(row, col)] = role
         it = self.table.item(row, col)
         if it is None:
             it = QTableWidgetItem()
             self.table.setItem(row, col, it)
         it.setText(str(text or ""))
-        it.setForeground(QColor(color))
+        it.setForeground(QColor(qt_theme.color(role, self._theme)))
         it.setToolTip(str(text or ""))
 
-    def _set_status(self, row, status):
-        self._set_cell(row, 1, T(STATUS_TEXT.get(status, status)), STATUS_COLOR.get(status, TEXT))
-        bg = {"mismatch": QColor(235, 87, 87, 46), "fail": QColor(235, 87, 87, 36),
-              "warn": QColor(242, 201, 76, 26)}.get(status)
+    def _row_tint(self, status):
+        if status in ("mismatch", "fail"):
+            rgb = qt_theme.color("red", self._theme)
+            alpha = (42 if status == "mismatch" else 34) if self._theme == "light" else (46 if status == "mismatch" else 36)
+        elif status == "warn":
+            rgb = qt_theme.color("amber", self._theme)
+            alpha = 30 if self._theme == "light" else 26
+        else:
+            return None
+        c = QColor(rgb)
+        c.setAlpha(alpha)
+        return c
+
+    def _apply_row_bg(self, row, status):
+        bg = self._row_tint(status)
         for c in range(4):
             it = self.table.item(row, c)
             if it is not None:
-                it.setBackground(QBrush(bg) if bg else QBrush(Qt.NoBrush))
+                it.setBackground(QBrush(bg) if bg is not None else QBrush(Qt.NoBrush))
+
+    def apply_theme(self, theme):
+        theme = _normalize_theme(theme)
+        self._theme = theme
+        for (row, col), role in list(self._roles.items()):
+            it = self.table.item(row, col)
+            if it is not None:
+                it.setForeground(QColor(qt_theme.color(role, theme)))
+        for row, status in list(self._statuses.items()):
+            self._apply_row_bg(row, status)
+
+    def _set_status(self, row, status):
+        role = STATUS_ROLE.get(status, "text")
+        self._statuses[row] = status
+        self._set_cell(row, 1, T(STATUS_TEXT.get(status, status)), role)
+        self._apply_row_bg(row, status)
 
     def update_event(self, ev):
         iid = ev.get("id")
@@ -412,9 +378,9 @@ class StatusPanel(QFrame):
         typ = ev.get("type")
         if typ == "start":
             self._set_status(i, "running")
-            self._set_cell(i, 3, ev.get("detail", "") or T("正在执行…"), GOLD)
+            self._set_cell(i, 3, ev.get("detail", "") or T("正在执行…"), "gold")
         elif typ == "update":
-            self._set_cell(i, 3, ev.get("detail", ""), TEXT)
+            self._set_cell(i, 3, ev.get("detail", ""), "text")
         elif typ == "result":
             st = ev.get("status", "fail")
             self.results[iid] = ev
@@ -422,7 +388,8 @@ class StatusPanel(QFrame):
             actual = ev.get("actual", "")
             if ev.get("detail"):
                 actual = f"{actual}（{ev['detail']}）"
-            self._set_cell(i, 3, actual, STATUS_COLOR.get(st, TEXT))
+            self._set_cell(i, 3, actual, STATUS_ROLE.get(st, "text"))
+
 
 
 class _RunnerCtx:
@@ -454,6 +421,20 @@ class MainWindow(QMainWindow):
         self.setMinimumSize(1080, 700)
         self._status_running = False
         self.cfg = config.load()
+        # One shared ThemeController per window (also reused by every Web host):
+        # pure native mode honours the saved ui.theme; web pages broadcast into
+        # the same controller, so the native shell follows live switches too.
+        self._theme_controller = theme_controller_for(self, owner=self)
+        self._native_theme = _normalize_theme(self._theme_controller.current())
+        self._native_titlebar: dict | None = None
+        self._status_role: str | None = None
+        self._gather_role: str | None = None
+        self._admin_role: str = "amber"
+        self._combat_role: str | None = None
+        self._gacha_last_view = None
+        app = QApplication.instance()
+        if app is not None:
+            qt_theme.apply_app_theme(app, self._native_theme)
         self.game: Game | None = None
         self.busy = False
         self._photo = None
@@ -501,6 +482,11 @@ class MainWindow(QMainWindow):
         self.bridge.close_app.connect(self._close_after_run)
 
         self._build()
+        self._apply_native_theme(self._native_theme, initial=True)
+        try:
+            self._theme_controller.changed.connect(self._on_theme_controller_changed)
+        except Exception:
+            pass
         self._make_tray()
         localize_widget_tree(self)
         self._update_plan_summary()
@@ -570,24 +556,90 @@ class MainWindow(QMainWindow):
         except Exception:
             self.tray = None
 
+    # ------------------------------------------------------------ native theme
+    def _on_theme_controller_changed(self, theme: str) -> None:
+        self._apply_native_theme(theme)
+
+    def _style_role(self, widget, role: str | None, extra: str = "") -> None:
+        if widget is None:
+            return
+        if role is None:
+            widget.setStyleSheet(extra)
+        else:
+            widget.setStyleSheet("color:%s;%s" % (qt_theme.color(role, self._native_theme), extra))
+
+    def _set_status_style(self, role: str | None) -> None:
+        self._status_role = role
+        self._style_role(getattr(self, "status", None), role)
+
+    def _style_gacha_header(self) -> None:
+        if not hasattr(self, "g_table"):
+            return
+        if self._native_theme == qt_theme.THEME_LIGHT:
+            css = ("QHeaderView::section { background-color: #ECE6D8; color: #4D4433;"
+                   " border: none; padding: 6px 8px; font-size: 12px; font-weight: 600; }")
+        else:
+            css = ("QHeaderView::section { background-color: #151a21; color: #AEB7C7;"
+                   " border: none; padding: 6px 8px; font-size: 12px; font-weight: 600; }")
+        self.g_table.horizontalHeader().setStyleSheet(css)
+
+    def _reapply_dynamic_roles(self) -> None:
+        self._style_role(getattr(self, "status", None), self._status_role)
+        if hasattr(self, "lbl_admin"):
+            self._style_role(self.lbl_admin, self._admin_role, "font-size:11px;")
+        self._style_role(getattr(self, "lbl_gather_status", None), self._gather_role)
+        self._style_role(getattr(self, "lbl_combat_mode", None), self._combat_role, "font-size:12px;")
+
+    def _apply_native_theme(self, theme: str, *, initial: bool = False) -> None:
+        """Apply dark/light to the whole native Qt shell (idempotent)."""
+        theme = _normalize_theme(theme)
+        self._native_theme = theme
+        app = QApplication.instance()
+        if app is not None:
+            qt_theme.apply_app_theme(app, theme)
+        for card in self.findChildren(StatCard):
+            card.set_theme(theme)
+        for panel in self.findChildren(StatusPanel):
+            panel.apply_theme(theme)
+        self._style_gacha_header()
+        self._reapply_dynamic_roles()
+        if hasattr(self, "console") and not self._web_active:
+            self._render_logs()
+        if not initial and getattr(self, "_gacha_ready", False):
+            self.refresh_gacha(_retheme=True)
+        try:
+            self._native_titlebar = qt_theme.apply_titlebar_theme(self, theme)
+        except Exception:  # noqa: BLE001 - DWM is best effort; custom title bar is QSS themed
+            self._native_titlebar = None
+        self.update()
+
+    def showEvent(self, event):  # noqa: N802
+        super().showEvent(event)
+        try:
+            self._native_titlebar = qt_theme.apply_titlebar_theme(self, self._native_theme)
+        except Exception:  # noqa: BLE001
+            pass
+
     # ------------------------------------------------------------ paint
     def paintEvent(self, e):
+        theme = getattr(self, "_native_theme", qt_theme.THEME_DARK)
+        surface = qt_theme.WINDOW_SURFACE[theme]
         p = QPainter(self)
         p.setRenderHint(QPainter.Antialiasing)
         path = QPainterPath()
         path.addRoundedRect(0, 0, self.width(), self.height(), 16, 16)
         p.setClipPath(path)
-        if not self._bg.isNull():
+        if theme != qt_theme.THEME_LIGHT and not self._bg.isNull():
             scaled = self._bg.scaled(self.size(), Qt.KeepAspectRatioByExpanding,
                                      Qt.SmoothTransformation)
             x = (self.width() - scaled.width()) // 2
             y = (self.height() - scaled.height()) // 2
             p.drawPixmap(x, y, scaled)
         g = QLinearGradient(0, 0, 0, self.height())
-        g.setColorAt(0, QColor(8, 10, 14, 205))
-        g.setColorAt(1, QColor(6, 8, 11, 245))
+        g.setColorAt(0, QColor(*surface["top"]))
+        g.setColorAt(1, QColor(*surface["bottom"]))
         p.fillPath(path, g)
-        p.setPen(QColor(200, 162, 90, 55))
+        p.setPen(QColor(*surface["border"]))
         p.drawRoundedRect(self.rect().adjusted(0, 0, -1, -1), 16, 16)
 
     # ------------------------------------------------------------ build
@@ -630,10 +682,9 @@ class MainWindow(QMainWindow):
         lay.setContentsMargins(10, 16, 10, 14)
         lay.setSpacing(4)
         logo = QLabel("CSP")
-        logo.setStyleSheet(f"color:{GOLD}; font-size:24px; font-weight:800;")
+        logo.setObjectName("SidebarLogo")
         sub = QLabel("CONVENIENT SILVER\nPALACE")
-        sub.setObjectName("Muted")
-        sub.setStyleSheet("font-size:10px; letter-spacing:2px;")
+        sub.setObjectName("SidebarSub")
         lay.addWidget(logo)
         lay.addWidget(sub)
         lay.addSpacing(18)
@@ -649,15 +700,15 @@ class MainWindow(QMainWindow):
         self.nav_btns[0].setChecked(True)
         lay.addStretch(1)
         self.lbl_admin = QLabel("● 管理员：否")
-        self.lbl_admin.setStyleSheet(f"color:{AMBER}; font-size:11px;")
+        self._admin_role = "amber"
+        self._style_role(self.lbl_admin, self._admin_role, "font-size:11px;")
         lay.addWidget(self.lbl_admin)
         self.btn_admin = QPushButton("以管理员重启")
         self.btn_admin.setObjectName("Ghost")
         self.btn_admin.clicked.connect(self.elevate)
         lay.addWidget(self.btn_admin)
         ver = QLabel("v0.2 Beta · Python + Qt")
-        ver.setObjectName("Muted")
-        ver.setStyleSheet("font-size:10px;")
+        ver.setObjectName("SidebarVer")
         lay.addWidget(ver)
         return side
 
@@ -829,10 +880,10 @@ class MainWindow(QMainWindow):
         v.addLayout(body, 1)
         prev_card, pl = self._card("实时画面")
         self.preview = QLabel("等待画面…")
+        self.preview.setObjectName("PreviewCanvas")
         self.preview.setAlignment(Qt.AlignCenter)
         self.preview.setMinimumSize(560, 300)
-        self.preview.setStyleSheet(
-            "background: rgba(0,0,0,0.45); border-radius: 10px; color:#5b6472;")
+        self.preview.setStyleSheet("")
         self.preview.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Expanding)
         pl.addWidget(self.preview, 1)
         body.addWidget(prev_card, 3)
@@ -1676,7 +1727,7 @@ class MainWindow(QMainWindow):
             self.ov_cur_detail.setText("")
         if not self.busy:
             self.status.setText(T("就绪"))
-            self.status.setStyleSheet("")
+            self._set_status_style(None)
 
     # ------------------------------------------------------------ gacha page
     def _page_gacha(self) -> QWidget:
@@ -1744,11 +1795,11 @@ class MainWindow(QMainWindow):
         cards = QHBoxLayout()
         cards.setSpacing(8)
         self.g_total = StatCard("总抽数", "—")
-        self.g_five = StatCard("五星（金）", "—", accent="#E0B85C")
-        self.g_four = StatCard("四星（紫）", "—", accent="#B58BE0")
+        self.g_five = StatCard("五星（金）", "—", accent="gold_bright")
+        self.g_four = StatCard("四星（紫）", "—", accent="purple")
         self.g_avg = StatCard("平均出金", "—")
         self.g_pity = StatCard("当前垫抽", "—")
-        self.g_chars = StatCard("角色数量", "—", accent=GOLD)
+        self.g_chars = StatCard("角色数量", "—", accent="gold")
         for c in (self.g_total, self.g_five, self.g_four, self.g_avg, self.g_pity, self.g_chars):
             cards.addWidget(c, 1)
         v.addLayout(cards)
@@ -1780,9 +1831,7 @@ class MainWindow(QMainWindow):
         self.g_table = self._table(["时间", "名称", "卡池", "稀有度", "距上次五星"], stretch_col=1)
         self.g_table.setIconSize(QSize(30, 30))
         self.g_table.verticalHeader().setDefaultSectionSize(36)
-        self.g_table.horizontalHeader().setStyleSheet(
-            "QHeaderView::section { background-color: #151a21; color: #AEB7C7;"
-            " border: none; padding: 6px 8px; font-size: 12px; font-weight: 600; }")
+        self._style_gacha_header()
         self.g_table.setFixedHeight(330)
         tl.addWidget(self.g_table)
         foot = QLabel(T("时间范围可选「近 180 天」或「至今」；「至今」显示本地存档中的全部历史记录，不设时间下限。星级按游戏内名字颜色推断（金 5★ / 紫 4★ / 蓝 3★ / 普通）；「垫 N」= 该卡池内距上一次五星已抽 N 发，按各池完整历史计算，不受时间筛选影响。来源：游戏内「破幕记录」OCR，约 1 小时延迟。四/五星图标为官方立绘/官方卡面（来源见 data/gacha_icons.json），仅本地展示，版权归 Elementa/乐元素 所有。"))
@@ -1872,7 +1921,7 @@ class MainWindow(QMainWindow):
         h.setContentsMargins(0, 2, 0, 0)
         h.setSpacing(8)
         name = QLabel(T(pool))
-        name.setStyleSheet(f"color:{GOLD}; font-size:13px; font-weight:600;")
+        name.setStyleSheet(f"color:{qt_theme.color('gold', self._native_theme)}; font-size:13px; font-weight:600;")
         info = QLabel(summary)
         info.setObjectName("Muted")
         info.setStyleSheet("font-size:11px;")
@@ -1898,21 +1947,27 @@ class MainWindow(QMainWindow):
             return None
 
     def _gacha_icon_badge(self, name, size, color, fallback):
+        theme = self._native_theme
+        color = qt_theme.color(color, theme)
         lab = QLabel()
         lab.setFixedSize(size, size)
         lab.setAlignment(Qt.AlignCenter)
         pm = self._gacha_pm(name, size, size)
         if pm is not None:
             lab.setPixmap(pm)
-            lab.setStyleSheet(f"border: 1px solid {color}; border-radius: 6px; background: #111;")
+            bg = "#111" if theme != "light" else "#F2EEE4"
+            lab.setStyleSheet(f"border: 1px solid {color}; border-radius: 6px; background: {bg};")
         else:
             lab.setText(fallback)
+            bg = "rgba(255,255,255,0.04)" if theme != "light" else "rgba(0,0,0,0.04)"
             lab.setStyleSheet(
                 f"border: 1px solid {color}; border-radius: 6px; color: {color}; "
-                "font-weight: 700; font-size: 11px; background: rgba(255,255,255,0.04);")
+                f"font-weight: 700; font-size: 11px; background: {bg};")
         return lab
 
     def _gacha_rare_row(self, r, size, color, stars):
+        theme = self._native_theme
+        color = qt_theme.color(color, theme)
         w = QWidget()
         row = QHBoxLayout(w)
         row.setContentsMargins(0, 2, 2, 2)
@@ -1920,12 +1975,13 @@ class MainWindow(QMainWindow):
         name = r.get("name", "")
         row.addWidget(self._gacha_icon_badge(name, size, color, stars[:2]))
         since = r.get("since", "")
-        color_since = "#E0B85C" if r.get("color") == "gold" else "#B58BE0"
+        color_since = qt_theme.color("gold_bright" if r.get("color") == "gold" else "purple", theme)
+        muted = qt_theme.color("muted", theme)
         lab = QLabel(
             f"<span style='color:{color};font-weight:600'>{name}</span>"
             f"&nbsp;<span style='color:{color_since}'>{stars}</span>"
             f"&nbsp;&nbsp;<span style='color:{color_since}'>{since} {T('抽')}</span><br>"
-            f"<span style='color:#8A94A6;font-size:11px'>{r.get('time', '')} · {T(r.get('banner', ''))}</span>")
+            f"<span style='color:{muted};font-size:11px'>{r.get('time', '')} · {T(r.get('banner', ''))}</span>")
         lab.setTextFormat(Qt.RichText)
         row.addWidget(lab, 1)
         return w
@@ -1940,19 +1996,26 @@ class MainWindow(QMainWindow):
         for c, val in enumerate(vals):
             it = QTableWidgetItem(str(val))
             if color and c in (1, 3):
-                it.setForeground(QColor(colors.get(color, TEXT)))
+                it.setForeground(QColor(colors.get(color, qt_theme.color("text", self._native_theme))))
             elif color == "gold":
-                it.setForeground(QColor("#E0B85C"))
+                it.setForeground(QColor(qt_theme.color("gold_bright", self._native_theme)))
             if c == 1 and pm is not None:
                 it.setIcon(QIcon(pm))
             self.g_table.setItem(row, c, it)
 
-    def refresh_gacha(self):
+    def refresh_gacha(self, _retheme: bool = False):
         if not getattr(self, "_gacha_ready", False):
             return
+        theme = self._native_theme
         try:
             from tasks import gacha
-            hist, recs, days = self._gacha_records()
+            if _retheme and self._gacha_last_view is not None:
+                # Theme flip only: re-colour the view already on screen without
+                # touching the archive again.
+                hist, recs, days = self._gacha_last_view
+            else:
+                hist, recs, days = self._gacha_records()
+                self._gacha_last_view = (hist, recs, days)
         except Exception as e:  # noqa: BLE001
             self.log(f"读取抽卡记录失败：{e}", "err")
             return
@@ -2025,6 +2088,7 @@ class MainWindow(QMainWindow):
                             pity=full_pity.get(b, 0))
                 self.g_gold_sections.addWidget(self._gacha_group_head(b, summary))
                 chart = GachaChart()
+                chart.set_theme(theme)
                 chart.set_data(golds, avg)
                 self.g_gold_sections.addWidget(chart)
                 charts.append(chart)
@@ -2049,12 +2113,14 @@ class MainWindow(QMainWindow):
                 summary = T("5★ {g} · 4★ {p}", g=len(golds), p=len(purples))
                 self.g_high_box.addWidget(self._gacha_group_head(b, summary))
                 for r in golds[:gold_limit]:
-                    self.g_high_box.addWidget(self._gacha_rare_row(r, 64, "#E0B85C", "★★★★★"))
+                    self.g_high_box.addWidget(self._gacha_rare_row(r, 64, "gold_bright", "★★★★★"))
                 for r in purples[:purple_limit]:
-                    self.g_high_box.addWidget(self._gacha_rare_row(r, 36, "#B58BE0", "★★★★"))
+                    self.g_high_box.addWidget(self._gacha_rare_row(r, 36, "purple", "★★★★"))
 
         # 明细表：全部卡池时先插入卡池分区标题行；单池页签只列该池。
-        colors = {"gold": "#E0B85C", "purple": "#B58BE0", "blue": "#5AC8FA"}
+        colors = {"gold": qt_theme.color("gold_bright", theme),
+                  "purple": qt_theme.color("purple", theme),
+                  "blue": qt_theme.color("blue", theme)}
         self.g_table.clearSpans()
         self.g_table.setRowCount(0)
         if pool == "all":
@@ -2070,8 +2136,8 @@ class MainWindow(QMainWindow):
                          f"  ·  5★ {len(golds)}  ·  4★ {len(purples)}")
                 head = QTableWidgetItem(label)
                 head.setFlags(Qt.ItemIsEnabled)
-                head.setForeground(QColor(GOLD))
-                head.setBackground(QColor(200, 162, 90, 30))
+                head.setForeground(QColor(qt_theme.color("gold", theme)))
+                head.setBackground(QColor(200, 162, 90, 42 if theme == "light" else 30))
                 font = head.font()
                 font.setBold(True)
                 head.setFont(font)
@@ -2087,7 +2153,7 @@ class MainWindow(QMainWindow):
             for i, r in enumerate(recs):
                 self._gacha_table_row(i, r, colors, gacha)
         self._render_gacha_new()
-        if self._gacha_web_bridge is not None:
+        if not _retheme and self._gacha_web_bridge is not None:
             # Existing OCR / import paths refresh the native page; forward the
             # same fresh view to the web page when it is connected.
             try:
@@ -2403,7 +2469,7 @@ class MainWindow(QMainWindow):
             for c, val in enumerate(vals):
                 it = QTableWidgetItem(val)
                 if c == 4 or (c == 3 and actual < expected):
-                    it.setForeground(QColor(GREEN if ok else RED))
+                    it.setForeground(QColor(qt_theme.color("green" if ok else "red", self._native_theme)))
                 self.gather_table.setItem(i, c, it)
         ok_all = bad == 0 and bool(routes)
         txt = T("采集结束：{n} 条路线，预期拾取 {e}，实际拾取 {a}", n=len(routes),
@@ -2413,9 +2479,10 @@ class MainWindow(QMainWindow):
         if not routes:
             txt = T("采集未产生结果：") + str((res or {}).get("error") or "")
         self.lbl_gather_status.setText(txt)
-        self.lbl_gather_status.setStyleSheet(f"color:{GREEN if ok_all else RED};")
+        self._gather_role = "green" if ok_all else "red"
+        self._style_role(self.lbl_gather_status, self._gather_role)
         self.status.setText(txt)
-        self.status.setStyleSheet(f"color:{GREEN if ok_all else RED};")
+        self._set_status_style("green" if ok_all else "red")
 
     # ------------------------------------------------------------ log page
     def _page_log(self) -> QWidget:
@@ -2473,8 +2540,10 @@ class MainWindow(QMainWindow):
             sb.setValue(sb.maximum())
 
     def _log_html(self, ts, level, msg):
-        color = {"info": TEXT, "ok": GREEN, "warn": AMBER, "err": RED}.get(level, TEXT)
-        return (f'<span style="color:#6b7280">[{ts}]</span> '
+        theme = self._native_theme
+        color = qt_theme.color({"info": "text", "ok": "green", "warn": "amber", "err": "red"}.get(level, "text"), theme)
+        ts_color = qt_theme.color("timestamp", theme)
+        return (f'<span style="color:{ts_color}">[{ts}]</span> '
                 f'<span style="color:{color}">{msg}</span>')
 
     def export_log(self):
@@ -2712,7 +2781,8 @@ class MainWindow(QMainWindow):
                          T("可以点击") if admin else T("鼠标会被拦截"),
                          GREEN if admin else AMBER)
         self.lbl_admin.setText(T("● 管理员：是") if admin else T("● 管理员：否"))
-        self.lbl_admin.setStyleSheet(f"color:{GREEN if admin else AMBER}; font-size:11px;")
+        self._admin_role = "green" if admin else "amber"
+        self._style_role(self.lbl_admin, self._admin_role, "font-size:11px;")
         self.btn_admin.setVisible(not admin)
         self.c_run.set(self._last_run, T("本次会话"))
         if not g:
@@ -2734,7 +2804,6 @@ class MainWindow(QMainWindow):
             return
         if not g.is_visible():
             self.preview.setText(T("画面被窗口遮挡\n（把助手窗口移开，或开启“运行时最小化”）"))
-            self.preview.setStyleSheet("background: rgba(0,0,0,0.45); border-radius: 10px; color:#5b6472;")
             return
 
         def grab():
@@ -2848,7 +2917,7 @@ class MainWindow(QMainWindow):
         self.ov_progress.setValue(0)
         self.ov_cur_title.setText(T("准备执行：{n} 项", n=len(rows)))
         self.ov_cur_detail.setText("")
-        self.status.setStyleSheet("")
+        self._set_status_style(None)
         self.status.setText(T("准备执行…"))
 
     def on_progress(self, ev):
@@ -2881,8 +2950,8 @@ class MainWindow(QMainWindow):
             self.ov_cur_detail.setText(str(ev.get("actual", "")))
             self.status.setText(T("{t}：{s} · {a}", t=T(ev.get("title", "")),
                                   s=T(STATUS_TEXT.get(st, st)), a=ev.get("actual", "")))
-            color = {"ok": GREEN, "skip": MUTED, "warn": AMBER}.get(st, RED)
-            self.status.setStyleSheet(f"color:{color};")
+            role = {"ok": "green", "skip": "muted", "warn": "amber"}.get(st, "red")
+            self._set_status_style(role)
         elif typ == "done":
             self._status_done = True
             ok = bool(ev.get("ok"))
@@ -2894,7 +2963,7 @@ class MainWindow(QMainWindow):
             self.status.setText(T("每日任务结束：") + str(ev.get("summary", "")))
             c = self._status_counts
             has_red = c.get("mismatch", 0) + c.get("fail", 0) > 0
-            self.status.setStyleSheet(f"color:{RED if has_red else (AMBER if c.get('warn') else GREEN)};")
+            self._set_status_style("red" if has_red else ("amber" if c.get("warn") else "green"))
 
     def _close_after_run(self):
         self.log("收尾：关闭脚本（CSP）", "ok")
@@ -3217,7 +3286,8 @@ class MainWindow(QMainWindow):
         val = str(s)[3:] if ok else str(s)
         if hasattr(self, "lbl_combat_mode"):
             self.lbl_combat_mode.setText("战斗模式：" + (val or "未知"))
-            self.lbl_combat_mode.setStyleSheet(f"color:{GREEN if ok else AMBER}; font-size:12px;")
+            self._combat_role = "green" if ok else "amber"
+            self._style_role(self.lbl_combat_mode, self._combat_role, "font-size:12px;")
 
     def on_minimize(self, on: bool):
         self.cfg["ui"]["auto_minimize"] = bool(on)
@@ -3290,7 +3360,7 @@ def main():
         except Exception:
             pass
     app = QApplication(sys.argv)
-    app.setStyleSheet(QSS)
+    qt_theme.apply_app_theme(app, ((config.load().get("ui") or {}).get("theme")))
     app.setFont(QFont("Microsoft YaHei UI", 9))
     try:
         icon_path = os.path.join(ASSETS, "app.ico")
