@@ -146,6 +146,85 @@ def _keep_data(entry):
 
 
 a.datas = [entry for entry in a.datas if _keep_data(entry)]
+
+# ---------------------------------------------------------------------------
+# Release footprint trimming: explicit PySide6 allowlist
+# ---------------------------------------------------------------------------
+# Measured on an isolated one-folder build produced by the clean release venv
+# (Python 3.12.10, PyInstaller 6.22.3, PySide6/PySide6-Addons 6.12.1,
+# PySide6-WebEngine 6.12.1.140, opencv-python-headless 4.14.0.94).  The
+# upstream PySide6 hook sweeps almost the whole wheel into the bundle: Qt
+# modules the app never imports (Designer, Quick3D, Charts, Multimedia,
+# VirtualKeyboard, ...), QML demo/control assets, QML debugger plugins and
+# 160+ Qt translation catalogs.
+#
+# What the app actually imports:
+#   * native UI and web bridges/hosts use only PySide6 QtCore, QtGui,
+#     QtWidgets, QtWebChannel, QtWebEngineCore and QtWebEngineWidgets;
+#   * the six local HTML pages are QWidget + QWebEngineView pages and declare
+#     no QML/QtQuick UI;
+#   * QtWebEngine itself maps the QtQml/QtQuick DLLs and the QML worker
+#     runtime, so those DLLs stay even though no .qml file is shipped.
+#
+# A packaged profiler run (SP_WEB_UI=all visiting all six pages, with the
+# native UI widgets created) recorded the mapped modules under _internal.
+# Keep the mapped PySide6 top-level binaries plus two deliberate fallbacks
+# and one plugin dependency (see below); this is a release allowlist, not a
+# claim that the remaining files are unused in every possible future feature.
+# OCR does not use Qt modules beyond these; it is exercised separately by
+# the packaged --selftest.
+# If a new Qt feature is imported later, add its runtime DLL and .pyd here and
+# re-run the packaged native/web/OCR checks.
+KEEP_PYSIDE6_TOP = frozenset({
+    # Qt runtime + Qt Widgets / QML runtime required by QtWebEngine
+    "Qt6Core.dll", "Qt6Gui.dll", "Qt6Network.dll", "Qt6OpenGL.dll",
+    "Qt6Positioning.dll", "Qt6PrintSupport.dll", "Qt6Widgets.dll",
+    "Qt6Qml.dll", "Qt6QmlMeta.dll", "Qt6QmlModels.dll", "Qt6QmlWorkerScript.dll",
+    "Qt6Quick.dll", "Qt6QuickWidgets.dll",
+    # QtWebEngine / QtWebChannel stack
+    "Qt6WebEngineCore.dll", "Qt6WebEngineWidgets.dll", "Qt6WebChannel.dll",
+    "QtWebEngineProcess.exe",
+    # Shiboken/PySide6 bindings and MSVC runtime mapped at run time
+    "pyside6.abi3.dll",
+    "QtCore.pyd", "QtGui.pyd", "QtNetwork.pyd", "QtPrintSupport.pyd",
+    "QtWidgets.pyd", "QtWebChannel.pyd", "QtWebEngineCore.pyd",
+    "QtWebEngineWidgets.pyd",
+    "MSVCP140.dll", "MSVCP140_1.dll", "MSVCP140_2.dll",
+    "VCRUNTIME140.dll", "VCRUNTIME140_1.dll",
+    # Not mapped during the profiled run: optional fallbacks plus one runtime
+    # dependency of a deliberately kept plugin:
+    "opengl32sw.dll",   # software OpenGL for machines without a usable GPU driver
+    "Qt6Svg.dll",       # imported by the kept qsvg image/icon format plugins
+    "Qt6SerialPort.dll",  # imported by the kept position/qtposition_nmea plugin
+})
+# Keep Chinese/English Qt catalogs only (app languages); Chromium locale paks
+# are governed separately by KEEP_WEBENGINE_LOCALES above.
+def _keep_qt_translation(base):
+    return base.endswith("_zh_CN.qm") or base.endswith("_en.qm")
+
+
+def _drop_unused_qt_asset(dest):
+    d = dest.replace("\\", "/")
+    if not d.startswith("PySide6/"):
+        return False
+    rest = d[len("PySide6/"):]
+    if "/" not in rest and rest.rsplit(".", 1)[-1].lower() in ("dll", "pyd", "exe"):
+        return rest not in KEEP_PYSIDE6_TOP
+    # No QML/QtQuick UI is used; Qt6Qml*/Qt6Quick*.dll themselves stay
+    # because QtWebEngine links them.  Drop QML demo/control assets, QML
+    # debugger/profiler plugins and the virtual-keyboard plugin (both it and
+    # its Qt module are removed; the app has no on-screen keyboard feature).
+    if rest.startswith("qml/") or rest.startswith("plugins/qmltooling/"):
+        return True
+    if rest == "plugins/platforminputcontexts/qtvirtualkeyboardplugin.dll":
+        return True
+    if rest.startswith("translations/") and rest.endswith(".qm"):
+        return not _keep_qt_translation(rest.rsplit("/", 1)[-1])
+    return False
+
+
+a.binaries = [entry for entry in a.binaries if not _drop_unused_qt_asset(entry[0])]
+a.datas = [entry for entry in a.datas if not _drop_unused_qt_asset(entry[0])]
 pyz = PYZ(a.pure)
 
 exe = EXE(
