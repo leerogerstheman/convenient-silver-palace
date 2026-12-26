@@ -18,6 +18,7 @@
 
 # Build outputs and caches
 /build/
+/.venv/
 /build_ui/
 /dist/
 /dist_ui/
@@ -75,5 +76,7 @@ __pycache__/
 !/tools/test_web_backdrop_offline.py
 !/tools/test_web_theme_offline.py
 
+!/tools/check_runtime_deps.py
+!/tools/setup_source_venv.ps1
 !/tools/theme_build.py
 !/tools/theme_tokens.json

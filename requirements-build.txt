@@ -1,0 +1,12 @@
+# Build-only tools for producing the release one-folder package (not needed by
+# end users and not installed by tools/setup_source_venv.ps1).
+#
+# Install into a dedicated build venv with the vgamepad skip variable set, e.g.
+#   $env:VGAMEPAD_SKIP_VIGEMBUS_INSTALL = "true"
+#   .venv-build\Scripts\python.exe -m pip install -r requirements-build.txt
+#   .venv-build\Scripts\python.exe -m PyInstaller --noconfirm --clean ConvenientSilverPalace.spec
+# The spec itself is owned by the release packaging workstream; this file only
+# records the tool versions used for the validated one-folder build.
+-r requirements.txt
+pyinstaller==6.22.3
+pyinstaller-hooks-contrib==2026.11

@@ -1,7 +1,17 @@
 # Convenient Silver Palace (CSP) v0.1 Beta - source dependencies
 # Python 3.12 recommended (64-bit Windows).
-# Qt 6.12.1: Essentials + Addons + WebEngine wheels must match (optional local HTML front end).
-# The default UI is still native Qt Widgets; WebEngine is optional at runtime via SP_WEB_UI.
+#
+# These are SOURCE / BUILD dependencies only, for a dedicated venv.  The public
+# one-folder release already bundles its Python + Qt runtime: end users do not
+# run pip and do not need WebEngine installed.  Never install these into the
+# system interpreter.  See docs/RELEASE_DEPLOYMENT.md for both supported routes.
+#
+# Qt 6.12.1 is a lockstep set: PySide6-WebEngine 6.12.1.140 -> PySide6-Addons
+# ==6.12.1 -> PySide6-Essentials==6.12.1 -> shiboken6==6.12.1.  Bump all of
+# them together and re-run tools/check_runtime_deps.py --require-web.
+# The default UI is still native Qt Widgets; WebEngine is optional at runtime
+# via SP_WEB_UI, but the full source requirements install it so HTML can be
+# tried from the same venv.
 PySide6-Essentials==6.12.1
 PySide6-Addons==6.12.1
 PySide6-WebEngine==6.12.1.140
@@ -13,4 +23,12 @@ rapidocr_onnxruntime>=1.4.4
 onnxruntime>=1.17
 Pillow>=10
 pywin32>=306
+# vgamepad is sdist-only on PyPI.  Its setup.py runs the ViGEmBus MSI installer
+# (msiexec, possibly UAC / a kernel driver change) on Windows unless
+# VGAMEPAD_SKIP_VIGEMBUS_INSTALL=true is set for pip.  CSP's runtime actually
+# imports the bundled source copy in vendor/vgamepad-0.2.0; the pip package is
+# only needed if you deliberately want that installer.  tools/setup_source_venv.ps1
+# sets the skip variable for you; for a manual install set it in the same shell:
+#   PowerShell: $env:VGAMEPAD_SKIP_VIGEMBUS_INSTALL="true"; pip install -r requirements.txt
+#   cmd.exe:    set VGAMEPAD_SKIP_VIGEMBUS_INSTALL=true && pip install -r requirements.txt
 vgamepad>=0.2.0
