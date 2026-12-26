@@ -45,11 +45,18 @@
 
 ## 界面预览
 
-<p align="center">
-  <img src="./docs/images/v1/overview_light.png" alt="CSP v1.0.0 概览 · 白天主题" width="72%" />
-  &nbsp;
-  <img src="./docs/images/v1/daily_dark.png" alt="CSP v1.0.0 每日任务 · 黑夜主题" width="24%" />
-</p>
+<table>
+  <tr>
+    <td align="center" width="50%">
+      <img src="./docs/images/v1/overview_light.png" alt="CSP v1.0.0 概览 · 白天主题" width="100%" />
+      <br /><sub><strong>概览</strong> · 白天主题 · 实时画面与快捷操作</sub>
+    </td>
+    <td align="center" width="50%">
+      <img src="./docs/images/v1/daily_dark.png" alt="CSP v1.0.0 每日任务 · 黑夜主题" width="100%" />
+      <br /><sub><strong>每日任务</strong> · 黑夜主题 · 今日流程与勾选</sub>
+    </td>
+  </tr>
+</table>
 
 六页界面统一使用 Qt 原生外框 + 本地 HTML 页面：**概览 / 每日任务 / 抽卡记录 / 独立任务 / 日志 / 设置**。白天、黑夜主题同时覆盖外框与页面，并即时写入配置。所有页面资源均从安装包本地读取，不加载远程网页。
 
