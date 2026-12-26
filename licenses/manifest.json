@@ -1,7 +1,7 @@
 {
  "schema": 3,
  "title": "Convenient Silver Palace v1.0.0 — third-party runtime inventory and license evidence",
- "generated_utc": "2026-12-26T19:09:13Z",
+ "generated_utc": "2026-12-26T19:17:29Z",
  "disclaimer": "Engineering inventory and compilation of third-party license texts only. Not a legal opinion, not legal clearance and not a statement of full compliance.",
  "project_license_status": "CSP's own code has no project-level LICENSE in this repository; this material does not choose or grant an open-source license for CSP.",
  "audit_scope": {
@@ -13,7 +13,7 @@
   "final_package_read_only": true,
   "final_package_executed": false,
   "packages_installed": false,
-  "self_reference_policy": "This shipped manifest intentionally does not assert whole-package file count/bytes, whole-tree digest, or launcher hardcoded hashes; rebuilding embedded notices changes those values. It records only stable component-level facts (versions, 196 wheel-matched files and hashes, 22 CPython files, 14 MSVC copies, exact 16-file vendor payload). External final-build totals/digests are kept in release evidence, not here.",
+  "self_reference_policy": "This shipped manifest intentionally does not assert whole-package file count/bytes, whole-tree digest, launcher hardcoded hashes, or the bytes/hash of PyInstaller-generated base_library.zip; rebuilding embedded notices changes those values. It records only stable component-level facts (versions, 196 wheel-matched files and hashes, 21 hash-pinned CPython files plus generated base_library.zip validated structurally, 14 MSVC copies, exact 16-file vendor payload). External final-build totals/digests are kept in release evidence, not here.",
   "outbound_network_this_round": "unavailable for raw.githubusercontent.com/pypi.org; version-specific local originals used",
   "classification": {
    "on_disk_exact_match": "At least one final-package _internal file is byte-identical to the venv-clean installed distribution file at its RECORD-owned relative path; all files attributed this way are listed under package_inventory.wheel_file_attribution.",
@@ -205,7 +205,7 @@
  },
  "package_inventory": {
   "inspected_build": "Official v1.0.0 administrator build (requireAdministrator); read-only inspection completed before this explanatory-material refresh.",
-  "observed_generated_utc": "2026-12-26T19:09:13Z",
+  "observed_generated_utc": "2026-12-26T19:17:29Z",
   "stability_note": "Only self-contained facts are recorded here: the 196 byte-matched wheel files, their per-file hashes, 22 CPython runtime files, 14 MSVC DLL copies, and the exact 16-file vendor payload. Whole-package counts, whole-tree digests and launcher/exe hashes are deliberately NOT stored in this shipped manifest, because rebuilding the embedded notices/licenses changes those values and creates a self-reference that cannot converge. Final-build totals/digests belong in external release evidence.",
   "wheel_file_attribution": {
    "method": "For every _internal file in the read-only official v1.0.0 package, look up its case-folded relative path in venv-clean dist-info RECORD ownership; require the corresponding installed file to exist and its SHA-256 to equal the packaged file. RECORD self-hash omissions (numpy/rapidocr RECORD files) are covered by direct byte equality against the installed file. No packaged binary was imported or executed.",
@@ -1282,6 +1282,8 @@
   "classified_runtime_files": {
    "wheel_matched_files_including_wheel_bundled_msvc": 196,
    "cpython_runtime_files": 22,
+   "cpython_stable_hash_pinned_files": 21,
+   "pyinstaller_generated_runtime_artifacts": 1,
    "microsoft_vc_runtime_files_total": 14,
    "microsoft_vc_runtime_files_already_in_wheel_matched": 11,
    "microsoft_vc_runtime_files_root_additional": 3,
@@ -2043,8 +2045,8 @@
    "id": "python-runtime",
    "name": "CPython runtime and bundled native dependencies",
    "version": "3.12.10",
-   "role": "python312.dll/python3.dll、16 个顶层 .pyd（含 pyexpat/select/unicodedata/_wmi 等）、libcrypto-3.dll、libssl-3.dll、libffi-8.dll 与 PyInstaller 生成的 base_library.zip，共 22 个 _internal 文件。",
-   "evidence_count": 22,
+   "role": "python312.dll/python3.dll、16 个顶层 .pyd（含 pyexpat/select/unicodedata/_wmi 等）、libcrypto-3.dll、libssl-3.dll、libffi-8.dll 共 21 个稳定的 CPython 运行时文件，另有 PyInstaller 每次构建生成的 base_library.zip；合共 22 个顶层运行时 _internal 文件。",
+   "evidence_count": 21,
    "license_index_summary": "PSF-2.0 及归档 LICENSE.txt 所载历史许可；OpenSSL 3.0.16；zlib/expat 补充原文保留自先前运行时证据。",
    "license_texts": [
     "licenses/python/LICENSE.txt",
@@ -2052,13 +2054,8 @@
     "licenses/python/zlib-1.3.1-LICENSE.txt",
     "licenses/python/expat-2.7.1-COPYING.txt"
    ],
-   "notes": "python312.dll 与 D:\\Python312\\python312.dll SHA-256 相同；PE ProductVersion 显示 Python 3.12.10/OpenSSL 3.0.16。最终包未运行。归档 LICENSE.txt 与 D:\\Python312\\LICENSE.txt 一致。未逐符号枚举静态库。",
+   "notes": "bundle_files 只列 21 个由 CPython 安装/轮子稳定带入的文件并固定哈希；python312.dll 与 D:\\Python312\\python312.dll SHA-256 相同；PE ProductVersion 显示 Python 3.12.10/OpenSSL 3.0.16。最终包未运行。归档 LICENSE.txt 与 D:\\Python312\\LICENSE.txt 一致。base_library.zip 是 PyInstaller 每次构建生成的归档，hash/size 会随构建变化，不列作固定哈希资产。未逐符号枚举静态库。",
    "bundle_files": [
-    {
-     "path": "base_library.zip",
-     "bytes": 1333717,
-     "sha256": "85e9c6f4485cb9525dbeb27e539544753e85912c249f0fe5e5a3b702ed3a00db"
-    },
     {
      "path": "libcrypto-3.dll",
      "bytes": 5231472,
@@ -2163,6 +2160,15 @@
      "path": "_wmi.pyd",
      "bytes": 40304,
      "sha256": "a980f1e7a29842bd946863fc2693fbeb555a9dc0f9e1630dfed9a2fcdef3ece2"
+    }
+   ],
+   "generated_runtime_artifacts": [
+    {
+     "path": "base_library.zip",
+     "generator": "PyInstaller",
+     "role": "PyInstaller 从 CPython 标准库生成的打包归档",
+     "stability": "generated per build; exact bytes and SHA-256 are intentionally NOT fixed and may change when the exe/manifest/embedded documents change in a rebuild",
+     "validation": "present, non-empty, begins with ZIP local-file signature PK\\x03\\x04, readable as ZIP with non-empty file list and passing CRC test; no fixed hash or byte count"
     }
    ]
   },
