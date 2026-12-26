@@ -90,15 +90,38 @@ def enabled_items(plan: dict) -> list[str]:
     return out
 
 
+def stamina_expected(plan: dict) -> str:
+    """Human-readable expectation for the stamina step (multi-entry aware)."""
+    from tasks import stamina_plan as sp
+    p = sp.plan_from_config(plan)
+    entries = [e for e in p["entries"] if e["enabled"]]
+    if not entries:
+        return "精力计划：没有启用的条目"
+    one = entries[0]
+    if len(entries) == 1 and one["mode"] == "fixed" and not p["reserve"]:
+        return (f"{one['category']}·{one['kind']}·{one['stage']} ×{one['runs']}："
+                f"完成 {one['runs']} 轮并领奖，精力 -{one['runs'] * one['cost']}")
+
+    def desc(e):
+        base = f"{e['category']}·{e['kind']}·{e['stage']}"
+        if e["mode"] == "fixed":
+            return f"{base} ×{e['runs']}（-{e['runs'] * e['cost']}）"
+        return f"{base} 自动≤{e['runs']} 轮（每轮 -{e['cost']}）"
+
+    parts = f"精力计划（共 {len(entries)} 条）：" + "；".join(desc(e) for e in entries)
+    extra = []
+    if p["reserve"]:
+        extra.append(f"保留 {p['reserve']} 精力")
+    extra.append("不足即停" if p["on_short"] == "stop" else "不足跳过条目")
+    extra.append("失败即停" if p["on_fail"] == "stop" else "失败跳过条目")
+    return parts + "；" + "，".join(extra)
+
+
 def expected_text(item: str, plan: dict) -> str:
     if item == "launch":
         return "检测到游戏世界；未启动时启动并进入世界"
     if item == "auto.stamina":
-        c = plan.get("stamina") or {}
-        runs = int(c.get("runs", 1) or 1)
-        cost = int(c.get("cost", 30) or 30)
-        return (f"{c.get('category', '日常筹备')}·{c.get('kind', '实战锻炼')}·"
-                f"{c.get('stage', '一阶')} ×{runs}：完成 {runs} 轮并领奖，精力 -{runs * cost}")
+        return stamina_expected(plan)
     if item == "auto.vine":
         c = plan.get("vine") or {}
         n = int(c.get("claims", 1) or 0)
@@ -232,7 +255,7 @@ class DailyRunner:
 
     def _run_stamina(self):
         from sc.live import Live
-        from tasks import hub
+        from tasks import hub, stamina_plan as sp
         from tasks.training import run_training
         g = self._get_game()
         if not g:
@@ -242,19 +265,22 @@ class DailyRunner:
             self._result("auto.stamina", "planned", "干跑：未进入历练")
             return
         c = self.plan.get("stamina") or {}
-        kind = c.get("kind", "实战锻炼")
-        category = c.get("category", "日常筹备")
-        stage = c.get("stage", "一阶")
-        runs = int(c.get("runs", 1) or 1)
-        cost = int(c.get("cost", 30) or 30)
         ensure = bool(c.get("ensure_settings", False))
+        plan = sp.plan_from_config(self.plan)
+        m = sp.legacy_mirror(plan, ensure_settings=ensure)
+        kind = m["kind"]
+        category = m["category"]
+        stage = m["stage"]
+        runs = int(m["runs"])
+        cost = int(m["cost"])
         self._ensure_world(g)
         L = Live(game=g)
         before = hub.read_stamina(L)
         try:
             res = run_training(g, kind=kind, stage=stage, runs=runs, cost=cost,
                                category=category, log=self.log,
-                               ensure_settings=ensure)
+                               ensure_settings=ensure, plan=plan,
+                               start_stamina=before)
         except Exception as e:  # noqa: BLE001
             self._result("auto.stamina", "fail", f"历练异常：{e}")
             return
@@ -267,9 +293,50 @@ class DailyRunner:
             after = hub.read_stamina(Live(game=g))
         except Exception:
             pass
-        exp_cost = runs * cost
+        planned_runs = res.get("planned_runs")
+        if not isinstance(planned_runs, int) or planned_runs < 0:
+            planned_runs = runs
+        planned_cost = res.get("planned_cost")
+        if not isinstance(planned_cost, int) or planned_cost < 0:
+            planned_cost = planned_runs * cost
+        exp_cost = planned_cost
         delta = (before - after) if (before is not None and after is not None) else None
         claimed_costs = [c for c in (res.get("claimed_costs") or []) if isinstance(c, int)]
+        entries = res.get("entries") or []
+        multi_txt = ""
+        if isinstance(entries, list) and (len(entries) > 1
+                                          or any(str(e.get("status", "ok")) != "ok"
+                                                 for e in entries if isinstance(e, dict))):
+            bits = []
+            for i, e in enumerate(entries):
+                if not isinstance(e, dict):
+                    continue
+                st = str(e.get("status", ""))
+                if st == "disabled":
+                    continue
+                reason = str(e.get("reason", ""))
+                bits.append(f"条目{i + 1} {e.get('kind', '')} {e.get('done', 0)}/"
+                            f"{e.get('planned', 0)}"
+                            + (f"（{reason}）" if reason and st != "ok" else ""))
+            if bits:
+                multi_txt = "；" + "，".join(bits)
+        if planned_runs == 0 and not res.get("error"):
+            reason = str(res.get("stop_reason") or "")
+            if not reason:
+                enabled = [e for e in entries if isinstance(e, dict)
+                           and e.get("status") != "disabled"]
+                reason = (enabled[0].get("reason") if enabled else "") or ""
+            reason_txt = {"insufficient": "精力不足",
+                          "stamina_unknown": "读不到当前精力",
+                          "no_stamina": "精力不足"}.get(reason, reason)
+            if reason_txt:
+                actual = f"未执行（{reason_txt}，计划 0 轮）"
+            else:
+                actual = "未执行（没有启用的条目）"
+            self._result("auto.stamina", "skip", actual + multi_txt,
+                         f"当前精力 {before}，保留 {plan.get('reserve', 0)}；"
+                         "按规则没有可执行轮次")
+            return
         if claimed_costs:
             # 结算页 OCR 的「消耗：N」最可靠；原始精力差会被自然恢复干扰。
             total_settled = sum(claimed_costs)
@@ -289,23 +356,53 @@ class DailyRunner:
                 cost_txt = f"精力 {before}→{after}（消耗 {delta}）"
             else:
                 cost_txt = f"精力 {before}→{after}（增加 {-delta}）"
-        actual = f"战斗完成 {fin}/{runs}，领奖 {claims}/{runs}，{cost_txt}"
-        ok = fin >= runs and claims >= runs and cost_ok
+        actual = f"战斗完成 {fin}/{planned_runs}，领奖 {claims}/{planned_runs}，{cost_txt}"
+        if multi_txt:
+            actual += multi_txt
+        ok = fin >= planned_runs and claims >= planned_runs and cost_ok
+        problems = []
+        if isinstance(entries, list):
+            for i, e in enumerate(entries):
+                if not isinstance(e, dict):
+                    continue
+                st = str(e.get("status", "ok"))
+                if st in ("ok", "disabled", "pending"):
+                    continue
+                problems.append(f"条目{i + 1} {e.get('kind', '')} {st}"
+                                + (f"（{e.get('reason', '')}）" if e.get("reason") else ""))
+        stop = str(res.get("stop_reason") or "")
         if res.get("error"):
             self._result("auto.stamina", "fail", actual + f"；错误：{res.get('error')}")
-        elif ok:
+        elif ok and not problems:
             self._result("auto.stamina", "ok", actual)
+        elif ok and problems:
+            # An entry was skipped by on_short/on_fail=skip; the rest matched.
+            self._result("auto.stamina", "warn", actual, "；".join(problems))
+        elif not stop and problems and fin <= planned_runs:
+            # The plan continued past a skipped/failed entry (skip semantics);
+            # surface it as a warning, not a hard mismatch.
+            detail = list(problems)
+            if fin < planned_runs:
+                detail.append(f"战斗完成 {fin}/{planned_runs}")
+            if claims < planned_runs:
+                detail.append(f"领奖 {claims}/{planned_runs}")
+            if not cost_ok:
+                detail.append(f"结算页确认消耗 {sum(claimed_costs)}，预期 {exp_cost}"
+                              if claimed_costs else f"精力消耗 {delta}，预期 {exp_cost}")
+            self._result("auto.stamina", "warn", actual, "；".join(detail))
         else:
             detail = []
-            if fin < runs:
-                detail.append(f"战斗完成 {fin}/{runs}")
-            if claims < runs:
-                detail.append(f"领奖 {claims}/{runs}")
+            if fin < planned_runs:
+                detail.append(f"战斗完成 {fin}/{planned_runs}")
+            if claims < planned_runs:
+                detail.append(f"领奖 {claims}/{planned_runs}")
             if not cost_ok:
                 if claimed_costs:
                     detail.append(f"结算页确认消耗 {sum(claimed_costs)}，预期 {exp_cost}")
                 else:
                     detail.append(f"精力消耗 {delta}，预期 {exp_cost}")
+            if stop:
+                detail.append(f"停止原因 {stop}")
             self._result("auto.stamina", "mismatch", actual,
                          "；".join(detail) or "结果与预期不符")
 

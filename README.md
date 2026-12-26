@@ -54,7 +54,7 @@ CSP 把每天重复的操作整理成可勾选的流程：启动游戏 → 自�
 | 阶段 | 子项 / 参数 | 说明 |
 |---|---|---|
 | ① 启动游戏 | — | 游戏已在世界则跳过；否则运行启动/登录流程并等待进入世界。 |
-| ② 自动日常 | **刷取体力**：分类 / 副本 / 阶数 / 轮数 / 领奖档 30 或 60 | 历练自动战斗；每轮领奖扣 30 精力（双倍 60）。战斗设置**默认不调整**，沿用游戏当前设置。 |
+| ② 自动日常 | **刷取体力**：多副本计划（分类 / 副本 / 阶数 / 领奖档 30 或 60 / 固定次数或按精力自动 / 顺序与失败策略） | 计划按表格顺序逐条执行，可跨分类；固定次数先占预算，自动次数按当前精力计算（轮数为上限，扣除保留精力，余数保留；读不到精力时自动条目按 0 次处理）。每轮领奖扣 30 精力（双倍 60）；战斗设置**默认不调整**，沿用游戏当前设置。旧版单副本配置自动迁移为一条固定计划。 |
 | | **红藤秘弈**：角色（6 选 1）、领奖次数 0–10 | 自动打一局（约 10–15 分钟）；领奖消耗结算道具数×5 空闲行程；0=只玩不领。2026-12-25 新策略（小丑牌式知情者计分 + 商店优先买知情者）实机一局**竞秘成功**（6/6、30000、消耗 30），空闲行程 266→236；该局跨一次商店续跑。另新增长跑开关 `run_vine(..., keep_playing=True)`（默认关闭）：领奖预算/空闲行程用完后继续「重新挑战」但不再领奖、不扣行程；11:38 起实机连续 9 局 **8 胜 1 负**（前 6 局通关、第 7 局失败、第 8/9 局 12 回合通关）；累计 6 次领奖、扣空闲 245（结算预览 260,000），第 7/8/9 局因空闲不足未领奖仍自动续局，当前空闲 2。期间修复「混沌召唤」描述含“回合开始”、12 回合后「红藤尽头」提示页、以及「内幕交换」教学页正文含“桌边服务”三个误判卡死 bug。**2026-12-26 起支持 6 个角色**（红蔷薇 / 阿芙 / 劳伦 / 边沁 / 尔阁 / 库拉蒂）：在大厅按右箭头循环切到所选角色并核对被动说明，未解锁则停止；阿芙 6 槽、尔阁 4 槽 + 10 张重叠手牌、劳伦不买人物牌知情者、库拉蒂只买月/羽毛向、边沁优先保留弃牌换线索。仍不用火漆、不自动刷新。角色识别/切换已大厅实机通过（2026-12-26 02:17–02:20，游戏 1.0.1.21；6 角色全部已解锁，切阿芙并切回红蔷薇、退出回大世界，见 [docs/RESEARCH_VINE.md](docs/RESEARCH_VINE.md) §0.3）；各角色对局内策略与尔阁 10 张手牌仍待实机。 |
 | | **咖啡工坊**：领奖次数 0–10 | 自动完成一局日常营业（约 3–5 分钟）；领奖消耗按结算页显示。2026-12-25 实机第 7 关 42 单/20,000/消耗 20 成功。可选指定关卡 1–7（默认沿用大厅当前关）。 |
 | ③ 送礼 | 礼物偏好：最低默契（默认 ≤400）/ 优先指定 / 只送指定 | 今日待办有送礼任务时送 1 次，角色走「同谋」上次查看的档案；今日已完成或无任务会跳过，不重复送。 |
@@ -63,12 +63,21 @@ CSP 把每天重复的操作整理成可勾选的流程：启动游戏 → 自�
 | ⑤ 希尔伯特旅馆 | 层级（摩登时代 / 窃语与秘辛 / 辉煌岁月）、难度 I–IV、每次房间数 1–12、次数 1–5 | 见下文。 |
 | ⑥ 结束 | **关闭游戏**、**关闭脚本（CSP）** | 收尾动作，可单独选、同时选或都不选；先关游戏再关脚本。 |
 
+### 多副本精力计划（刷取体力）
+
+- 计划是一个有序列表（顺序 = 优先级）；在表格中选中一行，用上方「分类 / 副本 / 阶数 / 轮数 / 领奖 / 次数」控件改参数；「＋ 添加条目」按当前参数复制一条，「删除选中」（至少留 1 条）、「上移 / 下移」调整顺序。可跨分类混排。
+- 每条目的次数规则：「固定次数」按「轮数」执行；「按精力自动」用 F2 历练页读到的当前精力计算可刷轮数，「轮数」是上限（1–8），并先扣除「保留精力」、按单倍 30 / 双倍 60 的成本整除（余数留在账户，不溢出也不借支）。
+- 预算分配：固定次数条目先占用预算，自动条目只使用满足全部固定条目之后的剩余额度；多个自动条目按顺序先到先得。显示精力超过上限 240 时只按 240 计算（保守）。
+- 停止/跳过语义：每个策略可选「停止整个计划」或「跳过该条目」。精确语义：精力不足（含按自动算出 0 次、固定次数不足以整条完成时）不开始该条；执行中逐轮再读精力，不足则停在该条；战斗未正常结束、领奖失败或回不到世界时按失败策略处理（默认停止整个计划，避免继续白耗）。自动模式在**读不到精力**时按 0 次处理（安全回退），固定模式保留旧的保守行为（面板与逐轮仍有守卫）。
+- 每轮战斗结束立刻领奖；结算页「消耗：N」用于核对实际消耗。旧配置只有 `daily.stamina`（kind/stage/runs/cost）时，首次 `load()` 自动迁移为一条固定次数计划并继续兼容旧字段。
+- 计划摘要显示条目数、固定/自动条数、固定预计消耗与保留精力；每次执行的预计/实际、逐条结果、跳过/失败原因都写入状态表与每日报告。
+
 ### 结果核对与状态显示
 
 - 运行状态表每行 = 步骤 / 状态 / 预期 / 实际（说明）；颜色：**绿=完成，灰=跳过，黄=注意，红=与预期不符/失败**。
 - 底部状态栏显示当前步骤与进度（如「正在执行：希尔伯特旅馆（5/8）」）。
 - 核对内容：
-  - 刷取体力：战斗与领奖次数应等于轮数；结算页「消耗：N」应等于轮数×每轮消耗（原始精力读数仅作参考，自然恢复不会造成误报）。
+  - 刷取体力：战斗与领奖次数应等于计划轮数（固定次数 + 运行时自动算出的次数），结算页「消耗：N」应等于计划预计消耗；计划里因不足/失败被 skip 的条目记黄色注意，停止整个计划的短缺/失败记红。原始精力读数仅作参考，自然恢复不会造成误报。
   - 红藤/咖啡：`done`、领奖次数达到预算并回到世界。
   - 送礼：角色今日可接受次数必须减少。
   - 地产：有收益时用手柄 Y 领取并核对「当前可领取」消失（出现「mm:ss后可领取」）；协助倒计时中不得点 A 确认召回；已完成才计入领取。无收益记为跳过。
@@ -111,7 +120,7 @@ CSP 把每天重复的操作整理成可勾选的流程：启动游戏 → 自�
 
 ### 单项执行
 
-刷取体力一次、红藤秘弈一局、咖啡工坊一局、送礼一次、领取地产收益、城中漫游领取（F2）、希尔伯特旅馆一次。参数与每日任务页共用，结果显示在每日任务页的运行状态表。
+刷取体力一次（执行整份多副本精力计划）、红藤秘弈一局、咖啡工坊一局、送礼一次、领取地产收益、城中漫游领取（F2）、希尔伯特旅馆一次。参数与每日任务页共用，结果显示在每日任务页的运行状态表。
 
 ### 其他工具
 
@@ -134,6 +143,7 @@ CSP 把每天重复的操作整理成可勾选的流程：启动游戏 → 自�
 | 送礼（每日重置后复测） | **实机通过**：永生花束 +200，角色可接受次数 3→2 |
 | 刷取体力（日常筹备·实战锻炼·一阶 ×1） | **实机通过**：战斗 10/10、领奖成功、结算页消耗 30；本轮战后原地领奖未打开面板，自动回退菜单重进领奖并成功 |
 | 刷取体力（日常筹备·动机分析·一阶 ×1） | **实机通过**：手动解锁快速移动后，战斗 10/10、领奖 1/1，结算页确认消耗 30 精力 |
+| 刷取体力（多副本计划 / 按精力自动） | **仅离线验证**：计划数据结构与旧配置迁移、预算分配（固定先占、自动用剩余、保留精力、余数/溢出/读不到精力回退）、GUI 增删排序与持久化、runner 预期/实际与 stop/skip 语义；多副本实际切换、F2 精力读取时机、自动次数下的选阶/领奖仍待实机（会消耗真实精力，需统筹确认后用实机锁执行） |
 | 历练寻路（W 小步 + 战后重新传送） | **实机验证到面板**（2026-12-25 22:45、23:02–23:05）：快速移动落地后 W 1–2 次 + F 开选阶面板；战后重新传送同点，W 1 次 + F 开领奖面板（本轮未点领取）。旧模板接近只在 W 失败时兜底 |
 | 历练副本选择（4 类 24 个普通副本） | **逐个实机核对**：24 个中 20 个已解锁快速移动；当前账号未解锁的是资金筹集、腐化实验、狼王的狩猎、滚石的炮火。行装整顿为 8 张可左右拖动的横向卡片；已修复多行卡片误点上一行、行内按钮被裁切需滚动的问题 |
 | 采集路线（金枝槲寄生·桥前区） | 3/3 路径点到达；节点未刷新，0/3 拾取（结果标红）。2026-12-25 另测 GM0201（最接近 2.8m）、GM0527（最接近 1.6m），F 均无拾取提示（0/1）；上午树篱侧 GM0207/0210/0209/0206/0204 用新导航 7/7 到达但 0/5 拾取；仍无正向样本 |
@@ -195,7 +205,7 @@ CSP 按「现状」提供，不附带任何明示或暗示的担保；使用本�
 2. Start and log into the game first, then run `ConvenientSilverPalace.exe` and accept the UAC prompt.
 3. The UI is **Chinese by default**. To switch to English: **Settings → Interface language → English**, then restart CSP.
 4. Six pages: **Overview · Daily Tasks · Gacha Records · Independent Tasks · Logs · Settings**.
-5. **Daily Tasks** runs only the stages you tick, in fixed order: Launch → Auto dailies (Spend stamina / Scarlet Gambit / Coffee House) → Gift → Rewards (Property + City Roaming via F2) → Hilbert Hotel → Finish (Close game / Close script, each optional).
+5. **Daily Tasks** runs only the stages you tick, in fixed order: Launch → Auto dailies (Spend stamina / Scarlet Gambit / Coffee House) → Gift → Rewards (Property + City Roaming via F2) → Hilbert Hotel → Finish (Close game / Close script, each optional). **Spend stamina** now supports an ordered multi-entry plan across categories: each entry has its own dungeon/stage/single-or-double reward, fixed runs or auto runs from the current stamina, with a reserve and a max (up to 8) per entry. Fixed entries claim budget first; auto entries spend only what is left; unreadable stamina plans 0 auto runs instead of blind-farming. Shortage/failure can stop the whole plan or skip the entry. Legacy single-dungeon configs are migrated automatically to one fixed entry.
 6. Every executed step shows **Expected vs Actual** and ends as Done (green) / Skipped (grey) / Warning (amber) / Mismatch or Failed (red). A status bar shows the current step and progress; reports are written to `logs/daily_*.md`.
 7. **Hilbert Hotel** (full 12/12 clears live-tested on 2026-12-25, weekly 3000/3000; tier/team selection re-verified live on 2026-12-26 without consuming a run): F2 → To-do → Hilbert Hotel → card → lobby. The three bottom-right choices are **tiers** (Modern Times / Whispers & Secrets / Glorious Years); tick any combination or 全选. Multi-tier runs are ordered by expected weekly points, play all 12 rooms per tier, and stop at the 3000 weekly cap; a single tier keeps rooms/runs. Difficulty **Auto** picks the highest unlocked tier that does not need self-selected epiphanies; on game 1.0.1.21 Modern III/IV use the 「自选奖励/自选启示」 flow, which is not automated (a manual III/IV choice stops with `difficulty_unavailable` instead of silently downgrading). Team mode defaults to **auto**: it scans the 4×4 roster (16 characters on this account), matches whitelisted names/aliases/skill names, then applies main **厄什栗 (Cinderella)** + **馨西亚二世 / 考狄莱 / 尔阁** in slots 2/3/4 through 选择角色 (after clearing the old team); 法索 is the fallback when 考狄莱 is unavailable. Do not use Recommended Lineup. Auto-fight, catalyst / courtesy-card / souvenir picks and door labels follow the existing flow; suspended runs show 续订客房 and 保留进度 saves back to the tier page. Full clear: ESC → settlement confirm → reward popups → 退房离店 summary → 退出 → world → F2 verify (live 12-25: difficulty I 990→1490; difficulty II 2390→3000 at cap). On difficulty II the post-floor-5 room offers an optional 「消耗精力换取奖励 / 住宿激励」 door (not entered); supply rooms offer free healing and an NPC purchase (not opened). A full battle with the new auto team and the 2/3/4 assist-burst keys is still to be live-verified end to end.
 8. CSP never buys, tops up, salvages, exchanges, or sells in-game items. Do not operate mouse/keyboard while a task is running.

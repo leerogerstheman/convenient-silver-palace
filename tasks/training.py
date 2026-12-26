@@ -29,6 +29,7 @@ import time
 
 from sc import stop as _stop
 from sc import w32
+from tasks import stamina_plan as sp
 
 STAMINA_CAP = 240
 COST = 30
@@ -951,27 +952,45 @@ class Trainer:
 
     def run(self, kind="实战锻炼", stage="一阶", runs=1, max_fight=180.0,
             strategy=None, reactive=False, dry=False, dump_dir=None, simple_mode=True,
-            cost: int = COST, category: str | None = None, ensure_settings: bool = False):
-        """跑 N 轮历练。返回 dict(summary)。dry=True 只导航到选阶面板前（当前实现仍会进入战斗，勿用）。
+            cost: int = COST, category: str | None = None, ensure_settings: bool = False,
+            plan: dict | None = None, start_stamina: int | None = None):
+        """跑历练计划（旧单副本参数或多副本 plan）。返回 dict(summary)。
 
-        kind = 4 类 24 个普通副本之一；category 可省略（自动按副本名归类）。
-        cost=30 单倍 / 60 双倍（每轮领奖扣对应精力）。
-        simple_mode=True 用简化模式 AutoFight（默认）；ensure_settings=False（默认）
-        不进入游戏设置、不修改任何战斗选项，按游戏当前设置直接开打。只有显式
-        ensure_settings=True 才先自检并开启「简化模式 + 五项辅助」。
+        不传 plan 时把 kind/stage/runs/cost 当成一条「固定次数」计划，旧用法和返回值
+        保持兼容（results 仍按轮平铺，如 ["finished", "claim:claimed"]）。
+        plan 为 tasks.stamina_plan 的结构：entries 顺序=优先级；fixed 条目按 runs 次，
+        auto 条目用当前精力算（runs 为上限），扣除 reserve；固定条目优先占预算，
+        自动条目只花剩余额度。读不到精力时 auto 计划 0 次（安全回退），fixed 沿用
+        旧行为（面板/每轮再守卫）。on_short/on_fail 决定不足/失败时停止还是跳过条目。
         """
         results = []
         claimed_costs = []
         t0 = time.time()
         mode_checked = None
-        cost = 60 if int(cost) == 60 else COST
-        category = category or KIND_CATEGORY.get(kind)
-        if kind not in SUPPORTED_KINDS or category not in DUNGEONS or kind not in DUNGEONS[category]:
-            msg = (f"历练：不支持的副本「{kind}」（分类 {category}）；"
+        if plan is None:
+            legacy = {"category": category or KIND_CATEGORY.get(kind) or "日常筹备",
+                      "kind": kind, "stage": stage, "runs": runs, "cost": cost,
+                      "mode": "fixed"}
+            plan = sp.normalize_plan({"entries": [legacy]})
+        else:
+            plan = sp.normalize_plan(plan)
+        entries_all = plan["entries"]
+        enabled_idx = [i for i, e in enumerate(entries_all) if e.get("enabled", True)]
+        first = entries_all[enabled_idx[0]] if enabled_idx else entries_all[0]
+        legacy_cost = 60 if int(first["cost"]) == 60 else COST
+        bad = []
+        for i in enabled_idx:
+            e = entries_all[i]
+            if (e["kind"] not in SUPPORTED_KINDS or e["category"] not in DUNGEONS
+                    or e["kind"] not in DUNGEONS[e["category"]]):
+                bad.append(e)
+        if bad:
+            b = bad[0]
+            msg = (f"历练：不支持的副本「{b['kind']}」（分类 {b['category']}）；"
                    "只支持 日常筹备/潜质探索/行装整顿/手法积累 的 24 个普通副本，重案回顾暂不支持")
             self._log(msg)
             return {"results": ["kind_unsupported"], "stamina_before": read_stamina(self.text()),
-                    "elapsed": round(time.time() - t0, 1), "error": msg}
+                    "elapsed": round(time.time() - t0, 1), "error": msg, "entries": []}
         if simple_mode and ensure_settings and not dry:
             from tasks.game_settings import ensure_simple_mode
             ms = ensure_simple_mode(self.L, enable=True, log=self._log)
@@ -979,7 +998,8 @@ class Trainer:
                 msg = "简化模式自检未通过：" + str(ms.get("summary", ""))
                 self._log(msg + " → 中止历练（避免按错误模式开打）")
                 return {"results": ["mode_unverified"], "stamina_before": None,
-                        "elapsed": round(time.time() - t0, 1), "error": msg, "mode": ms}
+                        "elapsed": round(time.time() - t0, 1), "error": msg, "mode": ms,
+                        "entries": []}
             self._log("战斗设置自检通过：" + str(ms.get("summary", "")))
             mode_checked = ms
         elif simple_mode and not dry:
@@ -987,65 +1007,193 @@ class Trainer:
                       "需要自动切换时请在任务页勾选或点「检查并开启简化模式+辅助」）")
         t = self.text()
         st = read_stamina(t)
-        stamina_before = st
-        self._log(f"历练开始：{kind}·{stage}，{runs} 轮，计划每轮消耗 {cost} 精力，当前精力 {st}")
-        if dry:
-            r = self.enter_battle(kind=kind, stage=stage, cost=cost, category=category)
-            return {"dry": True, "enter": r, "results": [], "stamina_before": st}
-        for i in range(runs):
-            t = self.text()
-            st = read_stamina(t)
-            if st is not None and st < cost:
-                self._log(f"精力不足（{st}<{cost}），停止")
-                break
-            if "召唤马匹" in t or "功能轮盘" in t:
-                can_reenter = "开启历练" in t
-                if not can_reenter:
-                    self._log(f"第 {i+1} 轮：重新走菜单导航")
-            r = self.enter_battle(kind=kind, stage=stage, cost=cost, category=category)
-            self._log(f"第 {i+1} 轮进入结果：{r}")
-            if r != "battle":
-                results.append(r)
-                break
-            res = self.fight(max_seconds=max_fight, strategy=strategy, reactive=reactive,
-                             dump_dir=dump_dir, simple_mode=simple_mode)
-            self._log(f"第 {i+1} 轮 AutoFight：{res}")
-            results.append(res)
-            if res == "timeout":
-                self._log("战斗超时未打完，停止")
-                break
-            if res == "stopped":
-                self._log("收到停止请求，停止")
-                break
-            # 4 连拍 + OCR 只是诊断留影；正式流程交给 leave_battle_to_world，
-            # 每轮省掉约 10s 的固定观察等待。需要留影可单独调用 settle_observe()。
-            ok = self.leave_battle_to_world()
-            self._log(f"第 {i+1} 轮回到世界：{ok}")
-            if not ok:
-                break
-            # 每轮打完立刻领奖：不领就再开一轮的话，上一轮的奖励会丢（实测：多轮时只领到最后一轮）。
-            # 战后直接回菜单重新传送到同一沙漏点，再用和小步 W + F 开面板
-            # （2026-12-25：原地按 F/S/W 找沙漏又慢又常失败，已移除）。
+        if st is None and start_stamina is not None:
             try:
-                r2 = self.enter_battle(kind=kind, stage=stage, claim_only=True, cost=cost,
-                                       category=category)
-                self._log(f"第 {i+1} 轮领奖：{r2}")
-                results.append(f"claim:{r2}")
-            except _stop.StopRequested:
-                raise
+                st = int(start_stamina)
+            except (TypeError, ValueError):
+                st = None
+        has_auto = any(entries_all[i]["mode"] == "auto" for i in enabled_idx)
+        if has_auto and st is None and not dry:
+            try:
+                from tasks import hub
+                val = hub.read_stamina(self.L, log=self._log)
             except Exception as e:  # noqa: BLE001
-                self._log(f"第 {i+1} 轮领奖异常：{e}")
-                results.append("claim:error")
-            if results and str(results[-1]) == "claim:claimed":
-                sc_cost = getattr(self, "last_settlement_cost", None)
-                claimed_costs.append(sc_cost if sc_cost is not None else cost)
-            # 领奖后只留 UI 收尾缓冲；下一轮进入前的状态判断会自行轮询
-            time.sleep(0.3)
-        self._log(f"历练结束，用时 {time.time()-t0:.0f}s，结果 {results}")
+                val = None
+                self._log(f"自动次数：读取精力异常（{e}）")
+            if val is not None:
+                st = int(val)
+                self._log(f"自动次数：F2 历练页读到当前精力 {st}/{STAMINA_CAP}")
+            else:
+                self._log("自动次数：读不到当前精力 → 自动条目按 0 次处理（安全回退）")
+        stamina_before = st
+        alloc = sp.allocate(plan, st)
+        self._log(f"历练计划：{len(enabled_idx)} 条启用，计划 {alloc['planned_runs']} 轮，"
+                  f"预计消耗 {alloc['planned_cost']} 精力，当前精力 {st}，保留 {plan['reserve']}；"
+                  f"不足={plan['on_short']}，失败={plan['on_fail']}")
+        if dry:
+            r = self.enter_battle(kind=first["kind"], stage=first["stage"],
+                                  cost=first["cost"], category=first["category"])
+            return {"dry": True, "enter": r, "results": [], "stamina_before": st,
+                    "planned_cost": alloc["planned_cost"]}
+        entry_results = []
+        stop_reason = ""
+        for ei, e in enumerate(entries_all):
+            info = alloc["entries"][ei]
+            er = {"index": ei, "category": e["category"], "kind": e["kind"],
+                  "stage": e["stage"], "mode": e["mode"], "cost": e["cost"],
+                  "runs_requested": e["runs"], "planned": int(info.get("planned", 0)),
+                  "done": 0, "claimed": 0, "cost_settled": 0,
+                  "status": "pending", "reason": info.get("reason", "")}
+            entry_results.append(er)
+            if not e["enabled"]:
+                er["status"] = "disabled"
+                er["reason"] = "disabled"
+                continue
+            planned = int(info.get("planned", 0))
+            if planned <= 0:
+                reason = info.get("reason") or "insufficient"
+                er["status"] = "skipped"
+                er["reason"] = reason
+                self._log(f"条目 {ei + 1} {e['category']}·{e['kind']}·{e['stage']} 跳过：{reason}")
+                if plan["on_short"] == "skip":
+                    continue
+                stop_reason = reason
+                break
+            t = self.text()
+            st_now = read_stamina(t)
+            avail = sp.effective_stamina(st_now, plan["reserve"]) if st_now is not None else None
+            if e["mode"] == "auto" and avail is not None:
+                allowed = min(planned, avail // e["cost"])
+                if allowed <= 0:
+                    er["status"] = "skipped"
+                    er["reason"] = "insufficient"
+                    self._log(f"条目 {ei + 1} 精力不足 → 跳过本条")
+                    if plan["on_short"] == "skip":
+                        continue
+                    stop_reason = "insufficient"
+                    break
+                planned = allowed
+                er["planned"] = planned
+            elif e["mode"] == "fixed" and avail is not None and avail < e["cost"] * planned:
+                er["status"] = "skipped"
+                er["reason"] = "insufficient"
+                self._log(f"条目 {ei + 1} 可用精力不足以完成固定 {planned} 轮 → 不开始")
+                if plan["on_short"] == "skip":
+                    continue
+                stop_reason = "insufficient"
+                break
+            self._log(f"条目 {ei + 1}/{len(enabled_idx)}：{e['category']}·{e['kind']}·{e['stage']} "
+                      f"{'自动' if e['mode'] == 'auto' else '固定'} {planned} 轮 ×{e['cost']} 精力")
+            entry_short = False
+            entry_failed = False
+            entry_reason = ""
+            for i in range(planned):
+                _stop.check()
+                t = self.text()
+                st_round = read_stamina(t)
+                avail_round = (sp.effective_stamina(st_round, plan["reserve"])
+                               if st_round is not None else None)
+                if avail_round is not None and avail_round < e["cost"]:
+                    entry_short = True
+                    entry_reason = "insufficient"
+                    self._log(f"条目 {ei + 1} 第 {i + 1}/{planned} 轮：可用精力 "
+                              f"{avail_round}<{e['cost']} → 不再进入")
+                    break
+                r = self.enter_battle(kind=e["kind"], stage=e["stage"], cost=e["cost"],
+                                      category=e["category"])
+                self._log(f"条目 {ei + 1} 第 {i + 1}/{planned} 轮进入结果：{r}")
+                if r != "battle":
+                    results.append(r)
+                    if r == "no_stamina":
+                        entry_short = True
+                        entry_reason = "no_stamina"
+                    else:
+                        entry_failed = True
+                        entry_reason = r
+                    break
+                res = self.fight(max_seconds=max_fight, strategy=strategy, reactive=reactive,
+                                 dump_dir=dump_dir, simple_mode=simple_mode)
+                self._log(f"条目 {ei + 1} 第 {i + 1}/{planned} 轮 AutoFight：{res}")
+                results.append(res)
+                if res == "stopped":
+                    entry_failed = True
+                    entry_reason = "stopped"
+                    stop_reason = "stopped"
+                    break
+                if res == "finished":
+                    er["done"] += 1
+                if res != "finished":
+                    entry_failed = True
+                    entry_reason = str(res or "fight_failed")
+                    self._log("战斗未正常完成，停止本条（不继续白耗）")
+                    break
+                ok = self.leave_battle_to_world()
+                self._log(f"条目 {ei + 1} 第 {i + 1}/{planned} 轮回到世界：{ok}")
+                if not ok:
+                    entry_failed = True
+                    entry_reason = "no_world"
+                    break
+                # 每轮打完立刻领奖：不领就再开一轮的话，上一轮的奖励会丢（实测：多轮时只领到最后一轮）。
+                # 战后直接回菜单重新传送到同一沙漏点，再用小步 W + F 开面板
+                # （2026-12-25：原地按 F/S/W 找沙漏又慢又常失败，已移除）。
+                try:
+                    r2 = self.enter_battle(kind=e["kind"], stage=e["stage"], claim_only=True,
+                                           cost=e["cost"], category=e["category"])
+                    self._log(f"条目 {ei + 1} 第 {i + 1}/{planned} 轮领奖：{r2}")
+                    results.append(f"claim:{r2}")
+                except _stop.StopRequested:
+                    raise
+                except Exception as exc:  # noqa: BLE001
+                    self._log(f"条目 {ei + 1} 第 {i + 1}/{planned} 轮领奖异常：{exc}")
+                    r2 = "error"
+                    results.append("claim:error")
+                if r2 == "claimed":
+                    er["claimed"] += 1
+                    sc_cost = getattr(self, "last_settlement_cost", None)
+                    c_cost = sc_cost if sc_cost is not None else e["cost"]
+                    claimed_costs.append(c_cost)
+                    er["cost_settled"] += c_cost
+                else:
+                    entry_failed = True
+                    entry_reason = f"claim:{r2}"
+                    self._log("领奖未成功，停止本条（避免继续消耗）")
+                    break
+                # 领奖后只留 UI 收尾缓冲；下一轮进入前的状态判断会自行轮询
+                time.sleep(0.3)
+            if stop_reason == "stopped":
+                er["status"] = "stopped"
+                er["reason"] = "stopped"
+                break
+            if entry_short:
+                er["status"] = "short"
+                er["reason"] = entry_reason
+                self._log(f"条目 {ei + 1} 精力不足结束：{entry_reason}，"
+                          f"已完成 {er['done']}/{planned} 轮")
+                if plan["on_short"] == "skip":
+                    continue
+                stop_reason = entry_reason
+                break
+            if entry_failed:
+                er["status"] = "failed"
+                er["reason"] = entry_reason
+                self._log(f"条目 {ei + 1} 失败：{entry_reason}，"
+                          f"已完成 {er['done']}/{planned} 轮")
+                if plan["on_fail"] == "skip":
+                    continue
+                stop_reason = entry_reason
+                break
+            er["status"] = "ok"
+        self._log(f"历练结束，用时 {time.time() - t0:.0f}s，结果 {results}")
         out = {"results": results, "stamina_before": stamina_before,
-               "elapsed": round(time.time() - t0, 1), "cost": cost,
+               "elapsed": round(time.time() - t0, 1), "cost": legacy_cost,
                "claimed_costs": claimed_costs,
-               "planned_cost": sum(1 for r in results if str(r) == "claim:claimed") * cost}
+               "planned_cost": alloc["planned_cost"],
+               "planned_runs": alloc["planned_runs"],
+               "runs_done": sum(er["done"] for er in entry_results),
+               "claims": sum(er["claimed"] for er in entry_results),
+               "entries": entry_results, "stop_reason": stop_reason,
+               "reserve": plan["reserve"], "on_short": plan["on_short"],
+               "on_fail": plan["on_fail"]}
         if mode_checked is not None:
             out["mode"] = mode_checked
         return out
@@ -1054,11 +1202,13 @@ class Trainer:
 def run_training(g=None, kind="实战锻炼", stage="一阶", runs=1, max_fight=180.0,
                  strategy=None, reactive=False, dry=False, log=None, dump_dir=None,
                  simple_mode=True, cost: int = COST, category: str | None = None,
-                 ensure_settings: bool = False):
+                 ensure_settings: bool = False, plan: dict | None = None,
+                 start_stamina: int | None = None):
     from sc.live import Live
     L = Live(game=g) if g is not None else Live()
     tr = Trainer(L, log=log)
     return tr.run(kind=kind, stage=stage, runs=runs, max_fight=max_fight,
                   strategy=strategy, reactive=reactive, dry=dry, dump_dir=dump_dir,
                   simple_mode=simple_mode, cost=cost, category=category,
-                  ensure_settings=ensure_settings)
+                  ensure_settings=ensure_settings, plan=plan,
+                  start_stamina=start_stamina)

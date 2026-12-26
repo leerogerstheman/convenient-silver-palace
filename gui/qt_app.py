@@ -28,6 +28,7 @@ from PySide6.QtWidgets import (QAbstractItemView, QApplication, QCheckBox, QComb
 from sc import config, i18n, logbus, w32  # noqa: E402
 from sc.game import Game  # noqa: E402
 from sc.i18n import tr as T  # noqa: E402
+from tasks import stamina_plan as stamina_sp  # noqa: E402
 from tasks.gacha import BANNERS as GACHA_POOLS  # noqa: E402
 from tasks.vine import ROLE_ORDER as VINE_ROLES  # noqa: E402
 from gui.qt_i18n import localize_widget_tree  # noqa: E402
@@ -808,7 +809,7 @@ class MainWindow(QMainWindow):
         card, lay = self._card("② 自动日常")
         self.ck_auto = QCheckBox("自动日常（刷取体力 / 红藤秘弈 / 咖啡工坊）")
         lay.addWidget(self.ck_auto)
-        # 刷取体力
+        # 刷取体力（多副本精力计划：上方控件编辑当前条目，顺序=优先级）
         row = QHBoxLayout()
         row.setSpacing(6)
         self.ck_stamina = QCheckBox("刷取体力")
@@ -845,9 +846,66 @@ class MainWindow(QMainWindow):
         self.tr_reward.addItem("单倍 · 扣 30 精力", 30)
         self.tr_reward.addItem("双倍 · 扣 60 精力", 60)
         row.addWidget(self.tr_reward)
+        row.addWidget(QLabel("次数"))
+        self.tr_mode = QComboBox()
+        self.tr_mode.addItem(T("固定次数"), "fixed")
+        self.tr_mode.addItem(T("按精力自动"), "auto")
+        self.tr_mode.setToolTip(T("固定次数：按「轮数」执行；按精力自动：用当前精力计算可刷轮数，「轮数」作为上限（1–8），扣除保留精力，余数保留"))
+        row.addWidget(self.tr_mode)
         lay.addLayout(row)
-        shint = QLabel("每轮领奖扣 30 精力（双倍 60）；战斗设置默认不调整，沿用游戏当前设置。"
-                       "需要开启简化模式+辅助时，到「设置 → 游戏」或手动先检查。")
+
+        brow = QHBoxLayout()
+        brow.setSpacing(6)
+        self.btn_tr_add = QPushButton("＋ 添加条目")
+        self.btn_tr_add.clicked.connect(self._on_tr_add)
+        self.btn_tr_remove = QPushButton("删除选中")
+        self.btn_tr_remove.clicked.connect(self._on_tr_remove)
+        self.btn_tr_up = QPushButton("上移")
+        self.btn_tr_up.clicked.connect(lambda: self._on_tr_move(-1))
+        self.btn_tr_down = QPushButton("下移")
+        self.btn_tr_down.clicked.connect(lambda: self._on_tr_move(1))
+        for _b in (self.btn_tr_add, self.btn_tr_remove, self.btn_tr_up, self.btn_tr_down):
+            brow.addWidget(_b)
+        brow.addStretch(1)
+        brow.addWidget(QLabel("保留精力"))
+        self.tr_reserve = QSpinBox()
+        self.tr_reserve.setRange(0, 240)
+        self.tr_reserve.setValue(0)
+        self.tr_reserve.setToolTip(T("不参与分配/守卫的精力；自动次数会先扣除它，固定条目也不能把它花掉"))
+        brow.addWidget(self.tr_reserve)
+        brow.addWidget(QLabel("精力不足时"))
+        self.tr_on_short = QComboBox()
+        self.tr_on_short.addItem(T("停止整个计划"), "stop")
+        self.tr_on_short.addItem(T("跳过该条目"), "skip")
+        brow.addWidget(self.tr_on_short)
+        brow.addWidget(QLabel("条目失败时"))
+        self.tr_on_fail = QComboBox()
+        self.tr_on_fail.addItem(T("停止整个计划"), "stop")
+        self.tr_on_fail.addItem(T("跳过该条目"), "skip")
+        brow.addWidget(self.tr_on_fail)
+        lay.addLayout(brow)
+
+        self.tr_table = QTableWidget(0, 7)
+        self.tr_table.setHorizontalHeaderLabels(
+            [T("#"), T("分类"), T("副本"), T("阶数"), T("领奖"), T("次数"), T("预计消耗")])
+        self.tr_table.verticalHeader().setVisible(False)
+        self.tr_table.setEditTriggers(QAbstractItemView.NoEditTriggers)
+        self.tr_table.setSelectionBehavior(QAbstractItemView.SelectRows)
+        self.tr_table.setSelectionMode(QAbstractItemView.SingleSelection)
+        self.tr_table.horizontalHeader().setSectionResizeMode(2, QHeaderView.Stretch)
+        self.tr_table.setMinimumHeight(110)
+        self.tr_table.itemSelectionChanged.connect(self._on_tr_row_selected)
+        lay.addWidget(self.tr_table)
+
+        self.tr_plan_summary = QLabel("")
+        self.tr_plan_summary.setObjectName("Muted")
+        self.tr_plan_summary.setWordWrap(True)
+        lay.addWidget(self.tr_plan_summary)
+
+        shint = QLabel("计划按表格顺序逐条执行（上移/下移或选中改参数）：固定次数先占预算，"
+                       "自动次数只花剩余精力（扣除保留精力；读不到精力时自动条目按 0 次处理，"
+                       "不再盲刷）。每轮打完立刻领奖；精力不足 / 条目失败按上面的规则停止或跳过，"
+                       "避免继续白耗。领奖面板消耗 30（双倍 60）；战斗设置默认不调整。")
         shint.setObjectName("Muted")
         shint.setWordWrap(True)
         lay.addWidget(shint)
@@ -1012,14 +1070,15 @@ class MainWindow(QMainWindow):
                    self.ck_roaming, self.ck_hotel, self.ck_end, self.ck_close_game,
                    self.ck_close_script, self.ck_hotel_cap, self.ck_hotel_support):
             ck.toggled.connect(self._on_daily_changed)
-        for cb in (self.tr_kind, self.tr_stage, self.tr_reward, self.cb_gift_mode,
+        for cb in (self.tr_kind, self.tr_stage, self.tr_reward, self.tr_mode,
+                   self.tr_on_short, self.tr_on_fail, self.cb_gift_mode,
                    self.cb_hotel_diff, self.cb_vine_role):
             cb.currentIndexChanged.connect(self._on_daily_changed)
         for ck in (self.ck_hotel_t1, self.ck_hotel_t2, self.ck_hotel_t3):
             ck.toggled.connect(self._on_hotel_tier_toggled)
         self.ck_hotel_all.toggled.connect(self._on_hotel_all_toggled)
-        for sp in (self.tr_runs, self.sp_vine_claims, self.sp_coffee_claims,
-                   self.sp_hotel_rooms, self.sp_hotel_runs):
+        for sp in (self.tr_runs, self.tr_reserve, self.sp_vine_claims,
+                   self.sp_coffee_claims, self.sp_hotel_rooms, self.sp_hotel_runs):
             sp.valueChanged.connect(self._on_daily_changed)
         self.ed_gift_pref.editingFinished.connect(self._on_daily_changed)
         self._load_daily_into_widgets()
@@ -1047,6 +1106,156 @@ class MainWindow(QMainWindow):
             if i >= 0:
                 self.tr_kind.setCurrentIndex(i)
         self.tr_kind.blockSignals(False)
+        if not getattr(self, "_plan_loading", False) and hasattr(self, "_tr_entries"):
+            self._on_daily_changed()
+
+    def _tr_entry_from_controls(self) -> dict:
+        return stamina_sp.normalize_entry({
+            "enabled": True,
+            "category": self.tr_category.currentData() or self.tr_category.currentText(),
+            "kind": self.tr_kind.currentData() or "实战锻炼",
+            "stage": self.tr_stage.currentData() or "一阶",
+            "cost": int(self.tr_reward.currentData() or 30),
+            "mode": self.tr_mode.currentData() or "fixed",
+            "runs": int(self.tr_runs.value()),
+        })
+
+    def _tr_refresh_table(self):
+        if not hasattr(self, "tr_table"):
+            return
+        entries = getattr(self, "_tr_entries", []) or []
+        self.tr_table.blockSignals(True)
+        try:
+            self.tr_table.setRowCount(len(entries))
+            for r, e in enumerate(entries):
+                cat = str(e.get("category", ""))
+                kind = str(e.get("kind", ""))
+                stage = e.get("stage", "一阶")
+                stage_txt = T("自动（最高已解锁）") if stage == "auto" else T(str(stage))
+                cost = 60 if int(e.get("cost", 30) or 30) == 60 else 30
+                cost_txt = T("双倍 60") if cost == 60 else T("单倍 30")
+                runs = int(e.get("runs", 1) or 1)
+                if e.get("mode") == "auto":
+                    mode_txt = T("自动≤{n}", n=runs)
+                    spend = T("≤{n}", n=runs * cost)
+                else:
+                    mode_txt = T("固定 {n}", n=runs)
+                    spend = T("-{n}", n=runs * cost)
+                if not e.get("enabled", True):
+                    mode_txt = T("停用") + " · " + mode_txt
+                vals = [str(r + 1), T(cat), T(kind), stage_txt, cost_txt,
+                        mode_txt, spend]
+                for c, v in enumerate(vals):
+                    it = QTableWidgetItem(v)
+                    if c in (0, 3, 4, 5, 6):
+                        it.setTextAlignment(Qt.AlignCenter)
+                    self.tr_table.setItem(r, c, it)
+            sel = max(0, min(getattr(self, "_tr_sel", 0), max(0, len(entries) - 1)))
+            if entries:
+                self.tr_table.selectRow(sel)
+            self.tr_table.resizeColumnsToContents()
+            self.tr_table.horizontalHeader().setSectionResizeMode(2, QHeaderView.Stretch)
+        finally:
+            self.tr_table.blockSignals(False)
+
+    def _tr_load_entry(self, idx: int):
+        entries = getattr(self, "_tr_entries", []) or []
+        if not entries:
+            return
+        idx = max(0, min(int(idx), len(entries) - 1))
+        self._tr_sel = idx
+        e = entries[idx]
+        prev_loading = getattr(self, "_plan_loading", False)
+        self._plan_loading = True
+        try:
+            i = self.tr_category.findData(e.get("category", "日常筹备"))
+            self.tr_category.setCurrentIndex(i if i >= 0 else 0)
+            self._fill_dungeons()
+            i = self.tr_kind.findData(e.get("kind", "实战锻炼"))
+            self.tr_kind.setCurrentIndex(i if i >= 0 else 0)
+            i = self.tr_stage.findData(e.get("stage", "一阶"))
+            self.tr_stage.setCurrentIndex(i if i >= 0 else 0)
+            self.tr_runs.setValue(int(e.get("runs", 1) or 1))
+            i = self.tr_reward.findData(int(e.get("cost", 30) or 30))
+            self.tr_reward.setCurrentIndex(i if i >= 0 else 0)
+            i = self.tr_mode.findData(e.get("mode", "fixed"))
+            self.tr_mode.setCurrentIndex(i if i >= 0 else 0)
+        finally:
+            self._plan_loading = prev_loading
+        self._update_stamina_plan_summary()
+
+    def _on_tr_row_selected(self):
+        if getattr(self, "_plan_loading", False):
+            return
+        try:
+            rows = self.tr_table.selectionModel().selectedRows()
+        except Exception:
+            rows = []
+        idx = rows[0].row() if rows else self.tr_table.currentRow()
+        if idx is None or idx < 0 or idx == getattr(self, "_tr_sel", 0):
+            return
+        self._tr_load_entry(idx)
+
+    def _on_tr_add(self):
+        entries = getattr(self, "_tr_entries", [])
+        if len(entries) >= 24:
+            self.log(T("精力计划最多 24 个条目"), "warn")
+            return
+        cur = self._tr_entry_from_controls()
+        entries.append(dict(cur))
+        self._tr_sel = len(entries) - 1
+        self._tr_refresh_table()
+        self._tr_load_entry(self._tr_sel)
+        self._on_daily_changed()
+
+    def _on_tr_remove(self):
+        entries = getattr(self, "_tr_entries", [])
+        if len(entries) <= 1:
+            self.log(T("精力计划至少保留一个条目"), "warn")
+            return
+        idx = max(0, min(getattr(self, "_tr_sel", 0), len(entries) - 1))
+        entries.pop(idx)
+        self._tr_sel = min(idx, len(entries) - 1)
+        self._tr_refresh_table()
+        self._tr_load_entry(self._tr_sel)
+        self._on_daily_changed()
+
+    def _on_tr_move(self, delta: int):
+        entries = getattr(self, "_tr_entries", [])
+        if len(entries) < 2:
+            return
+        i = max(0, min(getattr(self, "_tr_sel", 0), len(entries) - 1))
+        j = i + int(delta)
+        if j < 0 or j >= len(entries):
+            return
+        entries[i], entries[j] = entries[j], entries[i]
+        self._tr_sel = j
+        self._tr_refresh_table()
+        self._tr_load_entry(self._tr_sel)
+        self._on_daily_changed()
+
+    def _update_stamina_plan_summary(self):
+        if not hasattr(self, "tr_plan_summary"):
+            return
+        try:
+            plan = stamina_sp.normalize_plan({
+                "entries": list(getattr(self, "_tr_entries", []) or []),
+                "reserve": int(self.tr_reserve.value()),
+                "on_short": self.tr_on_short.currentData() or "stop",
+                "on_fail": self.tr_on_fail.currentData() or "stop",
+            })
+            st = stamina_sp.stats(plan)
+        except Exception:
+            self.tr_plan_summary.setText("")
+            return
+        if not st["enabled"]:
+            self.tr_plan_summary.setText(T("精力计划：没有启用的条目。"))
+            return
+        txt = T("共 {n} 条：固定 {f} 条 / 自动 {a} 条；固定预计消耗 {c} 精力（自动条目运行时按当前精力计算）。",
+                n=st["total"], f=st["fixed"], a=st["auto"], c=st["fixed_cost"])
+        if st["reserve"]:
+            txt += T(" 保留 {r} 精力。", r=st["reserve"])
+        self.tr_plan_summary.setText(txt)
 
     def _load_daily_into_widgets(self):
         self._plan_loading = True
@@ -1059,17 +1268,17 @@ class MainWindow(QMainWindow):
             self.ck_vine.setChecked(bool(sub.get("vine", True)))
             self.ck_coffee.setChecked(bool(sub.get("coffee", True)))
             st = d.get("stamina") or {}
-            cat = st.get("category", "日常筹备")
-            i = self.tr_category.findData(cat)
-            self.tr_category.setCurrentIndex(i if i >= 0 else 0)
-            self._fill_dungeons()
-            i = self.tr_kind.findData(st.get("kind", "实战锻炼"))
-            self.tr_kind.setCurrentIndex(i if i >= 0 else 0)
-            i = self.tr_stage.findData(st.get("stage", "一阶"))
-            self.tr_stage.setCurrentIndex(i if i >= 0 else 0)
-            self.tr_runs.setValue(int(st.get("runs", 1) or 1))
-            i = self.tr_reward.findData(int(st.get("cost", 30) or 30))
-            self.tr_reward.setCurrentIndex(i if i >= 0 else 0)
+            self._tr_ensure_settings = bool(st.get("ensure_settings", False))
+            plan = stamina_sp.plan_from_config(d)
+            self._tr_entries = [dict(e) for e in plan["entries"]]
+            self._tr_sel = 0
+            self.tr_reserve.setValue(int(plan.get("reserve", 0) or 0))
+            i = self.tr_on_short.findData(plan.get("on_short", "stop"))
+            self.tr_on_short.setCurrentIndex(i if i >= 0 else 0)
+            i = self.tr_on_fail.findData(plan.get("on_fail", "stop"))
+            self.tr_on_fail.setCurrentIndex(i if i >= 0 else 0)
+            self._tr_refresh_table()
+            self._tr_load_entry(0)
             self.sp_vine_claims.setValue(int((d.get("vine") or {}).get("claims", 1) or 0))
             i = self.cb_vine_role.findData(str((d.get("vine") or {}).get("role") or "红蔷薇"))
             self.cb_vine_role.setCurrentIndex(i if i >= 0 else 0)
@@ -1113,7 +1322,10 @@ class MainWindow(QMainWindow):
         auto = self.ck_auto.isChecked()
         for w in (self.ck_stamina, self.ck_vine, self.ck_coffee, self.tr_category,
                   self.tr_kind, self.tr_stage, self.tr_runs, self.tr_reward,
-                  self.sp_vine_claims, self.cb_vine_role, self.sp_coffee_claims):
+                  self.tr_mode, self.tr_table, self.btn_tr_add, self.btn_tr_remove,
+                  self.btn_tr_up, self.btn_tr_down, self.tr_reserve,
+                  self.tr_on_short, self.tr_on_fail, self.sp_vine_claims,
+                  self.cb_vine_role, self.sp_coffee_claims):
             w.setEnabled(auto)
         for w in (self.cb_gift_mode, self.ed_gift_pref):
             w.setEnabled(self.ck_gift.isChecked())
@@ -1169,6 +1381,18 @@ class MainWindow(QMainWindow):
         kind = self.tr_kind.currentData() or "实战锻炼"
         gp = {"mode": self.cb_gift_mode.currentData() or "lowest",
               "preferred": self.ed_gift_pref.text().strip()}
+        plan_stamina = stamina_sp.normalize_plan({
+            "entries": copy.deepcopy(getattr(self, "_tr_entries", []) or []),
+            "reserve": int(self.tr_reserve.value()) if hasattr(self, "tr_reserve") else 0,
+            "on_short": (self.tr_on_short.currentData()
+                         if hasattr(self, "tr_on_short") else "stop"),
+            "on_fail": (self.tr_on_fail.currentData()
+                        if hasattr(self, "tr_on_fail") else "stop"),
+        })
+        legacy_stamina = stamina_sp.legacy_mirror(
+            plan_stamina,
+            ensure_settings=bool((self.cfg.get("daily", {}).get("stamina") or {})
+                                 .get("ensure_settings", False)))
         return {
             "launch": self.ck_launch.isChecked(),
             "auto": self.ck_auto.isChecked(),
@@ -1184,12 +1408,8 @@ class MainWindow(QMainWindow):
             "end": self.ck_end.isChecked(),
             "end_sub": {"close_game": self.ck_close_game.isChecked(),
                         "close_script": self.ck_close_script.isChecked()},
-            "stamina": {"category": self.tr_category.currentData() or "日常筹备",
-                        "kind": kind, "stage": self.tr_stage.currentData() or "一阶",
-                        "runs": int(self.tr_runs.value()),
-                        "cost": int(self.tr_reward.currentData() or 30),
-                        "ensure_settings": bool((self.cfg.get("daily", {}).get("stamina") or {})
-                                                .get("ensure_settings", False))},
+            "stamina": legacy_stamina,
+            "stamina_plan": plan_stamina,
             "vine": {"claims": int(self.sp_vine_claims.value()),
                      "role": self.cb_vine_role.currentData() or "红蔷薇"},
             "coffee": {"claims": int(self.sp_coffee_claims.value())},
@@ -1217,6 +1437,12 @@ class MainWindow(QMainWindow):
     def _on_daily_changed(self, *_):
         if self._plan_loading:
             return
+        entries = getattr(self, "_tr_entries", None)
+        if entries and hasattr(self, "tr_table"):
+            idx = getattr(self, "_tr_sel", 0)
+            if 0 <= idx < len(entries):
+                entries[idx] = self._tr_entry_from_controls()
+                self._tr_refresh_table()
         self._save_daily_plan()
         self._sync_daily_enable()
         self._update_plan_summary()
@@ -1239,6 +1465,7 @@ class MainWindow(QMainWindow):
         self._update_plan_summary()
 
     def _update_plan_summary(self):
+        self._update_stamina_plan_summary()
         if not hasattr(self, "lbl_plan_summary"):
             return
         try:

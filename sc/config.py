@@ -21,6 +21,16 @@ DAILY_DEFAULTS = {
     # 自动日常参数
     "stamina": {"category": "日常筹备", "kind": "实战锻炼", "stage": "一阶",
                 "runs": 1, "cost": 30, "ensure_settings": False},
+    # 多副本精力计划（顺序=优先级）。entries: category/kind/stage/cost/mode/runs/enabled；
+    # mode=fixed 固定 runs 次，mode=auto 按当前精力自动算（runs 为上限，1..8）。
+    # reserve=保留精力；on_short/on_fail=stop 停止整个计划 / skip 跳过当前条目。
+    # 旧配置没有 stamina_plan 时由 load() 从上面的 stamina 自动迁移成一条固定计划。
+    "stamina_plan": {
+        "version": 1,
+        "entries": [{"enabled": True, "category": "日常筹备", "kind": "实战锻炼",
+                     "stage": "一阶", "cost": 30, "mode": "fixed", "runs": 1}],
+        "reserve": 0, "on_short": "stop", "on_fail": "stop",
+    },
     "vine": {"claims": 1},
     "coffee": {"claims": 1},
     # 希尔伯特旅馆：tiers 1/2/3 = 摩登时代 / 窃语与秘辛 / 辉煌岁月（可多选/全选）；
@@ -71,16 +81,49 @@ def _merge(base: dict, data: dict) -> dict:
     return out
 
 
+def _migrate_stamina(cfg: dict, raw_daily) -> None:
+    """Normalize daily.stamina_plan and migrate legacy daily.stamina.
+
+    The old single-dungeon fields stay in place (mirrored from the first
+    entry for backward compatibility); a config without ``stamina_plan`` gains a
+    one-entry fixed plan built from its legacy fields.
+    """
+    try:
+        from tasks import stamina_plan as sp
+    except Exception:
+        return
+    daily = cfg.get("daily")
+    if not isinstance(daily, dict):
+        return
+    raw = raw_daily if isinstance(raw_daily, dict) else {}
+    legacy = raw.get("stamina") if isinstance(raw.get("stamina"), dict) else None
+    raw_plan = raw.get("stamina_plan")
+    if isinstance(raw_plan, dict):
+        plan = sp.normalize_plan(raw_plan, legacy=legacy)
+    elif legacy:
+        # merged defaults also contain stamina_plan; only the raw file decides
+        # whether the old single-dungeon fields must be migrated.
+        plan = sp.normalize_plan(None, legacy=legacy)
+    else:
+        plan = sp.normalize_plan(daily.get("stamina_plan"))
+    daily["stamina_plan"] = plan
+    ensure = bool((daily.get("stamina") or {}).get("ensure_settings", False))
+    daily["stamina"] = sp.legacy_mirror(plan, ensure_settings=ensure)
+
+
 def load() -> dict:
     cfg = json.loads(json.dumps(DEFAULTS))
+    raw_daily = None
     if os.path.exists(PATH):
         try:
             with open(PATH, encoding="utf-8") as f:
                 data = json.load(f)
             if isinstance(data, dict):
+                raw_daily = data.get("daily")
                 cfg = _merge(cfg, data)
         except Exception:
             pass
+    _migrate_stamina(cfg, raw_daily)
     return cfg
 
 

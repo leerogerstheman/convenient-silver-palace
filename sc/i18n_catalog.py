@@ -685,4 +685,37 @@ EN: dict[str, str] = {
         "main's build; the F2 hotel tab is re-read after the run to verify weekly points.",
     "5★ {g} · 4★ {p}": "5★ {g} · 4★ {p}",
     "路线：本步重标定失败，继续用上次方向": "Route: recalibration failed for this step; keeping the previous heading",
+    # ---------------- stamina multi-entry plan (daily page)
+    "#": "#",
+    "固定次数": "Fixed runs",
+    "按精力自动": "Auto by stamina",
+    "固定次数：按「轮数」执行；按精力自动：用当前精力计算可刷轮数，「轮数」作为上限（1–8），扣除保留精力，余数保留":
+        "Fixed runs: use the Runs count. Auto by stamina: compute affordable runs from the current stamina; Runs is the upper limit (1–8), the reserve is subtracted, and remainders are kept.",
+    "＋ 添加条目": "＋ Add entry",
+    "删除选中": "Remove selected",
+    "上移": "Move up",
+    "下移": "Move down",
+    "保留精力": "Reserve stamina",
+    "不参与分配/守卫的精力；自动次数会先扣除它，固定条目也不能把它花掉":
+        "Stamina kept out of allocation/guards; auto runs subtract it first and fixed entries also cannot spend it",
+    "精力不足时": "When stamina is short",
+    "停止整个计划": "Stop the whole plan",
+    "跳过该条目": "Skip this entry",
+    "条目失败时": "When an entry fails",
+    "预计消耗": "Est. cost",
+    "精力计划最多 24 个条目": "A stamina plan can have at most 24 entries",
+    "精力计划至少保留一个条目": "Keep at least one stamina entry",
+    "精力计划：没有启用的条目。": "Stamina plan: no enabled entries.",
+    "双倍 60": "Double 60",
+    "单倍 30": "Single 30",
+    "自动≤{n}": "Auto ≤{n}",
+    "≤{n}": "≤{n}",
+    "固定 {n}": "Fixed {n}",
+    "-{n}": "-{n}",
+    "停用": "Off",
+    "共 {n} 条：固定 {f} 条 / 自动 {a} 条；固定预计消耗 {c} 精力（自动条目运行时按当前精力计算）。":
+        "{n} entries: {f} fixed / {a} auto; fixed entries cost {c} stamina (auto entries are computed from the live stamina at run time).",
+    " 保留 {r} 精力。": " Reserve {r} stamina.",
+    "计划按表格顺序逐条执行（上移/下移或选中改参数）：固定次数先占预算，自动次数只花剩余精力（扣除保留精力；读不到精力时自动条目按 0 次处理，不再盲刷）。每轮打完立刻领奖；精力不足 / 条目失败按上面的规则停止或跳过，避免继续白耗。领奖面板消耗 30（双倍 60）；战斗设置默认不调整。":
+        "Entries run from top to bottom (move up/down or select a row to edit): fixed runs claim their budget first and auto runs spend only the remainder after the reserve (when stamina cannot be read, auto entries plan 0 runs instead of blind-farming). Each run claims its reward immediately; shortages/failures stop or skip by the rules above so nothing keeps burning stamina. Reward panel costs 30 (double 60); combat settings are not changed by default.",
 }
