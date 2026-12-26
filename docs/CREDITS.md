@@ -1,42 +1,58 @@
 # 数据来源、第三方组件与声明
 
-CSP（Convenient Silver Palace）是非官方、非营利的爱好者工具，与《白银之城》的开发/发行方 Elementa、乐元素及相关权利人**没有隶属、合作或背书关系**。《白银之城》的游戏画面、角色、卡面、图标、地图、界面素材和名称版权归各自权利人所有；CSP 只在本地运行所需的最小范围内使用这些素材（如界面识别模板、地图底图、抽卡图标），不主张任何所有权。若权利人认为某项素材不适合再分发，请联系仓库维护者移除。
+CSP（Convenient Silver Palace）是非官方、非营利的爱好者工具，与《白银之城》的开发/发行方 Elementa、乐元素及相关权利人**没有隶属、合作或背书关系**，也**没有取得游戏官方对再分发素材或本工具的明示授权**。本文件中的“官方公开”“公开渠道”等只描述来源线索，不等于许可、授权或背书。
 
-## 游戏内数据与社区地图
+- **软件组件与许可原文**：随包第三方代码、运行时、二进制及其许可全文/缺口，统一见根目录 [`THIRD_PARTY_NOTICES.md`](../THIRD_PARTY_NOTICES.md)、来源台账 [`licenses/SOURCES.md`](../licenses/SOURCES.md) 与 [`licenses/manifest.json`](../licenses/manifest.json)。本文档只补充**非代码数据、素材与参考实现**的说明，不重复全部软件许可。
+- **权利边界**：第三方开源/自由软件许可（无论 MIT、Apache、LGPL、GPL、PSF 等）只约束其各自覆盖的软件，**不会把游戏画面、角色卡面、图标、地图、名称、抽卡记录 UI 或 AI 生成的角色图一同变成开源素材**。下文每项权利的归属、公开可得性与再分发依据是不同问题；公开可下载/可截图不等于已获复制、改编或随安装包再分发许可。
+- **性质**：这是项目素材来源记录和工程清单，不是法律意见，也不是“权利已清零/已完全合规”的结论。若权利人希望某素材不再随包提供，请通过仓库 Issues 联系维护者移除或替换。
 
-| 来源 | 用途 | 说明 |
+## 游戏内数据、素材与社区地图
+
+| 来源/对象 | 位置或用途 | 权利与再分发说明 |
 |---|---|---|
-| **korv.top 白银城全收集地图** | 默认点位数据（`data/map_points.json`） | 玩家社区整理的数据；版权归原作者。CSP 仅用于本地路线规划与地图展示。 |
-| **Gucia Library**（Bilibili：Hyperlayer / 五号；https://github.com/Mercynuonuo/gucia-library-map ） | 可选的本机点位数据源 | CSP **不包含**其 `data.js`、图片或美术；只有用户指定本机解压目录时才只读读取。其代码与数据/美术的许可并不相同，详见原仓库说明。 |
-| 游戏内地图底图 | `data/map.webp` | 用于城市地图 SIFT 图像对齐与坐标投影；版权归游戏权利人。 |
-| 游戏官方公开图标/立绘 | `gui/assets/gacha/*` 与 `data/gacha_icons.json` | 抽卡记录页的本地缩略图展示（来源列表见 `data/gacha_icons.json`）；缺少图标时自动退回文字卡片。 |
-| 界面识别模板 | `templates/*.png`、`gui/assets/*` | 由本项目从游戏画面截取、裁剪或绘制，用于识别按钮、面板、图标与咖啡工坊等交互控件。 |
+| **korv.top 白银城全收集地图** | 默认点位数据 `data/map_points.json` | 玩家社区整理的数据，版权归原作者；CSP 用于本地路线规划与地图展示。本次没有核实该数据集的再分发许可条款，不能仅因公开可访问就推定允许随包再分发；如需发布，应尊重原作者说明或取得许可。 |
+| **Gucia Library**（Bilibili：Hyperlayer / 五号；<https://github.com/Mercynuonuo/gucia-library-map> ） | 可选的本机点位数据源 | CSP **不包含**其 `data.js`、图片或美术；只有用户指定本机解压目录时才只读读取。其代码与数据/美术的许可并不相同，详见原仓库说明。 |
+| **游戏内地图底图** | `data/map.webp` | 用于城市地图 SIFT 图像对齐与坐标投影；素材/画面来自游戏，权利归其权利人，CSP 不主张所有权，也不写有官方再分发许可。 |
+| **抽卡图标/立绘缩略图** | `gui/assets/gacha/*.jpg`（25 个 JPEG）及索引 `data/gacha_icons.json` | 抽卡记录页的本地缩略图，缺图退回文字卡片。索引自述为“官方公开物料，版权归 Elementa/乐元素 所有”，但实际来源 URL 混合了第三方玩家 wiki <https://www.eryou-wiki.com/baiyin/codex.html>、TapTap 动态与 Bilibili 视频（具体见 `data/gacha_icons.json` 的 `source`）。**本次没有核实这些账号/页面的官方性、授权链或允许再分发的范围**；“官方公开”是原索引的标注，不能当作许可证据。 |
+| **界面识别模板与截图派生素材** | `templates/*.png`、`gui/assets/*`（含背景、按钮、面板识别图等） | 项目记录为从游戏画面截取、裁剪或绘制，用于识别按钮/面板/图标及咖啡工坊等交互控件。对游戏 UI、角色与场景的衍生使用仍可能涉及原权利人权利；项目仅主张自己实际投入的截图整理/加工，不主张游戏原作权利，也未取得官方素材再分发许可。 |
+| **游戏名称与界面文本** | 文档、界面、i18n 文本等中的名称/描述 | 名称、商标与受保护文本归各自权利人；社区资料只作事实参考，不表示其认可或授权 CSP。 |
+
+> 发布包中是否适合继续包含上述游戏派生素材，与软件是否采用开源许可无关，需单独做权利评估或取得相应许可；在未取得明确许可的情况下，不应对外表述为“官方素材授权使用”“官方合作”或“已清权”。
 
 ## 项目自绘图标与 AI 生成素材
 
-| 来源 | 用途 | 说明 |
+| 来源 | 位置/用途 | 权利说明（不夸大项目权利） |
 |---|---|---|
-| 本项目自制应用图标（辛德瑞拉 Q 版） | `gui/assets/app.ico`、`gui/assets/app_256.png`、`gui/assets/app_1024.png` | 2026-12-26 使用本机 ComfyUI + Anima Turbo V1.2 与社区角色 LoRA 生成，经项目挑选后采用；**不是游戏官方图标**。`app_1024.png` 为未修改的原始生成图；`app.ico`（16–256 px）与 `app_256.png` 由母版等比缩放并加圆角透明蒙版。角色与游戏设定相关的权利仍归原权利人，本图标仅作为非官方爱好者工具的识别标志。 |
+| 本项目采用的 AI 生成应用图标（辛德瑞拉 Q 版） | `gui/assets/app.ico`、`gui/assets/app_256.png`、`gui/assets/app_1024.png` | 项目记录：2026-12-26 使用本机 ComfyUI + Anima Turbo V1.2 与社区角色 LoRA 生成，经挑选采用；`app_1024.png` 是未修改的原始生成图，`app.ico`（16–256 px）与 `app_256.png` 由母版等比缩放并加圆角透明蒙版。**这不是游戏官方图标，也没有官方授权/背书。**项目只对自身实际进行的提示/生成操作、选择与后处理主张其依法可主张的有限贡献；不保证生成输出具有独特性或可版权性。生成模型、LoRA、训练数据与第三方提示词/角色设定的条款本次未逐项审查，角色/游戏相关权利仍归原权利人；如模型或 LoRA 许可对商业分发/再分发有额外条件，应由发布者核实。 |
+| 其他界面装饰与占位图 | `gui/assets/` 下非抽卡 JPG 的图标/背景/占位文件 | 项目记录为自制、绘制或由上述生成母版加工；不含或含有游戏角色/UI 元素的部分仍受原权利人约束。若后续引入新字体/图标/视觉素材，应另补来源和许可记录。 |
 
-## 参考实现与第三方组件
+## 参考实现、源码复用与第三方组件
 
-- **vgamepad 0.2.0**（Yann Bouteiller）：虚拟手柄支持，MIT License；许可原文见 `vendor/vgamepad-0.2.0/LICENSE`。包内保留了第三方目录中的 LICENSE 与说明文件。
-- **OK-SP（作者 Els00Qan，https://github.com/Els00Qan/ok-sp ）**：`tasks/combat_oksp.py` 的简化模式 HUD 识别思路，以及 `vendor/oksp_ref/` 下的参考模板/权重文件；来源与原作者见该目录原 README/CHANGELOG。**OK-SP 的 README 也明确提示：游戏公告禁止第三方辅助工具与自动挂机，使用有封号风险。** 本仓库未包含 OK-SP 的完整程序或安装包；如原作者对再分发参考片段有异议，请告知移除，并请以上游仓库的许可为准。
-- **Python 运行库**：PySide6（Qt for Python）、OpenCV、NumPy、psutil、pywinauto、RapidOCR / onnxruntime、Pillow 等；它们分别遵循各自的开源许可（如 LGPL/GPL、Apache-2.0、BSD、MIT 等）。发布包中的二进制文件保留其各自的许可条款。
-- 构建工具：PyInstaller（GPL with bootloader exception）。
+- **vgamepad 0.2.0**（Yann Bouteiller，<https://github.com/yannbouteiller/vgamepad>）：虚拟手柄支持，vgamepad 自身为 MIT License；原文见 [`vendor/vgamepad-0.2.0/LICENSE`](../vendor/vgamepad-0.2.0/LICENSE)（与已装 wheel 的许可文件逐字节一致）。包内还整目录保留了 vendor 源码副本，其中含 Nefarius 的 **ViGEmClient.dll（x86/x64）** 与 **ViGEmBus 驱动安装包 MSI（x86/x64，README 标注 v1.17.333）**；它们**不当然受 vgamepad 的 MIT 覆盖**，独立许可证、版本对应及安装器 EULA 见 `THIRD_PARTY_NOTICES.md` §4.3。是否需要在公开包内保留完整测试文件及驱动安装器，应由发布者按最小分发原则决定。
+- **OK-SP（作者 Els00Qan，<https://github.com/Els00Qan/ok-sp>）**：`tasks/combat_oksp.py` 的简化模式 HUD 识别思路曾参考该项目；`vendor/oksp_ref/` 还随包保存了第三方参考实现的代码/测试/模板权重文件（共 11 个文件：Python、NPZ、JSON、README/CHANGELOG/说明）。**本次在 vendor 副本及其上游 README/常见 LICENSE 路径中未找到明确的再分发许可或书面授权证据**；不能把“公开在 GitHub”“非商业”或项目自己的声明当成作者许可。发布前须取得原作者明确授权/书面澄清并从原始来源核验许可证，或从发布包移除这些文件及相应依赖。OK-SP 原 README 明确提示游戏公告禁止第三方辅助工具与自动挂机，使用有封号风险；本项目保留该风险提示，不表示作者认可本项目或对此负责。
+- **Qt/PySide6、Qt WebEngine/Chromium、OpenCV、NumPy、RapidOCR/onnxruntime、Shapely、Pillow、pywin32、pywinauto、psutil、PyInstaller 等**：都是独立第三方软件，不在本项目开源；逐包版本、传递依赖、实际随包文件、许可声明/原文与未决问题（包括 Qt GPL-only 模块冲突、Chromium notices、RapidOCR 模型权重、Microsoft VC 运行库等）统一以 [`THIRD_PARTY_NOTICES.md`](../THIRD_PARTY_NOTICES.md) 和 `licenses/` 为准。不要仅用“LGPL/GPL/Apache/BSD/MIT”一个词概括整个发布包。
+- **`web/qwebchannel.js`**：Qt WebChannel 的 JavaScript 客户端，文件头载有 Qt Company/KDAB 版权与 `LicenseRef-Qt-Commercial OR LGPL-3.0-only OR GPL-2.0-only OR GPL-3.0-only`，属于第三方源码随包，详见通知 §4.2。
+- **PyInstaller**：构建工具为 GPLv2-or-later；其编译后的 bootloader 有专门的 Bootloader Exception，运行时钩子/部分运行时模块另有 Apache-2.0 授权。原文与适用范围见通知 §4.1，不能把整个 CSP 误称为 GPL，也不能把打包器例外理解为所有第三方义务消失。
 
 ## 攻略与资料参考
 
-制作与验证过程中参考过以下公开资料（仅作事实核对，不代表其认可本项目）：
+制作与验证过程中参考过以下公开资料（仅作事实核对，不代表其认可或授权本项目，也未将其正文/截图随包分发）：
 
 - GameTrek — *Cognito Pins: Fast Travel and City Cognition Guide*：<https://gmtreks.com/silver-palace/page/01M9T2D55YE58R5CS1QVMDGYXS>
 - AllThingsHow — *Silver Palace Daily and Weekly Checklist and Reset Times*：<https://allthings.how/silver-palace-daily-and-weekly-checklist-resets-at-20-00-utc/>
 - Wotpack — *Silver Mistletoe in Silver Palace*：<https://wotpack.ru/en/serebryanaya-omela-v-silver-palace-gde-nayti-i-kupit/>
 
+## 非代码资产发布前核对清单（工程建议，不是法律意见）
+
+- [ ] 逐项确认/替换/移除未获明确再分发依据的抽卡图标、游戏底图、截图派生模板；保留 `data/gacha_icons.json` 的真实来源记录，不把第三方 wiki/视频页面误写成“已授权官方素材”。
+- [ ] 对 AI 生成图标核实所用基础模型、Anima Turbo、角色 LoRA 及其他投入素材当时的许可/使用条款是否允许预期分发，并保留生成/后处理记录；不宣称官方授权。
+- [ ] 未取得许可前不把上述素材作为可自由复用的开源资产对外提供；尊重权利人的下架/替换请求，UI 已有缺图文字兜底时可评估移除受争议缩略图的影响。
+- [ ] 非代码素材的许可核查与软件第三方通知（见根目录通知）分别由发布负责人和法务确认，不能互相替代。
+
 ## 本项目许可
 
-- 仓库内 CSP 自有代码目前**没有单独附加开源许可证文件**，默认保留所有权利；若你需要复用或再分发，请先通过 Issues 联系维护者。
-- 第三方组件、参考实现与游戏素材仍分别遵循其原有许可或权利归属（见上）。
+- 仓库内 CSP 自有代码目前**没有单独附加开源许可证文件**，默认保留所有权利；若需要复用或再分发，请先通过 Issues 联系维护者。本文件与 `licenses/` 是第三方材料汇编，**不为 CSP 自身选择或授予任何开源许可**。
+- 第三方组件、参考实现与游戏素材仍分别遵循其原有许可或权利归属（见上）；开源许可不覆盖游戏素材、生成图标与未获许可的第三方参考文件。
 - v0.1 Beta 为测试版，接口与文件格式可能在后续版本变化。
 
 ## 声明
