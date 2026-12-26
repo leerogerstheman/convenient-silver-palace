@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="zh-CN" data-ready="0" data-bridge="connecting">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark light">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'none'; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'none'">
+  <title>运行日志 · Silver Palace</title>
+  <link rel="stylesheet" href="logs.css">
+  <link rel="stylesheet" href="backdrop.css">
+  <!-- Daylight Salon / Moonlit Salon shared appearance layer (local only; additive) -->
+  <link rel="stylesheet" href="csp_theme.css">
+  <link rel="stylesheet" href="csp_theme_light_logs.css">
+  <script src="csp_theme.js"></script>
+</head>
+<body>
+  <div class="salon">
+    <header class="page-head">
+      <div class="title-block">
+        <span class="brand-tile" aria-hidden="true">
+          <svg viewBox="0 0 24 24" focusable="false"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="m7 9 3 3-3 3"/><path d="M13 15h4"/></svg>
+        </span>
+        <div class="title-copy">
+          <div class="title-row">
+            <h1 data-i18n="运行日志">运行日志</h1>
+            <div id="bridgePill" class="pill connecting" role="status" aria-live="polite"><i class="dot" aria-hidden="true"></i><span id="pillText" data-i18n="连接中…">连接中…</span></div>
+          </div>
+        </div>
+      </div>
+      <div class="head-actions" role="toolbar" aria-label="日志操作" data-i18n-aria="日志操作">
+        <button id="btnOpenDir" class="btn btn-soft" type="button" disabled>
+          <svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M3.5 7.5a2 2 0 0 1 2-2h4l2 2.5h7a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2v-10.5Z"/><path d="M3.5 10.5h17"/></svg>
+          <span data-i18n="打开日志目录">打开日志目录</span>
+        </button>
+        <button id="btnClear" class="btn btn-quiet btn-clear" type="button" disabled>
+          <svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 7h16"/><path d="M9 7V5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/><path d="m6.5 7 .8 11.2a2 2 0 0 0 2 1.8h5.4a2 2 0 0 0 2-1.8L17.5 7"/><path d="M10 11v5M14 11v5"/></svg>
+          <span data-i18n="清空">清空</span>
+        </button>
+        <span class="action-rule" aria-hidden="true"></span>
+        <button id="btnExport" class="btn btn-gold" type="button" disabled>
+          <svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 3.5v11.5"/><path d="m7.5 10.5 4.5 4.5 4.5-4.5"/><path d="M4.5 19.5h15"/></svg>
+          <span data-i18n="导出日志…">导出日志…</span>
+        </button>
+      </div>
+    </header>
+
+    <section class="log-card" aria-label="运行日志">
+      <div class="toolbar">
+        <div class="filters" role="group" aria-label="按日志级别筛选" data-i18n-aria="按日志级别筛选">
+          <button class="chip is-active" type="button" data-level="all" aria-pressed="true"><span data-i18n="全部">全部</span><span class="num" id="cnt-all">0</span></button>
+          <button class="chip" type="button" data-level="info" aria-pressed="false"><i class="level-dot lv-info" aria-hidden="true"></i><span data-i18n="信息">信息</span><span class="num" id="cnt-info">0</span></button>
+          <button class="chip" type="button" data-level="ok" aria-pressed="false"><i class="level-dot lv-ok" aria-hidden="true"></i><span data-i18n="成功">成功</span><span class="num" id="cnt-ok">0</span></button>
+          <button class="chip" type="button" data-level="warn" aria-pressed="false"><i class="level-dot lv-warn" aria-hidden="true"></i><span data-i18n="警告">警告</span><span class="num" id="cnt-warn">0</span></button>
+          <button class="chip" type="button" data-level="err" aria-pressed="false"><i class="level-dot lv-err" aria-hidden="true"></i><span data-i18n="错误">错误</span><span class="num" id="cnt-err">0</span></button>
+        </div>
+        <div class="toolbar-right">
+          <label class="auto-follow">
+            <input type="checkbox" id="chkFollow" checked>
+            <span class="track" aria-hidden="true"><span class="knob"></span></span>
+            <span class="follow-label" data-i18n="自动滚动">自动滚动</span>
+          </label>
+        </div>
+      </div>
+
+      <div class="col-head" aria-hidden="true">
+        <span class="c-time" data-i18n="时间">时间</span>
+        <span class="c-level" data-i18n="级别">级别</span>
+        <span class="c-msg" data-i18n="消息">消息</span>
+      </div>
+
+      <div class="log-stage">
+        <div id="logScroll" class="log-viewport" tabindex="0" role="log" aria-label="日志内容" data-i18n-aria="日志内容" aria-live="off" aria-relevant="additions">
+          <ol id="logList" class="log-list"></ol>
+          <div id="emptyState" class="empty-state" hidden>
+            <div class="empty-mark" aria-hidden="true">
+              <svg viewBox="0 0 64 64" focusable="false">
+                <circle cx="32" cy="32" r="29" class="orbit orbit-outer"/>
+                <circle cx="32" cy="32" r="22" class="orbit orbit-inner"/>
+                <rect x="19" y="21" width="26" height="22" rx="6" class="pane"/>
+                <path d="m25 28 4 4-4 4" class="glyph accent"/>
+                <path d="M32.5 36h5.5" class="glyph"/>
+                <circle cx="49" cy="14" r="1.6" class="star"/>
+              </svg>
+            </div>
+            <p class="empty-title" id="emptyTitle">暂无日志</p>
+            <p class="empty-hint" id="emptyHint">任务开始后显示。</p>
+            <button id="emptyAction" class="btn btn-soft empty-action" type="button" hidden>查看全部</button>
+          </div>
+        </div>
+        <button id="btnBottom" class="to-bottom" type="button" hidden>
+          <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m6 9 6 6 6-6"/></svg>
+          <span data-i18n="回到底部">回到底部</span>
+          <span id="jumpNew" class="jump-new" hidden></span>
+        </button>
+      </div>
+
+      <footer class="log-foot">
+        <span class="live" id="liveState" role="status" aria-live="polite"><i class="pulse" aria-hidden="true"></i><span id="liveText" data-i18n="跟随中">跟随中</span></span>
+        <span class="foot-rule" aria-hidden="true"></span>
+        <span class="counts" id="countsText">显示 0 / 0 条</span>
+      </footer>
+    </section>
+  </div>
+  <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+  <script src="backdrop.js"></script>
+  <script src="qwebchannel.js"></script>
+  <script src="csp_bridge.js"></script>
+  <script src="logs.js"></script>
+</body>
+</html>

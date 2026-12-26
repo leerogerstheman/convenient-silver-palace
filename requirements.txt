@@ -1,6 +1,10 @@
 # Convenient Silver Palace (CSP) v0.1 Beta - source dependencies
 # Python 3.12 recommended (64-bit Windows).
-PySide6-Essentials>=6.7
+# Qt 6.12.1: Essentials + Addons + WebEngine wheels must match (optional local HTML front end).
+# The default UI is still native Qt Widgets; WebEngine is optional at runtime via SP_WEB_UI.
+PySide6-Essentials==6.12.1
+PySide6-Addons==6.12.1
+PySide6-WebEngine==6.12.1.140
 opencv-python>=4.10,<5
 numpy>=1.26,<3
 psutil>=5.9

@@ -147,6 +147,29 @@ QTableCornerButton::section {{ background: transparent; border: none; }}
 """
 
 
+# Optional local HTML pages (progressive migration). Empty/unset => legacy Qt
+# Widgets only. Example: SP_WEB_UI=logs (comma separated, "all" = every ready page).
+WEB_PAGES = {"overview": 0, "daily": 1, "gacha": 2, "independent": 3,
+              "logs": 4, "settings": 5}
+_WEB_KEY_BY_INDEX = {v: k for k, v in WEB_PAGES.items()}
+WEB_PAGE_TITLES = {"overview": "概览", "daily": "每日任务", "gacha": "抽卡记录",
+                   "independent": "独立任务", "logs": "日志", "settings": "设置"}
+
+
+def web_ui_pages() -> set[str]:
+    raw = os.environ.get("SP_WEB_UI") or os.environ.get("CSP_WEB_UI") or ""
+    pages: set[str] = set()
+    for part in raw.replace(";", ",").replace(" ", ",").split(","):
+        key = part.strip().lower()
+        if not key or key in ("0", "off", "none", "false"):
+            continue
+        if key == "all":
+            pages.update(WEB_PAGES)
+        elif key in WEB_PAGES:
+            pages.add(key)
+    return pages
+
+
 def is_admin() -> bool:
     try:
         return bool(ctypes.windll.shell32.IsUserAnAdmin())
@@ -442,6 +465,27 @@ class MainWindow(QMainWindow):
         self._status_order: list[str] = []
         self._log_buf = deque(maxlen=3000)
         self._log_filter = "all"
+        self._web_pages = {WEB_PAGES[k] for k in web_ui_pages() if k in WEB_PAGES}
+        self._web_bridge = None
+        self.web_host = None
+        self._web_active = False
+        self._web_available = True
+        self._web_bindings = {}       # sidebar index -> live {bridge, host, ...}
+        self.web_hosts = {}           # page key -> WebEngine host
+        self.web_bridges = {}         # page key -> bridge (plain QObject, never MainWindow)
+        self._overview_bridge = None
+        self.overview_web_host = None
+        self._web_daily_bridge = None
+        self.daily_web_host = None
+        self._gacha_web_bridge = None
+        self._gacha_web_controller = None
+        self.gacha_web_host = None
+        self._web_settings_bridge = None
+        self._settings_web_controller = None
+        self.settings_web_host = None
+        self._independent_bridge = None
+        self._independent_adapter = None
+        self.independent_host = None
 
         self.bridge = Bridge()
         self.bridge.log.connect(self.on_log)
@@ -471,6 +515,10 @@ class MainWindow(QMainWindow):
                 auto_cleanup(cfg=self.cfg, log=self._log_any)
             except Exception as e:  # noqa: BLE001
                 self.log(f"截图自动清理失败：{e}", "warn")
+        if 0 in self._web_pages:
+            # Overview is the initial page: enter it through goto() so the
+            # enabled local HTML page (not the native one) is what the user sees.
+            self.goto(0)
 
     # ------------------------------------------------------------ hotkey/tray
     def _start_hotkey(self):
@@ -556,6 +604,7 @@ class MainWindow(QMainWindow):
         body.addWidget(self._sidebar(), 0)
         self.stack = QStackedWidget()
         body.addWidget(self.stack, 1)
+        self._content_layout = body
         # Order MUST match NAV_ITEMS / sidebar indices.
         self.stack.addWidget(self._page_overview())     # 0
         self.stack.addWidget(self._page_daily())         # 1
@@ -617,8 +666,124 @@ class MainWindow(QMainWindow):
         self.stack.setCurrentIndex(idx)
         for i, b in enumerate(self.nav_btns):
             b.setChecked(i == idx)
+        want_web = idx in self._web_pages and self._ensure_web_page(idx)
+        for other_idx, other_binding in self._web_bindings.items():
+            if other_idx != idx:
+                other_binding["host"].hide()
+        if want_web:
+            key = _WEB_KEY_BY_INDEX.get(idx)
+            self._web_active = key == "logs"
+            self.stack.hide()
+            self._web_bindings[idx]["host"].show()
+        else:
+            was_active = self._web_active
+            self._web_active = False
+            self.stack.show()
+            if was_active and idx == 4:
+                self._render_logs()
         if idx == 2:
             self.refresh_gacha()
+
+    def _ensure_web_page(self, idx: int) -> bool:
+        """Lazily create the local WebEngine host for one enabled page."""
+        if self._web_bindings.get(idx) is not None:
+            return True
+        key = _WEB_KEY_BY_INDEX.get(idx)
+        if key is None or idx not in self._web_pages:
+            return False
+        if key == "logs" and not self._web_available:
+            return False
+        label = WEB_PAGE_TITLES.get(key, str(key))
+        try:
+            from gui.web_pages import build_web_page
+            binding = build_web_page(key, self)
+            host = binding["host"]
+            if key == "gacha":
+                host.loadFinished.connect(lambda ok, i=idx: self._on_web_page_load_state(i, ok))
+            else:
+                host.loadState.connect(lambda ok, i=idx: self._on_web_page_load_state(i, ok))
+            self._content_layout.addWidget(host, 1)
+            host.hide()
+        except Exception as e:  # noqa: BLE001
+            self._web_pages.discard(idx)
+            if key == "logs":
+                self._web_available = False
+            self.log(f"本地 HTML {label}页不可用，已保留原生页面：{e}", "warn")
+            if idx == 4:
+                self._render_logs()
+            return False
+        # Register only after successful construction; a failed page leaves the
+        # native widget in place and never occupies the content layout.
+        self._web_bindings[idx] = binding
+        self.web_hosts[key] = host
+        self.web_bridges[key] = binding["bridge"]
+        if key == "logs":
+            self._web_bridge = binding["bridge"]
+            self.web_host = host
+        elif key == "overview":
+            self._overview_bridge = binding["bridge"]
+            self.overview_web_host = host
+        elif key == "daily":
+            self._web_daily_bridge = binding["bridge"]
+            self.daily_web_host = host
+        elif key == "gacha":
+            self._gacha_web_bridge = binding["bridge"]
+            self._gacha_web_controller = binding["controller"]
+            self.gacha_web_host = host
+        elif key == "settings":
+            self._web_settings_bridge = binding["bridge"]
+            self._settings_web_controller = binding["controller"]
+            self.settings_web_host = host
+        elif key == "independent":
+            self._independent_bridge = binding["bridge"]
+            self._independent_adapter = binding["adapter"]
+            self.independent_host = host
+        return True
+
+    def _ensure_web_host(self) -> bool:
+        """Backward-compatible alias for the logs slice."""
+        return self._ensure_web_page(4)
+
+    def _on_web_page_load_state(self, idx: int, ok: bool):
+        if ok:
+            return
+        # Blank page is never acceptable: revert that page to native immediately.
+        key = _WEB_KEY_BY_INDEX.get(idx)
+        binding = self._web_bindings.pop(idx, None)
+        if binding is None:
+            return
+        self._web_pages.discard(idx)
+        host = binding["host"]
+        try:
+            host.hide()
+        except Exception:
+            pass
+        bridge = binding.get("bridge")
+        if key == "logs":
+            # Legacy logs behaviour: keep the hidden host/bridge references for
+            # diagnostics and fallback re-render; only the active binding is dropped.
+            self._web_available = False
+        else:
+            stop = getattr(bridge, "stop", None)
+            if callable(stop):
+                try:
+                    stop()
+                except Exception:
+                    pass
+        if key is not None:
+            self.web_hosts.pop(key, None)
+            self.web_bridges.pop(key, None)
+        if idx == self.stack.currentIndex():
+            if key == "logs":
+                self._web_active = False
+            self.stack.show()
+            if key == "logs":
+                self._render_logs()
+        self.log(f"本地 HTML {WEB_PAGE_TITLES.get(key, str(key))}页加载失败，已回退原生页面", "warn")
+
+    def _on_web_load_state(self, ok: bool):
+        """Backward-compatible alias for the logs slice."""
+        self._on_web_page_load_state(4, ok)
 
     def _card(self, title: str | None = None) -> tuple[QFrame, QVBoxLayout]:
         f = QFrame()
@@ -1313,6 +1478,25 @@ class MainWindow(QMainWindow):
             esub = d.get("end_sub") or {}
             self.ck_close_game.setChecked(bool(esub.get("close_game", False)))
             self.ck_close_script.setChecked(bool(esub.get("close_script", False)))
+            sched = d.get("schedule")
+            if isinstance(sched, dict) and hasattr(self, "chk_sched") and hasattr(self, "time_edit"):
+                # Schedule widgets drive the existing tick_schedule timer; keep
+                # them in sync with plans saved by the local HTML page (and with
+                # reloads) without firing on_sched's disk write per widget.
+                from PySide6.QtCore import QSignalBlocker
+                blk_sched = QSignalBlocker(self.chk_sched)
+                blk_time = QSignalBlocker(self.time_edit)
+                try:
+                    self.chk_sched.setChecked(bool(sched.get("enabled", False)))
+                    parts = str(sched.get("time") or "08:00").split(":")
+                    qt_time = QTime(int(parts[0]), int(parts[1])) if len(parts) == 2 else QTime(8, 0)
+                    if qt_time.isValid():
+                        self.time_edit.setTime(qt_time)
+                except Exception:  # noqa: BLE001
+                    pass
+                finally:
+                    del blk_time
+                    del blk_sched
         finally:
             self._plan_loading = False
         self._sync_daily_enable()
@@ -1903,6 +2087,13 @@ class MainWindow(QMainWindow):
             for i, r in enumerate(recs):
                 self._gacha_table_row(i, r, colors, gacha)
         self._render_gacha_new()
+        if self._gacha_web_bridge is not None:
+            # Existing OCR / import paths refresh the native page; forward the
+            # same fresh view to the web page when it is connected.
+            try:
+                self._gacha_web_bridge.notify_updated(getattr(self, "_gacha_last_result", None))
+            except Exception:  # noqa: BLE001
+                pass
 
     def _render_gacha_new(self):
         """把最近一次「刷新记录」识别出的新增抽卡显示在抽卡页顶部。"""
@@ -2264,6 +2455,8 @@ class MainWindow(QMainWindow):
     def _clear_logs(self):
         self._log_buf.clear()
         self.console.clear()
+        if self._web_bridge is not None:
+            self._web_bridge.reset_store()
 
     def on_log_filter(self):
         self._log_filter = self.cb_log_level.currentData() or "all"
@@ -2287,14 +2480,16 @@ class MainWindow(QMainWindow):
     def export_log(self):
         path, _ = QFileDialog.getSaveFileName(self, "导出日志", "csp_log.txt", "Text (*.txt)")
         if not path:
-            return
+            return ""
         try:
             with open(path, "w", encoding="utf-8") as fh:
                 for ts, level, msg in self._log_buf:
                     fh.write(f"[{ts}] [{level}] {msg}\n")
             self.log(f"日志已导出：{path}", "ok")
+            return path
         except Exception as e:  # noqa: BLE001
             self.log(f"导出日志失败：{e}", "err")
+            return ""
 
     # ------------------------------------------------------------ settings page
     def _page_settings(self) -> QWidget:
@@ -2580,6 +2775,14 @@ class MainWindow(QMainWindow):
     def on_log(self, msg: str, level: str):
         ts = time.strftime("%H:%M:%S")
         self._log_buf.append((ts, level, msg))
+        if self._web_bridge is not None:
+            self._web_bridge.append_log(ts, level, msg)
+        if self._web_daily_bridge is not None:
+            self._web_daily_bridge.append_log(ts, level, msg)
+        if self._web_active or 4 in self._web_pages:
+            # HTML logs page is enabled for this session: keep the native QPlainTextEdit
+            # untouched and let the bridge/ring serve it (fallback re-renders from _log_buf).
+            return
         if self._log_filter == "all" or level == self._log_filter:
             self.console.appendHtml(self._log_html(ts, level, msg))
             if hasattr(self, "chk_log_scroll") and self.chk_log_scroll.isChecked():
@@ -2797,6 +3000,31 @@ class MainWindow(QMainWindow):
             return
         self._begin_status(rows)
         self.run_bg(name, lambda: self._run_plan_worker(plan))
+
+    def daily_on_saved(self, plan=None):
+        """Mirror a plan saved by the local HTML daily page into native widgets."""
+        self._load_daily_into_widgets()
+
+    def daily_start(self, plan, dry=False):
+        """Start a validated plan delivered by the daily web bridge.
+
+        Unlike do_daily/do_dry this does not re-collect the plan from native
+        widgets (which would drop read-only fields such as the hotel team).
+        """
+        from tasks.runner import enabled_items, plan_rows
+        if not enabled_items(plan):
+            self.log(T("没有启用任何步骤。请先勾选要执行的项目。"), "warn")
+            return {"ok": False, "error": {"code": "no_steps"}}
+        if dry:
+            rows = plan_rows(plan)
+            self._begin_status(rows)
+            self.log(T("干跑分析：只读，不点击、不移动。"))
+            self.run_bg(T("干跑分析"), lambda: self._run_dry_worker(plan))
+        else:
+            self._start_plan(plan, T("每日任务"))
+        if not self.busy:
+            return {"ok": False, "error": {"code": "not_started"}}
+        return {"accepted": True}
 
     def do_daily(self):
         plan = self._save_daily_plan()
@@ -3053,6 +3281,12 @@ def main():
     for d in ("logs", "shots"):
         try:
             os.makedirs(os.path.join(ROOT, d), exist_ok=True)
+        except Exception:
+            pass
+    if web_ui_pages():
+        try:
+            from gui.web_host import register_web_scheme
+            register_web_scheme()
         except Exception:
             pass
     app = QApplication(sys.argv)

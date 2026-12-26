@@ -17,7 +17,7 @@ from sc import game_lang, i18n  # noqa: E402
 
 def test_catalog_covers_modular_tr_keys():
     """Every literal tr/T key in the touched modules must have an entry."""
-    files = ["gui/qt_app.py", "tasks/gather_route.py", "sc/routelib.py",
+    files = ["gui/qt_app.py", "gui/web_bridge.py", "tasks/gather_route.py", "sc/routelib.py",
              "sc/game_lang.py"]
     missing = []
     for rel in files:

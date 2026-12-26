@@ -1,0 +1,215 @@
+<!doctype html>
+<html lang="zh-CN" data-ready="0" data-boot="connecting">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark light">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'none'; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'none'">
+  <title>独立任务 · Silver Palace</title>
+  <link rel="stylesheet" href="independent.css">
+  <link rel="stylesheet" href="backdrop.css">
+  <!-- Daylight Salon / Moonlit Salon shared appearance layer (local only; additive) -->
+  <link rel="stylesheet" href="csp_theme.css">
+  <link rel="stylesheet" href="csp_theme_light_independent.css">
+  <script src="csp_theme.js"></script>
+</head>
+<body>
+<svg class="icon-sprite" aria-hidden="true" focusable="false">
+  <defs>
+    <symbol id="i-spark" viewBox="0 0 24 24"><path d="M12 2.8c.55 5.2 3.95 8.6 9.2 9.2-5.25.55-8.65 3.95-9.2 9.2-.55-5.25-3.95-8.65-9.2-9.2 5.25-.6 8.65-4 9.2-9.2Z" fill="currentColor" stroke="none"/></symbol>
+    <symbol id="i-route" viewBox="0 0 24 24"><circle cx="6" cy="18.5" r="2"/><circle cx="18" cy="5.5" r="2"/><path d="M6 16.5c0-5 12-2.8 12-9"/><path d="m15.2 7.5 2.8-.2-.2-2.8"/></symbol>
+    <symbol id="i-bolt" viewBox="0 0 24 24"><path d="M13.2 2.8 5.8 13.3h5.1L10.2 21.2l8-11.2h-5.1l.1-7.2Z"/></symbol>
+    <symbol id="i-leaf" viewBox="0 0 24 24"><path d="M5 19c0-8.5 5-13.5 14-14 0 9-5 14-14 14Z"/><path d="m5 19 8.5-8.5M9 15h4.2M12 12h3"/></symbol>
+    <symbol id="i-coffee" viewBox="0 0 24 24"><path d="M5 8.5h11v6.2a4 4 0 0 1-4 4H9a4 4 0 0 1-4-4V8.5Z"/><path d="M16 10.4h1.3a2.6 2.6 0 0 1 0 5.2H16M8 3.6v1.6M11.5 3v2M15 3.6v1.6"/></symbol>
+    <symbol id="i-gift" viewBox="0 0 24 24"><rect x="4" y="9" width="16" height="11" rx="2"/><path d="M4 9V7h16v2M12 7v13"/><path d="M12 7C10.6 3.3 6.3 3.6 7 6.3 7.5 8 10 7 12 7ZM12 7c1.4-3.7 5.7-3.4 5 1.7-.5 1.2-3 .1-5-1.7Z"/></symbol>
+    <symbol id="i-estate" viewBox="0 0 24 24"><path d="M4 20V9l8-4.5L20 9v11"/><path d="M2.8 20h18.4M9.5 20v-5h5v5M8 10.5h.01M12 10.5h.01M16 10.5h.01"/></symbol>
+    <symbol id="i-roam" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="m15.4 8.6-2 4.8-4.8 2 2-4.8 4.8-2Z"/></symbol>
+    <symbol id="i-hotel" viewBox="0 0 24 24"><path d="M4 20V8l8-4.5L20 8v12"/><path d="M2.6 20h18.8M8.5 20v-3.5h7V20M8 10.5h1M12 10.5h1M16 10.5h1M8 13.5h1M16 13.5h1"/></symbol>
+    <symbol id="i-home" viewBox="0 0 24 24"><path d="m3.5 11 8.5-7 8.5 7"/><path d="M5.5 9.5V20h13V9.5M10 20v-6h4v6"/></symbol>
+    <symbol id="i-window" viewBox="0 0 24 24"><rect x="3" y="4.5" width="18" height="15" rx="2.6"/><path d="M3 9h18M6.6 6.8h.01M9.2 6.8h.01M11.8 6.8h.01"/></symbol>
+    <symbol id="i-camera" viewBox="0 0 24 24"><path d="M4 8h3l1.5-2.5h7L17 8h3a1.5 1.5 0 0 1 1.5 1.5v8A1.5 1.5 0 0 1 20 19H4a1.5 1.5 0 0 1-1.5-1.5v-8A1.5 1.5 0 0 1 4 8Z"/><circle cx="12" cy="13.2" r="3.4"/></symbol>
+    <symbol id="i-ocr" viewBox="0 0 24 24"><path d="M4 8.5V5.5A1.5 1.5 0 0 1 5.5 4h3M15.5 4h3A1.5 1.5 0 0 1 20 5.5v3M20 15.5v3a1.5 1.5 0 0 1-1.5 1.5h-3M8.5 20h-3A1.5 1.5 0 0 1 4 18.5v-3M8 9.5h8M8 13h5.5M8 16.5h3"/></symbol>
+    <symbol id="i-record" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="3.5" fill="currentColor" stroke="none"/></symbol>
+    <symbol id="i-play" viewBox="0 0 24 24"><path d="M8.2 5.3v13.4L19 12 8.2 5.3Z" fill="currentColor" stroke="none"/></symbol>
+    <symbol id="i-pin" viewBox="0 0 24 24"><path d="M12 21s6.5-6.1 6.5-11.5A6.5 6.5 0 0 0 5.5 9.5C5.5 14.9 12 21 12 21Z"/><circle cx="12" cy="9.5" r="2.3"/></symbol>
+    <symbol id="i-stop" viewBox="0 0 24 24"><rect x="6.4" y="6.4" width="11.2" height="11.2" rx="2.2" fill="currentColor" stroke="none"/></symbol>
+    <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5.5M12 7.5h.01"/></symbol>
+    <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3 4.5 6v5.6c0 4.4 3 8 7.5 9.4 4.5-1.4 7.5-5 7.5-9.4V6L12 3Z"/><path d="m8.6 12.1 2.3 2.3 4.5-4.6"/></symbol>
+    <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="10.5" width="14" height="10" rx="2.5"/><path d="M8 10.5V7a4 4 0 0 1 8 0v3.5M12 14.5v2.5"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5"/></symbol>
+    <symbol id="i-chevron" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></symbol>
+    <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.2v5.2l3.3 1.9"/></symbol>
+    <symbol id="i-monitor" viewBox="0 0 24 24"><rect x="3" y="4.5" width="18" height="12.5" rx="2.4"/><path d="M8.5 20.5h7M12 17v3.5"/></symbol>
+    <symbol id="i-file" viewBox="0 0 24 24"><path d="M6.5 3.5h7l4 4v13h-11z"/><path d="M13.5 3.5v4h4"/></symbol>
+    <symbol id="i-x" viewBox="0 0 24 24"><path d="m7 7 10 10M17 7 7 17"/></symbol>
+  </defs>
+</svg>
+
+<a class="skip-link" href="#main" data-i18n="跳到主要内容">跳到主要内容</a>
+
+<div class="salon" id="app">
+  <header class="page-head">
+    <div class="title-block">
+      <h1 data-i18n="独立任务">独立任务</h1>
+    </div>
+    <div class="head-status">
+      <div class="env-row" role="group" aria-label="连接与运行状态" data-i18n-aria="连接与运行状态">
+        <span class="env-item" id="envAdmin" data-on="false">
+          <svg class="icon icon-xs" aria-hidden="true"><use href="#i-lock"></use></svg>
+          <span data-i18n="管理员">管理员</span>
+          <b id="envAdminValue">—</b>
+        </span>
+        <span class="env-sep" aria-hidden="true"></span>
+        <span class="env-item" id="envGame" data-on="unknown">
+          <svg class="icon icon-xs" aria-hidden="true"><use href="#i-monitor"></use></svg>
+          <span data-i18n="游戏窗口">游戏窗口</span>
+          <b id="envGameValue">—</b>
+        </span>
+      </div>
+      <div class="state-pill" id="statePill" data-tone="connecting" role="status" aria-live="polite">
+        <i class="dot" aria-hidden="true"></i><span id="statePillText" data-i18n="正在连接…">正在连接…</span>
+      </div>
+    </div>
+  </header>
+
+  <div id="gateNote" class="gate-note" role="status" hidden>
+    <svg class="icon" aria-hidden="true"><use href="#i-shield"></use></svg>
+    <span id="gateNoteText"></span>
+  </div>
+
+  <main id="main" class="workspace" tabindex="-1">
+    <div class="columns">
+      <div class="col col-main">
+        <section class="panel routes-panel" aria-labelledby="routes-title">
+          <header class="section-head">
+            <div class="section-heading">
+              <span class="section-index" aria-hidden="true">01</span>
+              <div class="section-title">
+                <h2 id="routes-title" data-i18n="采集路线">采集路线</h2>
+              </div>
+            </div>
+            <span class="section-meta" id="routeMeta">—</span>
+          </header>
+          <div id="routeList" class="route-list" role="group" aria-labelledby="routes-title">
+            <p class="inline-empty" data-i18n="正在读取路线预设…">正在读取路线预设…</p>
+          </div>
+          <footer class="routes-foot">
+            <div class="routes-status">
+              <span class="status-mark" id="routesMark" aria-hidden="true"></span>
+              <span id="gatherHint"></span>
+            </div>
+            <button id="btnGather" class="btn btn-gold" type="button" disabled>
+              <svg class="icon icon-sm" aria-hidden="true"><use href="#i-play"></use></svg>
+              <span data-i18n="运行选中采集路线">运行选中采集路线</span>
+            </button>
+          </footer>
+        </section>
+
+        <section class="single-panel" aria-labelledby="single-title">
+          <header class="section-head">
+            <div class="section-heading">
+              <span class="section-index" aria-hidden="true">02</span>
+              <div class="section-title">
+                <h2 id="single-title" data-i18n="单项执行">单项执行</h2>
+              </div>
+            </div>
+            <span class="section-meta" id="singleMeta">—</span>
+          </header>
+          <p class="section-sub" data-i18n="不启动游戏、不收尾，共用每日任务参数。">不启动游戏、不收尾，共用每日任务参数。</p>
+          <div id="singleGrid" class="single-grid" role="group" aria-labelledby="single-title"></div>
+        </section>
+      </div>
+
+      <aside class="col col-side">
+        <section class="console" id="console" data-phase="idle" aria-labelledby="console-title">
+          <div class="console-top">
+            <h2 class="console-kicker" id="console-title">
+              <svg class="icon icon-xs spark" aria-hidden="true"><use href="#i-spark"></use></svg>
+              <span class="console-kicker-sep" aria-hidden="true"></span>
+              <span data-i18n="运行台">运行台</span>
+            </h2>
+            <span class="pill" id="jobPill" data-tone="idle"><i class="dot" aria-hidden="true"></i><span id="jobPillText">空闲</span></span>
+          </div>
+          <div class="console-body" id="consoleBody" tabindex="-1" aria-live="polite"></div>
+        </section>
+
+      </aside>
+    </div>
+
+    <section class="toolbelt" aria-labelledby="tools-title">
+      <header class="tools-head">
+        <div class="section-heading">
+          <span class="section-index" aria-hidden="true">03</span>
+          <div class="section-title">
+            <h2 id="tools-title" data-i18n="其他工具">其他工具</h2>
+          </div>
+        </div>
+      </header>
+      <div class="tools-layout">
+        <div id="toolGrid" class="tool-grid" role="group" aria-labelledby="tools-title"></div>
+        <div class="teleport-zone" role="group" aria-labelledby="teleport-label">
+          <div class="teleport-head">
+            <label id="teleport-label" class="field-label" for="pinInput">
+              <svg class="icon icon-xs" aria-hidden="true"><use href="#i-pin"></use></svg>
+              <span data-i18n="地图传送">地图传送</span>
+            </label>
+            <span class="risk-tag">
+              <svg class="icon icon-xs" aria-hidden="true"><use href="#i-shield"></use></svg>
+              <span data-i18n="需确认">需确认</span>
+            </span>
+          </div>
+          <div class="teleport-row">
+            <input id="pinInput" class="input" type="text" maxlength="40" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="地点名（留空 = 最大锚点）" data-i18n-placeholder="地点名（留空 = 最大锚点）" aria-describedby="pinHelp">
+            <button id="btnTeleport" class="btn btn-outline" type="button" disabled>
+              <svg class="icon icon-sm" aria-hidden="true"><use href="#i-pin"></use></svg>
+              <span data-i18n="传送到图钉">传送到图钉</span>
+            </button>
+          </div>
+          <p id="pinHelp" class="field-help sr-only" data-i18n="只识别当前视野里可见的思维图钉；留空时取面积最大的锚点。传送会移动游戏角色，执行前会请你确认。">只识别当前视野里可见的思维图钉；留空时取面积最大的锚点。传送会移动游戏角色，执行前会请你确认。</p>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="colophon">
+    <span class="colophon-item">
+      <i class="bridge-dot" id="bridgeDot" aria-hidden="true"></i>
+      <span id="bridgeText" aria-live="polite">正在连接…</span>
+      <span class="colophon-sep" aria-hidden="true"></span>
+      <span id="versionText">v0.2 Beta</span>
+    </span>
+  </footer>
+</div>
+
+<dialog id="confirmDialog" class="dialog" aria-labelledby="dlgTitle" aria-describedby="dlgBody dlgNote">
+  <div class="dialog-card">
+    <div class="dialog-head">
+      <span class="dialog-glyph" aria-hidden="true"><svg class="icon"><use href="#i-shield"></use></svg></span>
+      <div class="dialog-heading">
+        <h2 id="dlgTitle">请确认</h2>
+      </div>
+      <button id="dlgClose" class="icon-btn" type="button" aria-label="关闭确认对话框" data-i18n-aria="关闭确认对话框">
+        <svg class="icon" aria-hidden="true"><use href="#i-x"></use></svg>
+      </button>
+    </div>
+    <p id="dlgBody" class="dialog-body"></p>
+    <ul id="dlgDetail" class="dialog-detail" hidden></ul>
+    <p class="dialog-note">
+      <svg class="icon icon-sm" aria-hidden="true"><use href="#i-info"></use></svg>
+      <span id="dlgNote"></span>
+    </p>
+    <div class="dialog-actions">
+      <button id="dlgCancel" class="btn btn-quiet" type="button">取消</button>
+      <button id="dlgConfirm" class="btn btn-danger" type="button">确认</button>
+    </div>
+  </div>
+</dialog>
+
+<div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+
+<script src="backdrop.js"></script>
+<script src="qwebchannel.js"></script>
+<script src="independent_bridge.js"></script>
+<script src="independent.js"></script>
+</body>
+</html>

@@ -1,0 +1,317 @@
+<!doctype html>
+<html lang="zh-CN" data-ready="0" data-bridge="connecting">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark light">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'none'; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'none'">
+  <title>概览 · Silver Palace</title>
+  <link rel="stylesheet" href="overview.css">
+  <link rel="stylesheet" href="backdrop.css">
+  <!-- Daylight Salon / Moonlit Salon shared appearance layer (local only; additive) -->
+  <link rel="stylesheet" href="csp_theme.css">
+  <link rel="stylesheet" href="csp_theme_light_overview.css">
+  <script src="csp_theme.js"></script>
+</head>
+<body>
+  <svg class="sprite" aria-hidden="true" focusable="false" width="0" height="0">
+    <defs>
+      <symbol id="i-window" viewBox="0 0 24 24"><rect x="3" y="4.5" width="18" height="15" rx="2.4"/><path d="M3 9h18"/><path d="M6.2 6.8h.01M8.4 6.8h.01"/></symbol>
+      <symbol id="i-screen" viewBox="0 0 24 24"><rect x="2.5" y="4" width="19" height="12.5" rx="2.2"/><path d="M8.5 20h7M12 16.5V20"/></symbol>
+      <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3.2 19 6v5.4c0 4.4-2.9 7.6-7 9.4-4.1-1.8-7-5-7-9.4V6Z"/><path d="m9 12 2.1 2.1L15.2 10"/></symbol>
+      <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.6"/><path d="M12 7.4v4.8l3.2 1.9"/></symbol>
+      <symbol id="i-pin" viewBox="0 0 24 24"><path d="M12 21s6.5-5.6 6.5-10.6a6.5 6.5 0 0 0-13 0C5.5 15.4 12 21 12 21Z"/><circle cx="12" cy="10.4" r="2.2"/></symbol>
+      <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="10.5" width="14" height="9.5" rx="2.2"/><path d="M8.2 10.5V7.8a3.8 3.8 0 0 1 7.6 0v2.7"/><path d="M12 14.4v2.2"/></symbol>
+      <symbol id="i-pause" viewBox="0 0 24 24"><path d="M9 6v12M15 6v12" stroke-width="2.3"/></symbol>
+      <symbol id="i-play" viewBox="0 0 24 24"><path d="M8.2 5.6v12.8L18.8 12Z" fill="currentColor" stroke="none"/></symbol>
+      <symbol id="i-stop" viewBox="0 0 24 24"><rect x="6.5" y="6.5" width="11" height="11" rx="2.2" fill="currentColor" stroke="none"/></symbol>
+      <symbol id="i-power" viewBox="0 0 24 24"><path d="M12 3.6v8"/><path d="M7.3 6.6a7.2 7.2 0 1 0 9.4 0"/></symbol>
+      <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2.6 12S6 5.8 12 5.8 21.4 12 21.4 12 18 18.2 12 18.2 2.6 12 2.6 12Z"/><circle cx="12" cy="12" r="2.8"/></symbol>
+      <symbol id="i-activity" viewBox="0 0 24 24"><path d="M3 12h4l2.2-6 4 12 2.2-6H21"/></symbol>
+      <symbol id="i-spark" viewBox="0 0 24 24"><path d="M12 2.8l2 6.2 6.2 2-6.2 2-2 6.2-2-6.2-6.2-2 6.2-2Z" fill="currentColor" stroke="none"/></symbol>
+      <symbol id="i-chevron" viewBox="0 0 24 24"><path d="m9.2 6.5 5.6 5.5-5.6 5.5"/></symbol>
+      <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.8"/><path d="M12 11v5.2M12 7.8h.01"/></symbol>
+      <symbol id="i-moon" viewBox="0 0 24 24"><path d="M19.6 14.2A8.2 8.2 0 0 1 9.8 4.4a8.6 8.6 0 1 0 9.8 9.8Z"/></symbol>
+      <symbol id="i-alert" viewBox="0 0 24 24"><path d="M12 3.8 21 19.5H3Z"/><path d="M12 9.5v4.8M12 17.1h.01"/></symbol>
+    </defs>
+  </svg>
+
+  <div class="salon" id="app">
+    <header class="masthead">
+      <div class="masthead-main">
+        <span class="seal" aria-hidden="true">
+          <svg viewBox="0 0 48 48" fill="none" focusable="false">
+            <circle cx="24" cy="24" r="21" stroke="currentColor" stroke-opacity=".26"/>
+            <circle cx="24" cy="24" r="17.2" stroke="currentColor" stroke-opacity=".18" stroke-dasharray="1 4"/>
+            <path d="M29.4 13.6a12 12 0 1 0 6.3 16.9 10.4 10.4 0 0 1-6.3-16.9Z" fill="currentColor" fill-opacity=".92"/>
+            <path d="M33.8 15.4l1.1 3.2 3.2 1.1-3.2 1.1-1.1 3.2-1.1-3.2-3.2-1.1 3.2-1.1Z" fill="currentColor"/>
+            <path d="M20.8 9.2l.6 1.7 1.7.6-1.7.6-.6 1.7-.6-1.7-1.7-.6 1.7-.6Z" fill="currentColor" fill-opacity=".55"/>
+          </svg>
+        </span>
+        <div class="masthead-copy">
+          <h1 data-i18n="ov.title">概览</h1>
+        </div>
+      </div>
+      <div class="masthead-side">
+        <div id="bridgePill" class="conn-pill is-connecting" role="status" aria-live="polite">
+          <i class="conn-dot" aria-hidden="true"></i><span id="bridgeText" data-i18n="ov.conn.connecting">正在连接本地界面…</span>
+        </div>
+      </div>
+    </header>
+
+    <div id="bridgeAlert" class="bridge-alert" role="alert" hidden>
+      <svg class="ui-icon" aria-hidden="true"><use href="#i-alert"></use></svg>
+      <span id="bridgeAlertText" data-i18n="ov.alert.offline">无法连接本地界面，所有操作已锁定。请重新打开助手；若问题持续，请回退到原生概览页。</span>
+    </div>
+
+    <section class="telemetry" aria-label="运行环境概况" data-i18n-aria="rail.aria">
+      <div class="telemetry-item" id="tileGame">
+        <span class="t-icon"><svg class="ui-icon" aria-hidden="true"><use href="#i-window"></use></svg></span>
+        <div class="t-copy">
+          <span class="t-label" data-i18n="rail.window">游戏窗口</span>
+          <span class="t-value"><span id="valGame">检测中…</span><i class="led" aria-hidden="true"></i></span>
+          <span class="t-detail" id="detGame">正在读取窗口状态</span>
+        </div>
+      </div>
+      <div class="telemetry-item" id="tileScreen">
+        <span class="t-icon"><svg class="ui-icon" aria-hidden="true"><use href="#i-screen"></use></svg></span>
+        <div class="t-copy">
+          <span class="t-label" data-i18n="rail.screen">当前画面</span>
+          <span class="t-value"><span id="valScreen">检测中…</span><i class="led" aria-hidden="true"></i></span>
+          <span class="t-detail" id="detScreen">正在识别当前画面</span>
+        </div>
+      </div>
+      <div class="telemetry-item" id="tileAdmin">
+        <span class="t-icon"><svg class="ui-icon" aria-hidden="true"><use href="#i-shield"></use></svg></span>
+        <div class="t-copy">
+          <span class="t-label" data-i18n="rail.admin">权限</span>
+          <span class="t-value"><span id="valAdmin">检测中…</span><i class="led" aria-hidden="true"></i></span>
+          <span class="t-detail" id="detAdmin">正在检查当前进程权限</span>
+        </div>
+      </div>
+      <div class="telemetry-item" id="tileLast">
+        <span class="t-icon"><svg class="ui-icon" aria-hidden="true"><use href="#i-clock"></use></svg></span>
+        <div class="t-copy">
+          <span class="t-label" data-i18n="rail.last">上次运行</span>
+          <span class="t-value"><span id="valLast">—</span><i class="led" aria-hidden="true"></i></span>
+          <span class="t-detail" id="detLast">本次会话尚无运行记录</span>
+        </div>
+      </div>
+    </section>
+
+    <main class="stage">
+      <section class="card preview-card" aria-labelledby="previewTitle">
+        <header class="card-head preview-head">
+          <div class="head-titles">
+            <h2 id="previewTitle" data-i18n="preview.title">实时画面</h2>
+          </div>
+          <div class="preview-tools">
+            <span id="previewStatus" class="live-chip is-idle"><i class="live-dot" aria-hidden="true"></i><span id="previewStatusText">等待画面</span></span>
+            <button id="btnPause" class="icon-btn" type="button" aria-pressed="false" disabled>
+              <svg class="ui-icon" id="pauseIcon" aria-hidden="true"><use id="pauseIconUse" href="#i-pause"></use></svg><span id="pauseLabel" data-i18n="preview.pause">暂停预览</span>
+            </button>
+          </div>
+        </header>
+
+        <div class="viewer" id="viewer" role="group" aria-label="游戏实时画面预览" data-i18n-aria="preview.aria">
+          <div class="viewer-backdrop" aria-hidden="true"></div>
+          <div class="viewer-art" aria-hidden="true">
+            <svg class="viewer-art-svg" viewBox="0 0 900 420" preserveAspectRatio="xMidYMid slice" focusable="false">
+              <defs>
+                <linearGradient id="ov-sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#091320"/><stop offset=".45" stop-color="#132334"/><stop offset=".78" stop-color="#2a333c"/><stop offset="1" stop-color="#40393a"/></linearGradient>
+                <radialGradient id="ov-moonglow" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#ffe6af" stop-opacity=".34"/><stop offset=".38" stop-color="#f0c981" stop-opacity=".12"/><stop offset="1" stop-color="#f0c981" stop-opacity="0"/></radialGradient>
+                <radialGradient id="ov-moon" cx=".42" cy=".38" r=".65"><stop offset="0" stop-color="#fff7de"/><stop offset=".6" stop-color="#f0d59c"/><stop offset="1" stop-color="#c9a56a"/></radialGradient>
+                <linearGradient id="ov-water" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#162433"/><stop offset=".4" stop-color="#0b1520"/><stop offset="1" stop-color="#060b12"/></linearGradient>
+                <linearGradient id="ov-haze" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#c6a16c" stop-opacity="0"/><stop offset=".55" stop-color="#d1ad7a" stop-opacity=".11"/><stop offset="1" stop-color="#0b1520" stop-opacity="0"/></linearGradient>
+                <linearGradient id="ov-win" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffe6aa"/><stop offset="1" stop-color="#d89954"/></linearGradient>
+                <linearGradient id="ov-palace" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0d1823"/><stop offset="1" stop-color="#060b12"/></linearGradient>
+                <radialGradient id="ov-mist" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#c5b49c" stop-opacity=".10"/><stop offset="1" stop-color="#c5b49c" stop-opacity="0"/></radialGradient>
+              </defs>
+              <rect width="900" height="420" fill="url(#ov-sky)"/>
+              <g fill="#f4e6cb">
+                <circle cx="78" cy="58" r="1.1" opacity=".55"/><circle cx="142" cy="92" r=".9" opacity=".42"/><circle cx="208" cy="38" r="1" opacity=".55"/><circle cx="265" cy="116" r=".8" opacity=".4"/><circle cx="321" cy="62" r="1.1" opacity=".5"/><circle cx="390" cy="35" r=".8" opacity=".36"/><circle cx="447" cy="98" r="1" opacity=".52"/><circle cx="520" cy="55" r=".8" opacity=".33"/><circle cx="576" cy="130" r=".9" opacity=".4"/><circle cx="627" cy="42" r="1" opacity=".46"/><circle cx="772" cy="52" r="1.1" opacity=".56"/><circle cx="842" cy="108" r=".8" opacity=".4"/><circle cx="806" cy="172" r=".8" opacity=".3"/><circle cx="108" cy="156" r=".8" opacity=".35"/><circle cx="492" cy="142" r=".6" opacity=".28"/><circle cx="745" cy="142" r=".7" opacity=".32"/>
+              </g>
+              <circle cx="708" cy="106" r="154" fill="url(#ov-moonglow)"/>
+              <circle cx="708" cy="106" r="45" fill="url(#ov-moon)"/>
+              <circle cx="708" cy="106" r="45" fill="none" stroke="#fff3d8" stroke-opacity=".26" stroke-width=".8"/>
+              <path d="M566 98c25-9 48-9 76-2 20 5 42 2 66-5 14-4 36-5 54-2" fill="none" stroke="#e7d3ae" stroke-opacity=".12" stroke-width="6" stroke-linecap="round"/>
+              <path d="M632 160c28-6 54-3 79 2 17 3 38 2 55-1" fill="none" stroke="#e7d3ae" stroke-opacity=".08" stroke-width="9" stroke-linecap="round"/>
+              <path d="M0 286 62 258l46 15 46-31 51 22 44-18 34 24 68-12 60 24H0Z" fill="#13222e" opacity=".82"/>
+              <path d="M522 286 604 246l36 17 51-27 45 23 44-19 47 18 34-25 39 17V310H522Z" fill="#12212c" opacity=".72"/>
+              <rect x="0" y="270" width="900" height="58" fill="url(#ov-haze)"/>
+              <ellipse cx="460" cy="308" rx="520" ry="22" fill="url(#ov-mist)"/>
+              <rect x="0" y="306" width="900" height="114" fill="url(#ov-water)"/>
+              <g fill="#f3d28f">
+                <rect x="680" y="313" width="56" height="1.6" rx=".8" opacity=".38"/><rect x="690" y="320" width="36" height="1.5" rx=".7" opacity=".34"/><rect x="674" y="329" width="64" height="1.6" rx=".8" opacity=".24"/><rect x="696" y="339" width="24" height="1.4" rx=".7" opacity=".29"/><rect x="682" y="348" width="50" height="1.7" rx=".8" opacity=".2"/><rect x="700" y="359" width="16" height="1.4" rx=".7" opacity=".2"/><rect x="686" y="371" width="42" height="1.6" rx=".8" opacity=".13"/><rect x="699" y="385" width="18" height="1.4" rx=".7" opacity=".12"/><rect x="679" y="399" width="48" height="1.8" rx=".9" opacity=".075"/><rect x="692" y="411" width="24" height="1.5" rx=".7" opacity=".07"/>
+              </g>
+              <g fill="url(#ov-palace)">
+                <rect x="128" y="273" width="482" height="8" rx="1"/><rect x="142" y="279" width="454" height="27"/>
+                <rect x="134" y="264" width="16" height="12"/><rect x="162" y="264" width="18" height="12"/><rect x="194" y="264" width="16" height="12"/><rect x="222" y="264" width="14" height="12"/><rect x="290" y="264" width="190" height="12"/>
+                <rect x="486" y="264" width="16" height="12"/><rect x="516" y="264" width="14" height="12"/><rect x="548" y="264" width="18" height="12"/><rect x="576" y="264" width="16" height="12"/>
+                <path d="M152 282h46l-9-21h-28Z"/><path d="M186 280h44l-8-19h-28Z"/><path d="M512 280h42l-7-19h-28Z"/><path d="M548 282h46l-10-21h-26Z"/>
+                <rect x="161" y="226" width="38" height="52"/><path d="M180 170l-25 59h50Z"/><path d="M180 184l-15 37h30Z" fill="#101c28" opacity=".9"/><rect x="178.5" y="158" width="3" height="15" rx="1"/><circle cx="180" cy="157" r="2.2"/>
+                <rect x="242" y="228" width="56" height="50"/><rect x="236" y="224" width="68" height="8" rx="1.5"/><path d="M270 174c6 10 21 26 21 44v8h-42v-8c0-18 15-34 21-44Z"/><path d="M270 150l-3.2 10.8L270 173l3.2-12.2Z"/><circle cx="270" cy="148" r="2.5"/><path d="M270 174v43" stroke="#1a2a38" stroke-width="1" fill="none"/>
+                <rect x="500" y="228" width="56" height="50"/><rect x="494" y="224" width="68" height="8" rx="1.5"/><path d="M528 174c6 10 21 26 21 44v8h-42v-8c0-18 15-34 21-44Z"/><path d="M528 150l-3.2 10.8L528 173l3.2-12.2Z"/><circle cx="528" cy="148" r="2.5"/><path d="M528 174v43" stroke="#1a2a38" stroke-width="1" fill="none"/>
+                <rect x="588" y="231" width="34" height="47"/><path d="M605 180l-23 54h46Z"/><path d="M605 192l-14 35h28Z" fill="#101c28" opacity=".9"/><rect x="603.5" y="167" width="3" height="16" rx="1"/><circle cx="605" cy="166" r="2.2"/>
+                <rect x="304" y="220" width="168" height="58"/><path d="M322 221c3-34 28-53 66-55 38 2 63 21 66 55Z"/><path d="M388 166v-19" stroke="#0a121b" stroke-width="3" fill="none"/><circle cx="388" cy="146" r="3.6"/><path d="M388 136l1.5 4.8 5-.3-3.9 3.2 1.3 5-3.9-3-3.9 3 1.3-5-3.9-3.2 5 .3Z"/>
+                <rect x="300" y="274" width="176" height="6" rx="1"/><rect x="334" y="280" width="106" height="27"/><path d="M368 307v-25c0-12 9-19 19-23 10 4 19 11 19 23v25Z"/><path d="M352 306v-25h-8M424 306v-25h8" stroke="#0b131c" stroke-width="4" fill="none"/>
+              </g>
+              <g fill="none" stroke="#e2c186" stroke-width=".8" opacity=".3">
+                <path d="M342 213c5-26 22-43 46-47"/><path d="M435 213c-5-26-22-43-46-47"/><path d="M250 271c8-20 15-35 20-50"/><path d="M290 271c-8-20-15-35-20-50"/><path d="M508 271c8-20 15-35 20-50"/><path d="M548 271c-8-20-15-35-20-50"/><path d="M180 230l-20 42"/><path d="M605 231l-19 42"/>
+              </g>
+              <g fill="url(#ov-win)">
+                <rect x="176" y="244" width="7" height="14" rx="3.3" opacity=".9"/><rect x="179" y="279" width="4" height="8" rx="1" opacity=".5"/>
+                <rect x="262" y="244" width="7" height="17" rx="3.4" opacity=".92"/><rect x="276" y="244" width="7" height="17" rx="3.4" opacity=".55"/><rect x="254" y="282" width="5" height="9" rx="1" opacity=".45"/><rect x="273" y="282" width="5" height="9" rx="1" opacity=".62"/>
+                <rect x="521" y="244" width="7" height="17" rx="3.4" opacity=".5"/><rect x="536" y="244" width="7" height="17" rx="3.4" opacity=".9"/><rect x="530" y="282" width="5" height="9" rx="1" opacity=".5"/><rect x="547" y="282" width="5" height="9" rx="1" opacity=".34"/>
+                <rect x="598" y="246" width="7" height="14" rx="3.3" opacity=".8"/><rect x="600" y="279" width="4" height="8" rx="1" opacity=".4"/>
+                <rect x="322" y="242" width="9" height="21" rx="4.4" opacity=".55"/><rect x="349" y="242" width="9" height="21" rx="4.4" opacity=".88"/><rect x="382" y="238" width="12" height="25" rx="5.8" opacity=".92"/><rect x="418" y="242" width="9" height="21" rx="4.4" opacity=".73"/><rect x="445" y="242" width="9" height="21" rx="4.4" opacity=".4"/>
+                <rect x="318" y="284" width="5" height="10" rx="2.4" opacity=".48"/><rect x="442" y="284" width="5" height="10" rx="2.4" opacity=".58"/><rect x="296" y="283" width="4" height="9" rx="2" opacity=".3"/><rect x="468" y="283" width="4" height="9" rx="2" opacity=".4"/>
+              </g>
+              <g fill="#0a1119" opacity=".94">
+                <rect x="198" y="289" width="7" height="17" rx="3.4"/><rect x="217" y="289" width="7" height="17" rx="3.4"/><rect x="552" y="289" width="7" height="17" rx="3.4"/><rect x="571" y="289" width="7" height="17" rx="3.4"/>
+              </g>
+              <path d="M388 291c5-6 12-6 17 0v16h-17Z" fill="#f5cd83" opacity=".52"/>
+              <g fill="#e3b469" opacity=".24"><rect x="368" y="314" width="39" height="2" rx="1"/><rect x="374" y="319" width="27" height="1.4" rx=".7"/><rect x="379" y="325" width="17" height="1.2" rx=".6"/></g>
+              <g fill="#e3b469" opacity=".16"><rect x="347" y="316" width="4" height="21" rx="2"/><rect x="417" y="316" width="4" height="25" rx="2"/><rect x="263" y="317" width="4" height="18" rx="2"/><rect x="533" y="317" width="4" height="22" rx="2"/><rect x="177" y="320" width="3" height="15" rx="1.5"/><rect x="599" y="320" width="3" height="13" rx="1.5"/></g>
+              <rect x="0" y="300" width="900" height="16" fill="#b5c4ca" opacity=".045"/>
+              <path d="M0 420v-52c36-9 64-6 93 4 28 10 44 27 64 48H0Z" fill="#05090f"/>
+              <path d="M900 420v-42c-30-8-58 2-82 15-19 11-35 16-52 27h134Z" fill="#05090f"/>
+              <g fill="none" stroke="#060b12" stroke-width="2" stroke-linecap="round">
+                <path d="M30 420c2-24 8-41 17-55"/><path d="M44 420c-1-21 3-37 11-49"/><path d="M62 420c5-18 12-30 22-38"/><path d="M18 420c0-13 2-24 7-33"/><path d="M86 420c-2-15-7-26-13-34"/><path d="M824 420c5-16 9-28 17-38"/><path d="M840 420c-2-13 1-25 8-35"/><path d="M789 420c3-14 9-24 16-31"/><path d="M774 420c0-11-3-19-8-26"/>
+              </g>
+              <circle cx="45" cy="369" r="2.3" fill="#d9b876" opacity=".64"/><circle cx="68" cy="385" r="1.8" fill="#d9b876" opacity=".55"/><circle cx="805" cy="389" r="1.7" fill="#d9b876" opacity=".5"/><circle cx="826" cy="376" r="2.2" fill="#d9b876" opacity=".6"/>
+            </svg>
+          </div>
+          <img id="previewImg" class="preview-img" alt="游戏窗口画面预览（仅本机）" data-i18n-alt="preview.imgAlt" decoding="async" draggable="false" hidden>
+          <div class="viewer-veil" aria-hidden="true"></div>
+          <div class="viewer-empty" id="viewerEmpty">
+            <span class="empty-rule" aria-hidden="true"></span>
+            <strong id="emptyTitle">正在等待画面…</strong>
+            <p id="emptyHint">游戏窗口可见时，预览会按设定间隔自动更新。</p>
+          </div>
+          <div class="viewer-badge" id="viewerBadge" hidden><i aria-hidden="true"></i><span id="viewerBadgeText"></span></div>
+          <div class="viewer-caption">
+            <span class="viewer-loc">
+              <svg class="ui-icon" aria-hidden="true"><use href="#i-pin"></use></svg>
+              <span id="locText">未连接</span><i class="vsep" aria-hidden="true"></i><span id="locRes">—</span>
+            </span>
+          </div>
+        </div>
+      </section>
+
+      <section class="card focus-card" id="focusCard" aria-labelledby="focusTitle">
+        <svg class="focus-watermark" viewBox="0 0 220 220" fill="none" aria-hidden="true" focusable="false">
+          <circle cx="110" cy="110" r="96" stroke="currentColor" stroke-width="1"/>
+          <circle cx="110" cy="110" r="78" stroke="currentColor" stroke-width="1" stroke-dasharray="1 6"/>
+          <circle cx="110" cy="110" r="58" stroke="currentColor" stroke-width="1"/>
+          <path d="M128 68a46 46 0 1 0 24 63 39 39 0 0 1-24-63Z" fill="currentColor"/>
+          <path d="M151 70l4 11.5 11.5 4-11.5 4-4 11.5-4-11.5-11.5-4 11.5-4Z" fill="currentColor"/>
+          <path d="M40 110h140M110 40v140" stroke="currentColor" stroke-width="1" opacity=".55"/>
+        </svg>
+        <header class="focus-top">
+          <span class="focus-label"><svg class="ui-icon" aria-hidden="true"><use href="#i-spark"></use></svg><span data-i18n="focus.label">当前任务</span></span>
+          <span id="phaseChip" class="phase-chip is-idle"><i aria-hidden="true"></i><span id="phaseText" data-i18n="phase.idle">空闲</span></span>
+        </header>
+        <div class="focus-title-row">
+          <div class="focus-title-wrap">
+            <h2 id="focusTitle" data-i18n="focus.title.idle">静候指令</h2>
+            <span id="focusKind" class="focus-kind"></span>
+          </div>
+          <span class="timer" id="focusTimer">
+            <svg class="ui-icon" aria-hidden="true"><use href="#i-clock"></use></svg><span id="timerText" data-i18n="focus.timer.idle">未开始</span>
+          </span>
+        </div>
+        <div class="focus-progress">
+          <div class="progress-meta"><span id="progressMeta" data-i18n="focus.progress.idle">尚未开始</span><strong id="progressPct">0%</strong></div>
+          <div id="progressTrack" class="progress-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" aria-label="当前任务进度">
+            <div class="progress-fill" id="progressFill"></div>
+          </div>
+        </div>
+        <div class="step-panel" id="stepPanel">
+          <div class="step-orb" id="stepOrb" aria-hidden="true">—</div>
+          <div class="step-copy">
+            <span class="step-eyebrow" id="stepEyebrow" data-i18n="focus.step.label">当前步骤</span>
+            <strong id="stepTitle" data-i18n="focus.step.idleTitle">等待下一步指令</strong>
+            <p id="stepDetail"></p>
+          </div>
+        </div>
+        <div class="focus-actions">
+          <button id="btnStop" class="btn btn-danger" type="button" disabled>
+            <span class="btn-label"><svg class="ui-icon" aria-hidden="true"><use href="#i-stop"></use></svg><span id="stopLabel" data-i18n="focus.stop">停止当前任务</span></span><kbd>F8</kbd>
+          </button>
+        </div>
+      </section>
+
+      <section class="card ledger-card" aria-labelledby="ledgerTitle">
+        <header class="card-head ledger-head">
+          <div class="head-titles">
+            <h2 id="ledgerTitle" data-i18n="ledger.title">任务状态</h2>
+          </div>
+          <div id="ledgerSummary" class="ledger-summary"></div>
+        </header>
+        <div class="ledger-body" id="ledgerBody">
+          <div class="ledger-empty" id="ledgerEmpty">
+            <span class="ledger-empty-mark" aria-hidden="true"><svg class="ui-icon"><use href="#i-moon"></use></svg></span>
+            <strong id="ledgerEmptyTitle" data-i18n="ledger.empty.title">尚无任务记录</strong>
+            <p id="ledgerEmptyDetail"></p>
+          </div>
+          <table class="ledger-table" id="ledgerTable" aria-label="任务状态：预期与实际" data-i18n-aria="ledger.aria" hidden>
+            <caption class="sr-only" data-i18n="ledger.caption">任务步骤、状态、预期与实际结果</caption>
+            <colgroup><col class="col-step"><col class="col-status"><col class="col-expected"><col class="col-actual"></colgroup>
+            <thead>
+              <tr>
+                <th scope="col" data-i18n="ledger.col.step">步骤</th>
+                <th scope="col" data-i18n="ledger.col.status">状态</th>
+                <th scope="col" class="col-expected-head" data-i18n="ledger.col.expected">预期</th>
+                <th scope="col" data-i18n="ledger.col.actual">实际 / 说明</th>
+              </tr>
+            </thead>
+            <tbody id="ledgerRows"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="card quick-card" aria-labelledby="quickTitle">
+        <header class="card-head quick-head">
+          <div class="head-titles">
+            <h2 id="quickTitle" data-i18n="quick.title">快捷操作</h2>
+          </div>
+        </header>
+        <div class="quick-body">
+          <button id="btnDaily" class="btn btn-primary btn-start" type="button" disabled>
+            <span class="btn-label">
+              <svg class="ui-icon" aria-hidden="true"><use href="#i-play"></use></svg>
+              <span class="btn-text"><strong id="dailyLabel" data-i18n="quick.daily">开始每日任务</strong><small id="dailyHint" data-i18n="quick.dailyHint">按已保存的勾选执行</small></span>
+            </span>
+            <kbd>F5</kbd>
+          </button>
+          <div class="quick-list" role="group" aria-label="辅助操作" data-i18n-aria="quick.aria.list">
+            <button id="btnLaunch" class="quick-row" type="button" disabled>
+              <span class="q-icon"><svg class="ui-icon" aria-hidden="true"><use href="#i-power"></use></svg></span>
+              <span class="q-copy"><strong id="launchLabel" data-i18n="quick.launch">启动游戏</strong><small id="launchHint" data-i18n="quick.launchHint">计划任务 · 免 UAC</small></span>
+              <span class="q-arrow" aria-hidden="true"><svg class="ui-icon"><use href="#i-chevron"></use></svg></span>
+            </button>
+            <button id="btnSelftest" class="quick-row" type="button" disabled>
+              <span class="q-icon"><svg class="ui-icon" aria-hidden="true"><use href="#i-activity"></use></svg></span>
+              <span class="q-copy"><strong id="selftestLabel" data-i18n="quick.selftest">环境自检</strong><small id="selftestHint" data-i18n="quick.selftestHint">窗口 · 截图 · OCR · 画面识别</small></span>
+              <span class="q-arrow" aria-hidden="true"><svg class="ui-icon"><use href="#i-chevron"></use></svg></span>
+            </button>
+            <button id="btnDry" class="quick-row" type="button" disabled>
+              <span class="q-icon"><svg class="ui-icon" aria-hidden="true"><use href="#i-eye"></use></svg></span>
+              <span class="q-copy"><strong id="dryLabel" data-i18n="quick.dry">干跑分析</strong><small id="dryHint" data-i18n="quick.dryHint">只读 · 不点击、不移动</small></span>
+              <span class="q-arrow" aria-hidden="true"><svg class="ui-icon"><use href="#i-chevron"></use></svg></span>
+            </button>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+  </div>
+
+  <script src="backdrop.js"></script>
+  <script src="qwebchannel.js"></script>
+  <script src="overview_bridge.js"></script>
+  <script src="overview.js"></script>
+</body>
+</html>

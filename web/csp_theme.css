@@ -1,0 +1,192 @@
+/* ==========================================================================
+   CSP · Daylight Salon / Moonlit Salon shared appearance layer
+   --------------------------------------------------------------------------
+   Loaded by every local HTML page AFTER its own page stylesheet.  It owns:
+     1. the theme attribute contract  html[data-theme="dark" | "light"]
+     2. the shared 白天 / 黑夜 segmented appearance control
+     3. a small amount of layout glue so the control joins each page's own
+        masthead without changing the existing dark visual language
+   Page-specific colour overrides live in csp_theme_light_<page>.css and are
+   generated from each page's dark stylesheet by tools/theme_build.py.
+   Strict CSP: local file only, no @import, no url(), no inline style.
+   ========================================================================== */
+
+html { color-scheme: dark; }
+html[data-theme="dark"] { color-scheme: dark; }
+html[data-theme="light"] { color-scheme: light; }
+
+/* ---------------------------------------------------------------- control */
+.csp-theme-switch {
+  --ts-height: 32px;
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  box-sizing: border-box;
+  height: var(--ts-height);
+  padding: 2px;
+  border-radius: 999px;
+  border: 1px solid var(--ts-border);
+  background: var(--ts-bg);
+  box-shadow: var(--ts-shadow);
+  font-family: "Segoe UI Variable Text", "Segoe UI", "Microsoft YaHei UI", "Microsoft YaHei", "Noto Sans SC", sans-serif;
+  -webkit-user-select: none;
+  user-select: none;
+  white-space: nowrap;
+  vertical-align: middle;
+  isolation: isolate;
+}
+
+.csp-theme-btn {
+  appearance: none;
+  -webkit-appearance: none;
+  margin: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  height: calc(var(--ts-height) - 6px);
+  padding: 0 10px 0 9px;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--ts-idle);
+  font: inherit;
+  font-size: 11.5px;
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: 0.02em;
+  cursor: pointer;
+  transition: color 160ms ease, background 160ms ease, border-color 160ms ease, box-shadow 160ms ease;
+}
+
+.csp-theme-btn:hover { color: var(--ts-hover); }
+.csp-theme-btn:active { transform: translateY(0.5px); }
+
+.csp-theme-btn[aria-pressed="true"] {
+  color: var(--ts-on);
+  border-color: var(--ts-on-border);
+  background: var(--ts-on-bg);
+  box-shadow: var(--ts-on-shadow);
+  cursor: default;
+}
+
+/* Always paint the ring on keyboard focus.  Qt WebEngine does not reliably
+   promote synthetic/Qt-delivered keys to :focus-visible, so the shared control
+   uses :focus as well; the ring is high-contrast in both palettes. */
+.csp-theme-btn:focus,
+.csp-theme-btn:focus-visible {
+  outline: 2px solid var(--ts-focus);
+  outline-offset: 2px;
+}
+
+.csp-theme-icon {
+  flex: none;
+  width: 13px;
+  height: 13px;
+  display: block;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* ------------------------------------------------------ palette per theme */
+html[data-theme="dark"] .csp-theme-switch,
+html:not([data-theme]) .csp-theme-switch {
+  --ts-border: #655f54;
+  --ts-bg: rgba(10, 14, 21, 0.66);
+  --ts-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.045), 0 10px 24px -18px rgba(0, 0, 0, 0.9);
+  --ts-idle: #98a4b3;
+  --ts-hover: #f1eee6;
+  --ts-focus: #efd39a;
+  --ts-on: #20170a;
+  --ts-on-border: #6b4d20;
+  --ts-on-bg: linear-gradient(180deg, #f0d49b 0%, #dab571 55%, #c9a15a 100%);
+  --ts-on-shadow: inset 0 1px 0 rgba(255, 250, 232, 0.55), 0 3px 8px -4px rgba(0, 0, 0, 0.55);
+}
+
+html[data-theme="light"] .csp-theme-switch {
+  --ts-border: #806a48;
+  --ts-bg: rgba(252, 249, 242, 0.82);
+  --ts-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.85), 0 8px 20px -14px rgba(72, 55, 28, 0.34);
+  --ts-idle: #4d5561;
+  --ts-hover: #1f2732;
+  --ts-focus: #6b4915;
+  --ts-on: #24190b;
+  --ts-on-border: #7a5a24;
+  --ts-on-bg: linear-gradient(180deg, #f1d79f 0%, #dcb977 55%, #c9a15a 100%);
+  --ts-on-shadow: inset 0 1px 0 rgba(255, 250, 232, 0.62), 0 2px 6px -3px rgba(96, 68, 26, 0.45);
+}
+
+/* --------------------------------------------------------- layout glue */
+/* Overview · Settings: the switch sits immediately left of the status pill. */
+html[data-csp-theme] .masthead-side {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+html[data-csp-theme] .page-head .head-side {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+/* Daily: pill stays rightmost on the first row, shortcut hints on the second;
+   the switch joins the pill row without adding vertical height. */
+html[data-csp-theme] .head-side:has(.head-keys) {
+  display: grid;
+  grid-template-columns: auto auto;
+  grid-template-areas: "theme pill" "keys keys";
+  align-items: center;
+  justify-items: end;
+  gap: 7px 10px;
+  padding-top: 2px;
+}
+html[data-csp-theme] .head-side:has(.head-keys) > .conn-pill { grid-area: pill; }
+html[data-csp-theme] .head-side:has(.head-keys) > .head-keys { grid-area: keys; }
+html[data-csp-theme] .head-side:has(.head-keys) > .csp-theme-switch { grid-area: theme; margin-right: 2px; }
+
+/* Independent: environment row stays first, switch sits left of the state pill. */
+html[data-csp-theme] .head-status {
+  display: grid;
+  grid-template-columns: auto auto;
+  grid-template-areas: "env env" "theme pill";
+  align-items: center;
+  justify-items: end;
+  gap: 8px 10px;
+}
+html[data-csp-theme] .head-status > .env-row { grid-area: env; }
+html[data-csp-theme] .head-status > .state-pill { grid-area: pill; }
+html[data-csp-theme] .head-status > .csp-theme-switch { grid-area: theme; margin-right: 2px; }
+
+/* Logs / Gacha: joins the existing right-hand action cluster. */
+html[data-csp-theme] .head-actions > .csp-theme-switch { margin-right: 4px; }
+html[data-csp-theme] .gacha-actions > .csp-theme-switch { margin-right: 3px; }
+
+@media (max-width: 1180px) {
+  .csp-theme-btn { padding: 0 8px; gap: 0; }
+  .csp-theme-btn .csp-theme-label {
+    position: absolute;
+    width: 1px; height: 1px;
+    margin: -1px; padding: 0; border: 0;
+    overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap;
+  }
+}
+
+@media (max-width: 760px) {
+  html[data-csp-theme] .head-status,
+  html[data-csp-theme] .head-side:has(.head-keys) {
+    display: flex;
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 8px 10px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .csp-theme-btn { transition: none; }
+}

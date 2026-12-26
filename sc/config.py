@@ -4,6 +4,8 @@ from __future__ import annotations
 import json
 import os
 
+from sc.ui_backdrop import BACKDROP_DEFAULTS
+
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PATH = os.path.join(ROOT, "config.json")
 
@@ -63,7 +65,9 @@ DEFAULTS = {
     "launch": {"launcher_exe": "", "extra_args": ""},
     "shots": {"auto_cleanup": True, "keep_days": 7, "mask_uid": True},
     "ui": {"preview": True, "preview_ms": 1200, "auto_minimize": True,
-           "language": "auto"},
+           "language": "auto", **BACKDROP_DEFAULTS,
+           # Daylight / Moonlit Salon web appearance: "dark" (default) or "light".
+           "theme": "dark"},
     # Gathering-route presets selected in the Independent page: {route_id: bool}.
     "routes": {},
     "safety": {"dry": False},

@@ -1,0 +1,532 @@
+<!doctype html>
+<html lang="zh-CN" data-ready="0" data-bridge="connecting">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark light">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'none'; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'none'">
+  <meta name="description" content="Convenient Silver Palace preferences: interface, launcher, screenshots, and local storage.">
+  <title>设置 · Silver Palace</title>
+  <link rel="stylesheet" href="settings.css">
+  <link rel="stylesheet" href="backdrop.css">
+  <!-- Daylight Salon / Moonlit Salon shared appearance layer (local only; additive) -->
+  <link rel="stylesheet" href="csp_theme.css">
+  <link rel="stylesheet" href="csp_theme_light_settings.css">
+  <script src="csp_theme.js"></script>
+</head>
+<body>
+  <svg class="icon-sprite" aria-hidden="true" focusable="false">
+    <symbol id="i-orbit" viewBox="0 0 40 40">
+      <circle cx="20" cy="20" r="16.5" fill="none" stroke="currentColor" stroke-width="1"/>
+      <circle cx="20" cy="20" r="11.2" fill="none" stroke="currentColor" stroke-width=".8" opacity=".55"/>
+      <path d="M20 7.6c.8 6.7 4.9 10.8 11.6 11.6-6.7.8-10.8 4.9-11.6 11.6-.8-6.7-4.9-10.8-11.6-11.6 6.7-.8 10.8-4.9 11.6-11.6Z" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linejoin="round"/>
+      <circle cx="20" cy="19.2" r="1.7" fill="currentColor"/>
+    </symbol>
+    <symbol id="i-language" viewBox="0 0 24 24">
+      <circle cx="12" cy="12" r="8.6"/>
+      <path d="M3.6 12h16.8M12 3.4c2.3 2.4 3.4 5.3 3.4 8.6s-1.1 6.2-3.4 8.6c-2.3-2.4-3.4-5.3-3.4-8.6s1.1-6.2 3.4-8.6Z"/>
+    </symbol>
+    <symbol id="i-window" viewBox="0 0 24 24">
+      <rect x="3.2" y="4.5" width="17.6" height="15" rx="3"/>
+      <path d="M3.2 9h17.6M7 15.5h4.2"/>
+    </symbol>
+    <symbol id="i-gauge" viewBox="0 0 24 24">
+      <circle cx="12" cy="12" r="8.5"/>
+      <path d="M12 7.2v5.1l3.2 1.9"/>
+    </symbol>
+    <symbol id="i-power" viewBox="0 0 24 24">
+      <path d="M12 3.2v8.6"/>
+      <path d="M6.7 6.7a8 8 0 1 0 10.6 0"/>
+    </symbol>
+    <symbol id="i-folder" viewBox="0 0 24 24">
+      <path d="M3.4 7.6a2.1 2.1 0 0 1 2.1-2.1h4l2.2 2.6h6.8a2.1 2.1 0 0 1 2.1 2.1v7.5a2.1 2.1 0 0 1-2.1 2.1H5.5a2.1 2.1 0 0 1-2.1-2.1V7.6Z"/>
+    </symbol>
+    <symbol id="i-chevron-down" viewBox="0 0 24 24">
+      <path d="m6.5 9.3 5.5 5.4 5.5-5.4"/>
+    </symbol>
+    <symbol id="i-camera" viewBox="0 0 24 24">
+      <path d="M4.2 8.2h3l1.4-2.3h6.8l1.4 2.3h3a1.6 1.6 0 0 1 1.6 1.6v7.7a1.6 1.6 0 0 1-1.6 1.6H4.2a1.6 1.6 0 0 1-1.6-1.6v-7.7a1.6 1.6 0 0 1 1.6-1.6Z"/>
+      <circle cx="12" cy="13.1" r="3.2"/>
+    </symbol>
+    <symbol id="i-shield" viewBox="0 0 24 24">
+      <path d="M12 3.2 5 6v5.3c0 4.2 2.8 7.8 7 9.1 4.2-1.3 7-4.9 7-9.1V6l-7-2.8Z"/>
+      <path d="m8.8 11.9 2.2 2.2 4.3-4.4"/>
+    </symbol>
+    <symbol id="i-hard-drive" viewBox="0 0 24 24">
+      <rect x="3.2" y="5" width="17.6" height="14" rx="2.8"/>
+      <path d="M3.2 14h17.6M7 17h.01M10.4 17h.01"/>
+    </symbol>
+    <symbol id="i-file-text" viewBox="0 0 24 24">
+      <path d="M6.2 3.5h7.4l4.3 4.3v11.3a1.4 1.4 0 0 1-1.4 1.4H6.2a1.4 1.4 0 0 1-1.4-1.4V4.9a1.4 1.4 0 0 1 1.4-1.4Z"/>
+      <path d="M13.4 3.7v4.4h4.3M8.2 12h7.2M8.2 15.6h5.2"/>
+    </symbol>
+    <symbol id="i-layers" viewBox="0 0 24 24">
+      <path d="m12 3.5 8.4 4.3L12 12.1 3.6 7.8 12 3.5Z"/>
+      <path d="m3.9 11.9 8.1 4.2 8.1-4.2M3.9 15.7l8.1 4.2 8.1-4.2"/>
+    </symbol>
+    <symbol id="i-arrow-up-right" viewBox="0 0 24 24">
+      <path d="M7.2 16.8 16.8 7.2M8.5 7.2h8.3v8.3"/>
+    </symbol>
+    <symbol id="i-check" viewBox="0 0 24 24">
+      <path d="m5 12.6 4.4 4.4L19 7.4"/>
+    </symbol>
+    <symbol id="i-undo" viewBox="0 0 24 24">
+      <path d="M8.2 5.4 4 9.6l4.2 4.2"/>
+      <path d="M4.4 9.6h9.1a6.3 6.3 0 0 1 0 12.6H9.8"/>
+    </symbol>
+    <symbol id="i-eraser" viewBox="0 0 24 24">
+      <path d="m4.3 14.2 8.9-9a1.6 1.6 0 0 1 2.3 0l3.9 3.9a1.6 1.6 0 0 1 0 2.3l-8.9 9H7.2l-2.9-3.9a1.6 1.6 0 0 1 0-2.3Z"/>
+      <path d="m9.5 8.9 5.6 5.6M11.2 20.4h8.5"/>
+    </symbol>
+    <symbol id="i-info" viewBox="0 0 24 24">
+      <circle cx="12" cy="12" r="8.6"/>
+      <path d="M12 10.9v5.2M12 7.7h.01"/>
+    </symbol>
+    <symbol id="i-alert" viewBox="0 0 24 24">
+      <circle cx="12" cy="12" r="8.6"/>
+      <path d="M12 7.5v5.4M12 16.3h.01"/>
+    </symbol>
+  </svg>
+
+  <div class="ambient" aria-hidden="true">
+    <span class="ambient-moon"></span>
+    <span class="ambient-rule"></span>
+  </div>
+
+  <a class="skip-link" href="#settingsForm" data-i18n="跳到设置内容">跳到设置内容</a>
+
+  <div class="salon">
+    <header class="page-head">
+      <div class="title-block">
+        <h1 id="pageTitle" data-i18n="设置">设置</h1>
+      </div>
+      <div class="head-side">
+        <div id="bridgePill" class="pill connecting" role="status" aria-live="polite">
+          <i class="dot" aria-hidden="true"></i>
+          <span id="pillText" data-i18n="连接中…">连接中…</span>
+        </div>
+      </div>
+    </header>
+
+    <main id="main" class="settings-shell">
+      <aside class="rail" aria-labelledby="railCaption">
+        <p class="rail-caption" id="railCaption"><span class="rail-caption-rule" aria-hidden="true"></span><span data-i18n="设置目录">设置目录</span></p>
+        <nav class="rail-nav" aria-label="设置分区导航" data-i18n-aria-label="设置分区导航">
+          <a class="rail-link is-active" href="#section-general" data-target="section-general" aria-current="location">
+            <span class="rail-no" aria-hidden="true">01</span>
+            <span class="rail-name" data-i18n="常规">常规</span>
+          </a>
+          <a class="rail-link" href="#section-launch" data-target="section-launch">
+            <span class="rail-no" aria-hidden="true">02</span>
+            <span class="rail-name" data-i18n="游戏启动">游戏启动</span>
+          </a>
+          <a class="rail-link" href="#section-capture" data-target="section-capture">
+            <span class="rail-no" aria-hidden="true">03</span>
+            <span class="rail-name" data-i18n="截图与隐私">截图与隐私</span>
+          </a>
+          <a class="rail-link" href="#section-storage" data-target="section-storage">
+            <span class="rail-no" aria-hidden="true">04</span>
+            <span class="rail-name" data-i18n="本地存储">本地存储</span>
+          </a>
+          <a class="rail-link" href="#section-appearance" data-target="section-appearance">
+            <span class="rail-no" aria-hidden="true">05</span>
+            <span class="rail-name" data-bg-i18n="navLabel">界面外观</span>
+          </a>
+        </nav>
+
+        <section class="summary-card" aria-labelledby="summaryTitle">
+          <div class="summary-head">
+            <span class="summary-ornament" aria-hidden="true"></span>
+            <h2 id="summaryTitle" data-i18n="当前生效">当前生效</h2>
+          </div>
+          <dl class="summary-list">
+            <div class="summary-row">
+              <dt data-i18n="界面语言">界面语言</dt>
+              <dd id="summaryLanguage">—</dd>
+            </div>
+            <div class="summary-row">
+              <dt data-i18n="截图保留">截图保留</dt>
+              <dd id="summaryRetention">—</dd>
+            </div>
+            <div class="summary-row">
+              <dt data-i18n="UID 遮挡">UID 遮挡</dt>
+              <dd id="summaryMask">—</dd>
+            </div>
+          </dl>
+        </section>
+      </aside>
+
+      <form id="settingsForm" class="content" novalidate autocomplete="off" aria-labelledby="pageTitle" tabindex="-1">
+        <fieldset id="fields" class="fields" disabled>
+          <legend class="sr-only" data-i18n="设置内容">设置内容</legend>
+
+          <section class="section" id="section-general" aria-labelledby="title-general">
+            <header class="section-head">
+              <span class="section-index" aria-hidden="true">01</span>
+              <div class="section-heading">
+                <h2 id="title-general" data-i18n="常规">常规</h2>
+              </div>
+            </header>
+            <div class="card settings-card">
+              <div class="setting-row">
+                <div class="setting-copy">
+                  <div class="setting-title-line">
+                    <label class="setting-title" for="language" data-i18n="界面语言">界面语言</label>
+                    <span class="badge badge-restart"><svg class="icon icon-xs" aria-hidden="true"><use href="#i-gauge"></use></svg><span data-i18n="重启后生效">重启后生效</span></span>
+                  </div>
+                  <p class="setting-desc" id="langHelp" data-i18n="CSP 界面文字，不会更改游戏内语言。">CSP 界面文字，不会更改游戏内语言。</p>
+                </div>
+                <div class="setting-control control-select">
+                  <div class="select-wrap">
+                    <select id="language" name="language" class="select" aria-describedby="langHelp">
+                      <option value="auto" data-i18n="跟随系统">跟随系统</option>
+                      <option value="zh" data-i18n="简体中文">简体中文</option>
+                      <option value="en" data-i18n="English">English</option>
+                    </select>
+                    <svg class="icon select-chevron" aria-hidden="true"><use href="#i-chevron-down"></use></svg>
+                  </div>
+                  <p class="control-note" id="runtimeInline"></p>
+                </div>
+              </div>
+
+              <div class="setting-row">
+                <div class="setting-copy">
+                  <div class="setting-title-line">
+                    <span class="setting-title" id="minimizeTitle" data-i18n="任务运行时自动最小化">任务运行时自动最小化</span>
+                  </div>
+                </div>
+                <div class="setting-control">
+                  <label class="switch-wrap" for="autoMinimize">
+                    <input class="switch-input" type="checkbox" id="autoMinimize" name="auto_minimize" checked aria-labelledby="minimizeTitle minimizeState">
+                    <span class="switch-track" aria-hidden="true"><span class="switch-knob"></span></span>
+                    <span class="switch-state" id="minimizeState">—</span>
+                  </label>
+                </div>
+              </div>
+
+              <div class="setting-row">
+                <div class="setting-copy">
+                  <div class="setting-title-line">
+                    <label class="setting-title" for="previewMs" data-i18n="预览刷新间隔">预览刷新间隔</label>
+                  </div>
+                  <p class="setting-desc" id="previewHelp" data-i18n="概览实时画面的刷新频率；过短会增加占用。保存后立即生效。">概览实时画面的刷新频率；过短会增加占用。保存后立即生效。</p>
+                </div>
+                <div class="setting-control control-input">
+                  <div class="unit-input">
+                    <input class="input input-number" id="previewMs" name="preview_ms" type="text" inputmode="numeric" value="1200" autocomplete="off" spellcheck="false" aria-describedby="previewHelp previewError">
+                    <span class="unit" aria-hidden="true">ms</span>
+                  </div>
+                  <p class="field-error" id="previewError" role="alert" hidden></p>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <section class="section" id="section-launch" aria-labelledby="title-launch">
+            <header class="section-head">
+              <span class="section-index" aria-hidden="true">02</span>
+              <div class="section-heading">
+                <h2 id="title-launch" data-i18n="游戏启动">游戏启动</h2>
+              </div>
+            </header>
+            <div class="card settings-card launch-card">
+              <div class="field-block">
+                <div class="field-head">
+                  <label class="field-label" for="launcherPath" data-i18n="启动器可执行文件">启动器可执行文件</label>
+                  <span class="badge badge-quiet" data-i18n="可选">可选</span>
+                </div>
+                <div class="path-row">
+                  <div class="input-shell">
+                    <svg class="icon input-leading" aria-hidden="true"><use href="#i-folder"></use></svg>
+                    <input class="input input-path mono" id="launcherPath" name="launcher_exe" type="text" value="" autocomplete="off" spellcheck="false" placeholder="留空则自动检测；或选择 SilverPalaceLauncherGlobal.exe" data-i18n-placeholder="留空则自动检测；或选择 SilverPalaceLauncherGlobal.exe" aria-describedby="launcherError">
+                  </div>
+                  <button class="btn btn-secondary btn-browse" type="button" id="browseLauncher">
+                    <svg class="icon" aria-hidden="true"><use href="#i-folder"></use></svg>
+                    <span data-i18n="浏览…">浏览…</span>
+                  </button>
+                </div>
+                <p class="field-error" id="launcherError" role="alert" hidden></p>
+              </div>
+
+              <div class="field-block field-block-args">
+                <div class="field-head">
+                  <label class="field-label" for="launchArgs" data-i18n="附加启动参数">附加启动参数</label>
+                  <span class="badge badge-quiet" data-i18n="可选">可选</span>
+                </div>
+                <div class="input-shell">
+                  <svg class="icon input-leading" aria-hidden="true"><use href="#i-layers"></use></svg>
+                  <input class="input mono" id="launchArgs" name="extra_args" type="text" value="" autocomplete="off" spellcheck="false" placeholder="命令行参数（一般留空）" data-i18n-placeholder="命令行参数（一般留空）" aria-describedby="launcherArgsError">
+                </div>
+                <p class="field-error" id="launcherArgsError" role="alert" hidden></p>
+              </div>
+
+              <div class="launch-strip">
+                <div class="launch-note">
+                  <span class="note-mark" aria-hidden="true"><svg class="icon" aria-hidden="true"><use href="#i-shield"></use></svg></span>
+                  <p data-i18n="游戏窗口与登录由启动器处理；游戏与 CSP 都需要管理员权限。按 F8 可随时停止当前任务。">游戏窗口与登录由启动器处理；游戏与 CSP 都需要管理员权限。按 F8 可随时停止当前任务。</p>
+                </div>
+                <button class="btn btn-secondary btn-launch" type="button" id="launchNow">
+                  <svg class="icon" aria-hidden="true"><use href="#i-power"></use></svg>
+                  <span data-i18n="立即启动游戏">立即启动游戏</span>
+                </button>
+              </div>
+            </div>
+          </section>
+
+          <section class="section" id="section-capture" aria-labelledby="title-capture">
+            <header class="section-head">
+              <span class="section-index" aria-hidden="true">03</span>
+              <div class="section-heading">
+                <h2 id="title-capture" data-i18n="截图与隐私">截图与隐私</h2>
+              </div>
+            </header>
+            <div class="card settings-card">
+              <div class="setting-row">
+                <div class="setting-copy">
+                  <div class="setting-title-line">
+                    <span class="setting-title" id="cleanupTitle" data-i18n="自动清理旧截图">自动清理旧截图</span>
+                  </div>
+                  <p class="setting-desc" id="cleanupHelp" data-i18n="按保留天数清理 CSP 生成的旧截图；手动放入或文档用图不会删除。">按保留天数清理 CSP 生成的旧截图；手动放入或文档用图不会删除。</p>
+                </div>
+                <div class="setting-control control-stack">
+                  <div class="cleanup-controls">
+                    <label class="switch-wrap" for="autoCleanup">
+                      <input class="switch-input" type="checkbox" id="autoCleanup" name="auto_cleanup" checked aria-labelledby="cleanupTitle cleanupState" aria-describedby="cleanupHelp">
+                      <span class="switch-track" aria-hidden="true"><span class="switch-knob"></span></span>
+                      <span class="switch-state" id="cleanupState">—</span>
+                    </label>
+                    <span class="control-divider" aria-hidden="true"></span>
+                    <div class="keep-field" id="keepField">
+                      <label for="keepDays" data-i18n="保留最近">保留最近</label>
+                      <input class="input input-days" id="keepDays" name="keep_days" type="text" inputmode="numeric" value="7" autocomplete="off" spellcheck="false" aria-label="截图保留天数（1–90 天）" data-i18n-aria-label="截图保留天数（1–90 天）" aria-describedby="cleanupHelp keepDaysError">
+                      <span class="unit-inline" data-i18n="天">天</span>
+                    </div>
+                  </div>
+                  <p class="field-error" id="keepDaysError" role="alert" hidden></p>
+                </div>
+              </div>
+
+              <div class="setting-row">
+                <div class="setting-copy">
+                  <div class="setting-title-line">
+                    <span class="setting-title" id="maskTitle" data-i18n="遮挡 UID 与延迟">遮挡 UID 与延迟</span>
+                  </div>
+                  <p class="setting-desc" id="maskHelp" data-i18n="保存截图时遮住左下角 UID / 延迟条带；日志与报告仍可能包含角色名或界面文字。">保存截图时遮住左下角 UID / 延迟条带；日志与报告仍可能包含角色名或界面文字。</p>
+                </div>
+                <div class="setting-control">
+                  <label class="switch-wrap" for="maskUid">
+                    <input class="switch-input" type="checkbox" id="maskUid" name="mask_uid" checked aria-labelledby="maskTitle maskState" aria-describedby="maskHelp">
+                    <span class="switch-track" aria-hidden="true"><span class="switch-knob"></span></span>
+                    <span class="switch-state" id="maskState">—</span>
+                  </label>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <section class="section" id="section-storage" aria-labelledby="title-storage">
+            <header class="section-head">
+              <span class="section-index" aria-hidden="true">04</span>
+              <div class="section-heading">
+                <h2 id="title-storage" data-i18n="本地存储">本地存储</h2>
+              </div>
+            </header>
+            <div class="card storage-card">
+
+              <div class="root-path-row">
+                <div class="root-path-copy">
+                  <span class="path-kicker" data-i18n="项目目录">项目目录</span>
+                  <code class="path-code" id="rootPath">—</code>
+                </div>
+                <button class="btn btn-secondary btn-open-root" type="button" data-open-dir="root">
+                  <svg class="icon" aria-hidden="true"><use href="#i-folder"></use></svg>
+                  <span data-i18n="打开项目目录">打开项目目录</span>
+                </button>
+              </div>
+
+              <div class="path-grid">
+                <article class="path-tile">
+                  <div class="tile-top">
+                    <span class="tile-icon" aria-hidden="true"><svg class="icon" aria-hidden="true"><use href="#i-camera"></use></svg></span>
+                    <code class="tile-kind">shots\</code>
+                  </div>
+                  <h4 data-i18n="截图">截图</h4>
+                  <button class="link-btn" type="button" data-open-dir="shots" aria-label="打开截图目录" data-i18n-aria-label="打开截图目录">
+                    <span data-i18n="打开目录">打开目录</span>
+                    <svg class="icon icon-xs" aria-hidden="true"><use href="#i-arrow-up-right"></use></svg>
+                  </button>
+                </article>
+                <article class="path-tile">
+                  <div class="tile-top">
+                    <span class="tile-icon" aria-hidden="true"><svg class="icon" aria-hidden="true"><use href="#i-file-text"></use></svg></span>
+                    <code class="tile-kind">logs\</code>
+                  </div>
+                  <h4 data-i18n="日志与报告">日志与报告</h4>
+                  <button class="link-btn" type="button" data-open-dir="logs" aria-label="打开日志目录" data-i18n-aria-label="打开日志目录">
+                    <span data-i18n="打开目录">打开目录</span>
+                    <svg class="icon icon-xs" aria-hidden="true"><use href="#i-arrow-up-right"></use></svg>
+                  </button>
+                </article>
+                <article class="path-tile">
+                  <div class="tile-top">
+                    <span class="tile-icon" aria-hidden="true"><svg class="icon" aria-hidden="true"><use href="#i-layers"></use></svg></span>
+                    <code class="tile-kind">templates\</code>
+                  </div>
+                  <h4 data-i18n="模板">模板</h4>
+                  <button class="link-btn" type="button" data-open-dir="templates" aria-label="打开模板目录" data-i18n-aria-label="打开模板目录">
+                    <span data-i18n="打开目录">打开目录</span>
+                    <svg class="icon icon-xs" aria-hidden="true"><use href="#i-arrow-up-right"></use></svg>
+                  </button>
+                </article>
+              </div>
+
+              <div class="storage-foot">
+                <p class="storage-foot-item">
+                  <svg class="icon icon-xs" aria-hidden="true"><use href="#i-file-text"></use></svg>
+                  <span data-i18n="配置保存在项目目录的 config.json。">配置保存在项目目录的 config.json。</span>
+                </p>
+                <p class="storage-foot-item">
+                  <kbd class="keycap">F8</kbd>
+                  <span data-i18n="全局停止当前任务">全局停止当前任务</span>
+                </p>
+              </div>
+            </div>
+          </section>
+          <section class="section backdrop-section" id="section-appearance" aria-labelledby="title-appearance">
+            <header class="section-head">
+              <span class="section-index" aria-hidden="true">05</span>
+              <div class="section-heading">
+                <h2 id="title-appearance" data-bg-i18n="sectionTitle">界面外观</h2>
+                <p data-bg-i18n="sectionSub">本机底层图片、透明度与随主题变化的遮罩</p>
+              </div>
+            </header>
+            <div class="card settings-card backdrop-card">
+              <div class="bg-preview-row">
+                <figure class="bg-thumb" id="bgThumbWrap" data-state="empty">
+                  <img id="bgThumb" alt="" hidden draggable="false" data-bg-alt="imageAlt">
+                  <span class="bg-thumb-empty" id="bgThumbEmpty" aria-hidden="true"><svg class="icon" aria-hidden="true"><use href="#i-layers"></use></svg></span>
+                </figure>
+                <div class="bg-preview-copy">
+                  <span class="bg-kicker" id="bgKicker" data-bg-i18n="previewKicker">实时预览</span>
+                  <strong id="bgCurrentName" data-bg-i18n="defaultName">月夜银厅（默认）</strong>
+                  <p id="bgCurrentMeta" data-bg-i18n="defaultMeta">未启用底层图片，界面保持原样。</p>
+                </div>
+                <span class="bg-badge" id="bgBadge" data-tone="default" data-bg-i18n="badgeDefault">默认主题</span>
+              </div>
+
+              <div class="bg-field">
+                <label for="bgImagePath" data-bg-i18n="fieldImage">本机图片</label>
+                <div class="bg-path-row">
+                  <input class="input mono" id="bgImagePath" name="background_image" type="text" maxlength="4096" autocomplete="off" spellcheck="false" placeholder="粘贴本机图片的绝对路径，例如 D:\Pictures\background.png" data-bg-placeholder="placeholder" aria-describedby="bgPathHelp bgError">
+                  <button class="btn btn-secondary btn-browse" id="bgBrowse" type="button" data-bg-i18n="browse">浏览…</button>
+                  <button class="btn btn-ghost" id="bgClear" type="button" data-bg-i18n="clear">清除背景</button>
+                </div>
+                <p class="bg-help" id="bgPathHelp" data-bg-i18n="help">只从本机读取 PNG、JPG、JPEG、WebP 或 BMP；不上传、不写日志。拖动滑块可实时预览，点击“保存外观”后持久化，重启后仍然生效。</p>
+              </div>
+
+              <div class="bg-grid">
+                <div class="bg-field">
+                  <div class="bg-slider-head">
+                    <label for="bgOpacity" data-bg-i18n="opacity">背景图不透明度</label>
+                    <output class="bg-output" id="bgOpacityValue" for="bgOpacity">90%</output>
+                  </div>
+                  <input class="bg-range" id="bgOpacity" name="background_opacity_percent" type="range" min="0" max="100" step="1" value="90" aria-describedby="bgOpacityHint">
+                  <p class="bg-hint" id="bgOpacityHint" data-bg-i18n="opacityDesc">0% 完全透明，100% 完全不透；默认 90%，与 SRA 的默认观感相近。</p>
+                </div>
+                <div class="bg-field">
+                  <div class="bg-slider-head">
+                    <label for="bgPanelOpacity" data-bg-i18n="panelOpacity">面板 / 控制卡不透明度</label>
+                    <output class="bg-output" id="bgPanelValue" for="bgPanelOpacity">90%</output>
+                  </div>
+                  <input class="bg-range" id="bgPanelOpacity" name="panel_opacity_percent" type="range" min="0" max="100" step="1" value="90" aria-describedby="bgPanelHint">
+                  <p class="bg-hint" id="bgPanelHint" data-bg-i18n="panelDesc">只调面板表面，不淡化文字；默认 90%，既透出底图又保持卡片可读。</p>
+                </div>
+                <div class="bg-field">
+                  <div class="bg-slider-head">
+                    <label for="bgScrim" data-bg-i18n="scrim">主题遮罩强度</label>
+                    <output class="bg-output" id="bgScrimValue" for="bgScrim">45%</output>
+                  </div>
+                  <input class="bg-range" id="bgScrim" name="scrim_opacity_percent" type="range" min="0" max="100" step="1" value="45" aria-describedby="bgScrimHint">
+                  <p class="bg-hint" id="bgScrimHint" data-bg-i18n="scrimDesc">遮罩颜色由当前主题决定：黑夜主题叠暗色，白天主题叠亮色，强度 0–100%。</p>
+                </div>
+              </div>
+
+              <div class="bg-layout-row">
+                <div class="bg-field">
+                  <label for="bgFit" data-bg-i18n="fit">铺放方式</label>
+                  <select class="select bg-select" id="bgFit" name="background_fit">
+                    <option value="cover" data-bg-i18n="fitCover">铺满窗口（cover）</option>
+                    <option value="contain" data-bg-i18n="fitContain">完整显示（contain）</option>
+                  </select>
+                </div>
+                <div class="bg-field">
+                  <label for="bgPosition" data-bg-i18n="position">对齐位置</label>
+                  <select class="select bg-select" id="bgPosition" name="background_position">
+                    <option value="center" data-bg-i18n="posCenter">居中</option>
+                    <option value="top" data-bg-i18n="posTop">顶部</option>
+                    <option value="bottom" data-bg-i18n="posBottom">底部</option>
+                    <option value="left" data-bg-i18n="posLeft">左侧</option>
+                    <option value="right" data-bg-i18n="posRight">右侧</option>
+                  </select>
+                </div>
+              </div>
+
+              <p class="field-error bg-error" id="bgError" role="alert" hidden></p>
+              <p class="bg-status" id="bgStatus" role="status" aria-live="polite" data-tone="info" data-bg-i18n="statusLoading">正在读取外观设置…</p>
+              <div class="bg-actions">
+                <button class="btn btn-ghost" id="bgRevert" type="button" disabled data-bg-i18n="revert">还原为已保存</button>
+                <button class="btn btn-secondary" id="bgDefaults" type="button" disabled data-bg-i18n="defaults">填入默认值</button>
+                <button class="btn btn-gold" id="bgSave" type="button" disabled aria-busy="false" data-bg-i18n="save">保存外观</button>
+              </div>
+            </div>
+          </section>
+
+        </fieldset>
+
+        <div class="savebar" id="savebar" data-state="loading">
+          <div class="save-status" role="status" aria-live="polite" aria-atomic="true">
+            <span class="status-orb" aria-hidden="true"></span>
+            <div class="status-copy">
+              <p class="status-title" id="saveStateTitle" data-i18n="正在读取本地配置…">正在读取本地配置…</p>
+              <p class="status-detail" id="saveStateDetail" hidden></p>
+            </div>
+          </div>
+          <div class="save-actions">
+            <button class="btn btn-ghost" type="button" id="resetChanges" disabled>
+              <svg class="icon icon-sm" aria-hidden="true"><use href="#i-undo"></use></svg>
+              <span data-i18n="放弃更改">放弃更改</span>
+            </button>
+            <button class="btn btn-gold btn-save" type="submit" id="saveChanges" disabled aria-keyshortcuts="Control+S">
+              <svg class="icon icon-sm" aria-hidden="true"><use href="#i-check"></use></svg>
+              <span id="saveLabel" data-i18n="保存更改">保存更改</span>
+              <kbd class="btn-kbd" aria-hidden="true">Ctrl S</kbd>
+            </button>
+          </div>
+        </div>
+      </form>
+    </main>
+  </div>
+
+  <dialog class="confirm-dialog" id="cleanupDialog" aria-labelledby="cleanupTitleDialog" aria-describedby="cleanupDesc cleanupDialogDetail">
+    <div class="dialog-body">
+      <div class="dialog-mark" aria-hidden="true"><svg class="icon" aria-hidden="true"><use href="#i-eraser"></use></svg></div>
+      <div class="dialog-copy">
+        <h2 id="cleanupTitleDialog" data-i18n="确认清理旧截图？">确认清理旧截图？</h2>
+        <p class="dialog-desc" id="cleanupDesc" data-i18n="保存截图设置后，CSP 会立即按新策略清理旧截图。此操作不可撤销。">保存截图设置后，CSP 会立即按新策略清理旧截图。此操作不可撤销。</p>
+        <p class="dialog-detail" id="cleanupDialogDetail"></p>
+      </div>
+    </div>
+    <div class="dialog-actions">
+      <button class="btn btn-secondary" type="button" id="dialogCancel" autofocus data-i18n="取消，暂不保存">取消，暂不保存</button>
+      <button class="btn btn-danger" type="button" id="dialogConfirm" data-i18n="确认清理并保存">确认清理并保存</button>
+    </div>
+  </dialog>
+
+  <div id="toast" class="toast" role="status" aria-live="polite" aria-atomic="true" hidden></div>
+
+  <script src="backdrop.js"></script>
+  <script src="qwebchannel.js"></script>
+  <script src="settings_bridge.js"></script>
+  <script src="settings.js"></script>
+</body>
+</html>

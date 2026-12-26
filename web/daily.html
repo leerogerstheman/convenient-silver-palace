@@ -1,0 +1,482 @@
+<!doctype html>
+<html lang="zh-CN" data-ready="0" data-bridge="connecting" data-language="zh">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark light">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'none'; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'none'">
+  <title>每日任务 · Silver Palace</title>
+  <link rel="stylesheet" href="daily.css">
+  <link rel="stylesheet" href="backdrop.css">
+  <script src="backdrop.js" defer></script>
+  <script src="qwebchannel.js" defer></script>
+  <script src="daily_bridge.js" defer></script>
+  <script src="daily.js" defer></script>
+  <!-- Daylight Salon / Moonlit Salon shared appearance layer (local only; additive) -->
+  <link rel="stylesheet" href="csp_theme.css">
+  <link rel="stylesheet" href="csp_theme_light_daily.css">
+  <script src="csp_theme.js"></script>
+</head>
+<body>
+  <svg class="sprite" aria-hidden="true" focusable="false" width="0" height="0">
+    <defs>
+      <symbol id="i-play" viewBox="0 0 24 24"><path d="M8 5.4v13.2L18.6 12 8 5.4Z" fill="currentColor"/></symbol>
+      <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2.8 12S6 6.2 12 6.2 21.2 12 21.2 12 18 17.8 12 17.8 2.8 12 2.8 12Z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><circle cx="12" cy="12" r="2.6" fill="none" stroke="currentColor" stroke-width="1.6"/></symbol>
+      <symbol id="i-stop" viewBox="0 0 24 24"><rect x="6.4" y="6.4" width="11.2" height="11.2" rx="2.2" fill="currentColor"/></symbol>
+      <symbol id="i-check" viewBox="0 0 12 12"><path d="m2.2 6.2 2.4 2.4 5.2-5.2" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+      <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.2" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M12 7.4v4.9l3.1 1.8" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+      <symbol id="i-mark" viewBox="0 0 40 40"><circle cx="20" cy="20" r="18" fill="none" stroke="currentColor" stroke-width="1" opacity=".5"/><circle cx="20" cy="20" r="14.2" fill="none" stroke="currentColor" stroke-width=".8" opacity=".32"/><path d="M20 5.8c.9 8.3 5.9 13.3 14.2 14.2-8.3.9-13.3 5.9-14.2 14.2C19.1 25.9 14.1 20.9 5.8 20 14.1 19.1 19.1 14.1 20 5.8Z" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linejoin="round"/><circle cx="20" cy="20" r="2.1" fill="currentColor"/></symbol>
+      <symbol id="i-warn" viewBox="0 0 24 24"><path d="M12 4.2 21 19.3H3L12 4.2Z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M12 9.6v4.6M12 16.6h.01" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></symbol>
+    </defs>
+  </svg>
+
+  <div class="salon" id="salon">
+    <header class="page-head">
+      <div class="title-block">
+        <h1 data-i18n="每日任务">每日任务</h1>
+      </div>
+      <div class="head-side">
+        <div id="bridgePill" class="conn-pill is-connecting" role="status"><i class="conn-dot" aria-hidden="true"></i><span id="pillText" data-i18n="连接中…">连接中…</span></div>
+        <div class="head-keys" aria-label="键盘快捷键">
+          <span class="key-pair"><kbd>F5</kbd><span data-i18n="开始">开始</span></span>
+          <span class="key-pair"><kbd>F6</kbd><span data-i18n="干跑">干跑</span></span>
+          <span class="key-pair"><kbd>F8</kbd><span data-i18n="停止">停止</span></span>
+        </div>
+      </div>
+    </header>
+
+    <main class="workspace">
+      <section class="command-deck" id="commandDeck" aria-labelledby="deckTitle">
+        <div class="deck-main">
+          <div class="deck-meta">
+            <span class="beacon" id="deckBeacon" aria-hidden="true"></span>
+            <span class="deck-state" id="deckState" data-i18n="正在载入">正在载入</span>
+            <span class="deck-rule" aria-hidden="true"></span>
+          </div>
+          <div class="deck-readout" aria-live="polite">
+            <span class="deck-num" id="deckNum">··</span>
+            <span class="deck-denom" id="deckDenom" hidden></span>
+            <div class="deck-copy">
+              <strong id="deckTitle" data-i18n="读取今日编排">读取今日编排</strong>
+              <span id="deckSub"></span>
+            </div>
+          </div>
+        </div>
+        <div class="deck-actions" role="group" aria-label="运行操作">
+          <button type="button" id="btnRun" class="btn btn-primary btn-run" disabled>
+            <svg class="ui-icon" aria-hidden="true"><use href="#i-play"></use></svg>
+            <span class="btn-label" data-i18n="开始每日任务">开始每日任务</span><kbd>F5</kbd>
+          </button>
+          <button type="button" id="btnDry" class="btn btn-secondary btn-dry" disabled>
+            <svg class="ui-icon" aria-hidden="true"><use href="#i-eye"></use></svg>
+            <span class="btn-label" data-i18n="干跑分析">干跑分析</span><kbd>F6</kbd>
+          </button>
+          <button type="button" id="btnStop" class="btn btn-danger" disabled>
+            <svg class="ui-icon" aria-hidden="true"><use href="#i-stop"></use></svg>
+            <span class="btn-label" id="btnStopText" data-i18n="停止">停止</span><kbd>F8</kbd>
+          </button>
+        </div>
+        <div class="deck-foot">
+          <div class="deck-progress-head">
+            <span class="deck-focus" id="deckFocus">正在连接本地界面…</span>
+            <span class="deck-ratio" id="deckRatio">0 / 0</span>
+          </div>
+          <progress class="deck-progress" id="deckProgress" max="1" value="0" aria-label="每日任务执行进度"></progress>
+        </div>
+      </section>
+
+      <div class="columns">
+        <section class="flow-sheet" aria-labelledby="flowHeading">
+          <header class="flow-head">
+            <div class="flow-heading">
+              <span class="flow-sigil" aria-hidden="true">I</span>
+              <div class="flow-title">
+                <h2 id="flowHeading" data-i18n="今日流程">今日流程</h2>
+              </div>
+            </div>
+            <div class="flow-tools">
+              <span class="save-note" id="saveNote" role="status" aria-live="polite"></span>
+              <button type="button" id="btnAll" class="btn btn-quiet btn-small" disabled><span data-i18n="全选">全选</span></button>
+              <button type="button" id="btnNone" class="btn btn-quiet btn-small" disabled><span data-i18n="清空">清空</span></button>
+            </div>
+          </header>
+
+          <div class="plan-alert" id="planAlert" role="alert" hidden>
+            <svg class="alert-icon" aria-hidden="true"><use href="#i-warn"></use></svg>
+            <span id="planAlertText"></span>
+          </div>
+
+          <ol class="steps" id="steps">
+            <!-- 01 · Launch game -->
+            <li class="step" data-step="launch" id="step-launch">
+              <div class="step-rail" aria-hidden="true"><span class="step-num">01</span></div>
+              <div class="step-body">
+                <div class="step-head">
+                  <label class="check check--lead">
+                    <input type="checkbox" id="chkLaunch" disabled>
+                    <span class="box" aria-hidden="true"><svg class="tick"><use href="#i-check"></use></svg></span>
+                    <span class="step-name" data-i18n="启动游戏">启动游戏</span>
+                  </label>
+                  <span class="step-aside" data-i18n="已在世界时跳过">已在世界时跳过</span>
+                </div>
+              </div>
+            </li>
+
+            <!-- 02 · Auto dailies -->
+            <li class="step" data-step="auto" id="step-auto">
+              <div class="step-rail" aria-hidden="true"><span class="step-num">02</span></div>
+              <div class="step-body">
+                <div class="step-head">
+                  <label class="check check--lead">
+                    <input type="checkbox" id="chkAuto" disabled>
+                    <span class="box" aria-hidden="true"><svg class="tick"><use href="#i-check"></use></svg></span>
+                    <span class="step-name" data-i18n="自动日常">自动日常</span>
+                  </label>
+                </div>
+                <fieldset class="step-controls" id="fsAuto" disabled>
+                  <legend class="sr-only">自动日常选项</legend>
+
+                  <div class="subitem" id="subStamina">
+                    <div class="subitem-head">
+                      <label class="check check--sub">
+                        <input type="checkbox" id="chkStamina" disabled>
+                        <span class="box" aria-hidden="true"><svg class="tick"><use href="#i-check"></use></svg></span>
+                        <span class="sub-name" data-i18n="刷取体力">刷取体力</span>
+                      </label>
+                      <span class="sub-badge" id="staminaBadge">精力计划 · 1 条</span>
+                    </div>
+                    <fieldset class="plan-panel" id="fsStamina" disabled>
+                      <legend class="sr-only">精力计划</legend>
+                      <div class="plan-top">
+                        <p class="plan-summary" id="staminaSummary"></p>
+                        <span class="plan-cap" id="planCount">0 / 24</span>
+                      </div>
+                      <ol class="plan-list" id="planList" aria-label="精力计划条目，按执行顺序排列"></ol>
+                      <div class="plan-add-row">
+                        <span class="plan-tip" data-i18n="列表顺序即优先级；新条目会复制当前展开的条目。">列表顺序即优先级。</span>
+                        <button type="button" id="btnEntryAdd" class="btn btn-add" disabled><span aria-hidden="true">＋</span><span data-i18n="添加条目">添加条目</span></button>
+                      </div>
+                      <div class="plan-rules">
+                        <div class="field field--stepper">
+                          <label class="field-label" for="numReserve" data-i18n="保留精力">保留精力</label>
+                          <div class="stepper">
+                            <button type="button" class="stepper-btn" data-stepper="numReserve" data-step="-1" tabindex="-1" aria-label="减少保留精力" title="减少">−</button>
+                            <input type="number" id="numReserve" inputmode="numeric" min="0" max="240" step="1" value="0" disabled>
+                            <button type="button" class="stepper-btn" data-stepper="numReserve" data-step="1" tabindex="-1" aria-label="增加保留精力" title="增加">+</button>
+                          </div>
+                        </div>
+                        <div class="field">
+                          <label class="field-label" for="selOnShort" data-i18n="精力不足时">精力不足时</label>
+                          <div class="select-shell">
+                            <select id="selOnShort" disabled>
+                              <option value="stop" data-i18n="停止整个计划">停止整个计划</option>
+                              <option value="skip" data-i18n="跳过该条目">跳过该条目</option>
+                            </select>
+                          </div>
+                        </div>
+                        <div class="field">
+                          <label class="field-label" for="selOnFail" data-i18n="条目失败时">条目失败时</label>
+                          <div class="select-shell">
+                            <select id="selOnFail" disabled>
+                              <option value="stop" data-i18n="停止整个计划">停止整个计划</option>
+                              <option value="skip" data-i18n="跳过该条目">跳过该条目</option>
+                            </select>
+                          </div>
+                        </div>
+                        <div class="field field--toggle">
+                          <span class="field-label" data-i18n="战前设置">战前设置</span>
+                          <label class="check check--inline" title="对应配置 stamina.ensure_settings；默认关闭，沿用游戏当前设置。">
+                            <input type="checkbox" id="chkEnsure" disabled>
+                            <span class="box" aria-hidden="true"><svg class="tick"><use href="#i-check"></use></svg></span>
+                            <span data-i18n="开打前自检并开启简化模式与五项辅助">开打前自检并开启简化模式与五项辅助</span>
+                          </label>
+                        </div>
+                      </div>
+                    </fieldset>
+                  </div>
+
+                  <div class="subitem subitem--row" id="subVine">
+                    <div class="subitem-head">
+                      <label class="check check--sub">
+                        <input type="checkbox" id="chkVine" disabled>
+                        <span class="box" aria-hidden="true"><svg class="tick"><use href="#i-check"></use></svg></span>
+                        <span class="sub-name" data-i18n="红藤秘弈">红藤秘弈</span>
+                      </label>
+                    </div>
+                    <fieldset class="inline-fields" id="fsVine" disabled>
+                      <legend class="sr-only">红藤秘弈选项</legend>
+                      <div class="field">
+                        <label class="field-label" for="selVineRole" data-i18n="角色">角色</label>
+                        <div class="select-shell">
+                          <select id="selVineRole" title="自动在大厅切换到所选角色，并按角色机制调整出牌与商店策略" disabled></select>
+                        </div>
+                      </div>
+                      <div class="field field--stepper">
+                        <label class="field-label" for="numVineClaims" data-i18n="领奖次数">领奖次数</label>
+                        <div class="stepper">
+                          <button type="button" class="stepper-btn" data-stepper="numVineClaims" data-step="-1" tabindex="-1" aria-label="减少红藤领奖次数" title="减少">−</button>
+                          <input type="number" id="numVineClaims" inputmode="numeric" min="0" max="10" step="1" value="1" disabled>
+                          <span class="stepper-unit" data-i18n="次">次</span>
+                          <button type="button" class="stepper-btn" data-stepper="numVineClaims" data-step="1" tabindex="-1" aria-label="增加红藤领奖次数" title="增加">+</button>
+                        </div>
+                      </div>
+                    </fieldset>
+                  </div>
+
+                  <div class="subitem subitem--row" id="subCoffee">
+                    <div class="subitem-head">
+                      <label class="check check--sub">
+                        <input type="checkbox" id="chkCoffee" disabled>
+                        <span class="box" aria-hidden="true"><svg class="tick"><use href="#i-check"></use></svg></span>
+                        <span class="sub-name" data-i18n="咖啡工坊">咖啡工坊</span>
+                      </label>
+                    </div>
+                    <fieldset class="inline-fields" id="fsCoffee" disabled>
+                      <legend class="sr-only">咖啡工坊选项</legend>
+                      <div class="field field--stepper">
+                        <label class="field-label" for="numCoffeeClaims" data-i18n="领奖次数">领奖次数</label>
+                        <div class="stepper">
+                          <button type="button" class="stepper-btn" data-stepper="numCoffeeClaims" data-step="-1" tabindex="-1" aria-label="减少咖啡领奖次数" title="减少">−</button>
+                          <input type="number" id="numCoffeeClaims" inputmode="numeric" min="0" max="10" step="1" value="1" disabled>
+                          <span class="stepper-unit" data-i18n="次">次</span>
+                          <button type="button" class="stepper-btn" data-stepper="numCoffeeClaims" data-step="1" tabindex="-1" aria-label="增加咖啡领奖次数" title="增加">+</button>
+                        </div>
+                      </div>
+                    </fieldset>
+                  </div>
+                </fieldset>
+              </div>
+            </li>
+
+            <!-- 03 · Gift -->
+            <li class="step" data-step="gift" id="step-gift">
+              <div class="step-rail" aria-hidden="true"><span class="step-num">03</span></div>
+              <div class="step-body">
+                <div class="step-head">
+                  <label class="check check--lead">
+                    <input type="checkbox" id="chkGift" disabled>
+                    <span class="box" aria-hidden="true"><svg class="tick"><use href="#i-check"></use></svg></span>
+                    <span class="step-name" data-i18n="送礼">送礼</span>
+                  </label>
+                  <span class="step-aside" data-i18n="今日待办有送礼任务时送 1 次">今日待办有送礼任务时送 1 次</span>
+                </div>
+                <fieldset class="step-controls gift-fields" id="fsGift" disabled>
+                  <legend class="sr-only">送礼选项</legend>
+                  <div class="field field--grow">
+                    <label class="field-label" for="selGiftMode" data-i18n="礼物策略">礼物策略</label>
+                    <div class="select-shell">
+                      <select id="selGiftMode" disabled>
+                        <option value="lowest" data-i18n="最低默契（默认 ≤400）">最低默契（默认 ≤400）</option>
+                        <option value="prefer" data-i18n="优先指定礼物（找不到 → 最低默契）">优先指定礼物（找不到 → 最低默契）</option>
+                        <option value="only" data-i18n="只送指定礼物（找不到 → 跳过不送）">只送指定礼物（找不到 → 跳过不送）</option>
+                      </select>
+                    </div>
+                  </div>
+                  <div class="field field--grow field--wide">
+                    <label class="field-label" for="inpGiftPref"><span data-i18n="指定礼物">指定礼物</span><span class="field-hint" data-i18n="优先 / 只送模式生效">优先 / 只送模式生效</span></label>
+                    <input type="text" id="inpGiftPref" class="text-input" maxlength="80" autocomplete="off" spellcheck="false" placeholder="如 永生花束" disabled>
+                  </div>
+                </fieldset>
+              </div>
+            </li>
+
+            <!-- 04 · Rewards -->
+            <li class="step" data-step="reward" id="step-reward">
+              <div class="step-rail" aria-hidden="true"><span class="step-num">04</span></div>
+              <div class="step-body">
+                <div class="step-head">
+                  <label class="check check--lead">
+                    <input type="checkbox" id="chkReward" disabled>
+                    <span class="box" aria-hidden="true"><svg class="tick"><use href="#i-check"></use></svg></span>
+                    <span class="step-name" data-i18n="奖励领取">奖励领取</span>
+                  </label>
+                  <span class="step-aside" data-i18n="只领取，不点前往">只领取，不点前往</span>
+                </div>
+                <fieldset class="step-controls reward-options" id="fsReward" disabled>
+                  <legend class="sr-only">奖励领取选项</legend>
+                  <label class="option-tile">
+                    <input type="checkbox" id="chkEstate" disabled>
+                    <span class="box" aria-hidden="true"><svg class="tick"><use href="#i-check"></use></svg></span>
+                    <span class="option-copy"><span class="option-title" data-i18n="地产收益">地产收益</span><span class="option-sub" data-i18n="左上角「当前可领取」">左上角「当前可领取」</span></span>
+                  </label>
+                  <label class="option-tile">
+                    <input type="checkbox" id="chkRoaming" disabled>
+                    <span class="box" aria-hidden="true"><svg class="tick"><use href="#i-check"></use></svg></span>
+                    <span class="option-copy"><span class="option-title" data-i18n="城中漫游">城中漫游</span><span class="option-sub" data-i18n="F2 → 待办事项 → 城中漫游">F2 → 待办事项 → 城中漫游</span></span>
+                  </label>
+                </fieldset>
+              </div>
+            </li>
+
+            <!-- 05 · Hilbert Hotel -->
+            <li class="step" data-step="hotel" id="step-hotel">
+              <div class="step-rail" aria-hidden="true"><span class="step-num">05</span></div>
+              <div class="step-body">
+                <div class="step-head">
+                  <label class="check check--lead">
+                    <input type="checkbox" id="chkHotel" disabled>
+                    <span class="box" aria-hidden="true"><svg class="tick"><use href="#i-check"></use></svg></span>
+                    <span class="step-name" data-i18n="希尔伯特旅馆">希尔伯特旅馆</span>
+                  </label>
+                  <span class="step-aside" data-i18n="周上限 3000">周上限 3000</span>
+                </div>
+                <fieldset class="step-controls hotel-controls" id="fsHotel" disabled>
+                  <legend class="sr-only">希尔伯特旅馆选项</legend>
+                  <div class="tier-row">
+                    <span class="field-label tier-label" id="tierLabel" data-i18n="执行层级">执行层级</span>
+                    <div class="tier-options" role="group" aria-labelledby="tierLabel">
+                      <label class="tier-chip"><input type="checkbox" id="chkTier1" disabled><span class="box" aria-hidden="true"><svg class="tick"><use href="#i-check"></use></svg></span><span data-i18n="摩登时代">摩登时代</span></label>
+                      <label class="tier-chip"><input type="checkbox" id="chkTier2" disabled><span class="box" aria-hidden="true"><svg class="tick"><use href="#i-check"></use></svg></span><span data-i18n="窃语与秘辛">窃语与秘辛</span></label>
+                      <label class="tier-chip"><input type="checkbox" id="chkTier3" disabled><span class="box" aria-hidden="true"><svg class="tick"><use href="#i-check"></use></svg></span><span data-i18n="辉煌岁月">辉煌岁月</span></label>
+                    </div>
+                    <label class="check check--inline check--all"><input type="checkbox" id="chkHotelAll" disabled><span class="box" aria-hidden="true"><svg class="tick"><use href="#i-check"></use></svg></span><span data-i18n="全选">全选</span></label>
+                  </div>
+                  <div class="hotel-grid">
+                    <div class="field">
+                      <label class="field-label" for="selHotelDiff" data-i18n="难度">难度</label>
+                      <div class="select-shell">
+                        <select id="selHotelDiff" disabled>
+                          <option value="0" data-i18n="自动（最高可用）">自动（最高可用）</option>
+                          <option value="1" data-i18n="难度 I">难度 I</option>
+                          <option value="2" data-i18n="难度 II">难度 II</option>
+                          <option value="3" data-i18n="难度 III">难度 III</option>
+                          <option value="4" data-i18n="难度 IV">难度 IV</option>
+                        </select>
+                      </div>
+                    </div>
+                    <div class="field field--stepper">
+                      <label class="field-label" for="numHotelRooms" data-i18n="每次房间数">每次房间数</label>
+                      <div class="stepper">
+                        <button type="button" class="stepper-btn" data-stepper="numHotelRooms" data-step="-1" tabindex="-1" aria-label="减少每次房间数" title="减少">−</button>
+                        <input type="number" id="numHotelRooms" inputmode="numeric" min="1" max="12" step="1" value="1" disabled>
+                        <span class="stepper-unit" data-i18n="间">间</span>
+                        <button type="button" class="stepper-btn" data-stepper="numHotelRooms" data-step="1" tabindex="-1" aria-label="增加每次房间数" title="增加">+</button>
+                      </div>
+                    </div>
+                    <div class="field field--stepper">
+                      <label class="field-label" for="numHotelRuns" data-i18n="次数">次数</label>
+                      <div class="stepper">
+                        <button type="button" class="stepper-btn" data-stepper="numHotelRuns" data-step="-1" tabindex="-1" aria-label="减少旅馆次数" title="减少">−</button>
+                        <input type="number" id="numHotelRuns" inputmode="numeric" min="1" max="5" step="1" value="1" disabled>
+                        <span class="stepper-unit" data-i18n="次">次</span>
+                        <button type="button" class="stepper-btn" data-stepper="numHotelRuns" data-step="1" tabindex="-1" aria-label="增加旅馆次数" title="增加">+</button>
+                      </div>
+                    </div>
+                  </div>
+                  <div class="hotel-switches">
+                    <label class="check check--option"><input type="checkbox" id="chkHotelCap" disabled><span class="box" aria-hidden="true"><svg class="tick"><use href="#i-check"></use></svg></span><span data-i18n="周积分满 3000 即停">周积分满 3000 即停</span></label>
+                    <label class="check check--option" title="简化战斗中，按 2/3/4 号位循环按协战奇袭键；小怪先聚怪，BOSS 先破韧再增伤。"><input type="checkbox" id="chkHotelSupport" disabled><span class="box" aria-hidden="true"><svg class="tick"><use href="#i-check"></use></svg></span><span data-i18n="协战自动奇袭（2/3/4）">协战自动奇袭（2/3/4）</span></label>
+                  </div>
+                  <p class="inline-note" id="hotelModeNote"></p>
+                </fieldset>
+              </div>
+            </li>
+
+            <!-- 06 · Finish -->
+            <li class="step" data-step="end" id="step-end">
+              <div class="step-rail" aria-hidden="true"><span class="step-num">06</span></div>
+              <div class="step-body">
+                <div class="step-head">
+                  <label class="check check--lead">
+                    <input type="checkbox" id="chkEnd" disabled>
+                    <span class="box" aria-hidden="true"><svg class="tick"><use href="#i-check"></use></svg></span>
+                    <span class="step-name" data-i18n="结束">结束</span>
+                  </label>
+                  <span class="step-aside" data-i18n="流程收尾 · 可选动作">流程收尾 · 可选动作</span>
+                </div>
+                <fieldset class="step-controls end-options" id="fsEnd" disabled>
+                  <legend class="sr-only">结束选项</legend>
+                  <label class="check check--option"><input type="checkbox" id="chkCloseGame" disabled><span class="box" aria-hidden="true"><svg class="tick"><use href="#i-check"></use></svg></span><span data-i18n="关闭游戏">关闭游戏</span></label>
+                  <label class="check check--option"><input type="checkbox" id="chkCloseScript" disabled><span class="box" aria-hidden="true"><svg class="tick"><use href="#i-check"></use></svg></span><span data-i18n="关闭脚本（CSP）">关闭脚本（CSP）</span></label>
+                </fieldset>
+                <p class="inline-warning" id="endWarning" hidden></p>
+                <p class="inline-note" data-i18n="流程全部结束后的收尾动作；可单独选、同时选或都不选。关闭游戏先于关闭脚本执行。">关闭游戏先于关闭脚本执行。</p>
+              </div>
+            </li>
+          </ol>
+        </section>
+
+        <aside class="rail" aria-label="运行台账与辅助信息">
+          <section class="card ledger-card" aria-labelledby="ledgerHeading">
+            <header class="card-head">
+              <div class="card-heading">
+                <h2 id="ledgerHeading" data-i18n="预期与实际">预期与实际</h2>
+              </div>
+              <span class="mini-badge" id="ledgerBadge">0 项</span>
+            </header>
+            <div class="ledger" id="ledgerList" role="list" aria-label="执行结果明细"></div>
+            <div class="ledger-empty" id="ledgerEmpty" hidden>
+              <span class="empty-orbit" aria-hidden="true"><i></i></span>
+              <p id="ledgerEmptyTitle" data-i18n="尚未勾选任何步骤">尚未勾选任何步骤</p>
+            </div>
+            <footer class="ledger-foot">
+              <div class="legend" aria-label="状态图例">
+                <span><i class="lg lg--ok" aria-hidden="true"></i><span data-i18n="完成">完成</span></span>
+                <span><i class="lg lg--skip" aria-hidden="true"></i><span data-i18n="跳过">跳过</span></span>
+                <span><i class="lg lg--warn" aria-hidden="true"></i><span data-i18n="注意">注意</span></span>
+                <span><i class="lg lg--bad" aria-hidden="true"></i><span data-i18n="不符 / 失败">不符 / 失败</span></span>
+              </div>
+              <button type="button" id="btnClearStatus" class="btn btn-quiet btn-small" disabled><span data-i18n="清空状态">清空状态</span></button>
+            </footer>
+          </section>
+
+          <section class="card brief-card" aria-label="定时与上次运行">
+            <div class="brief-block">
+              <header class="card-head">
+                <div class="card-heading">
+                  <h2 id="scheduleHeading" data-i18n="定时执行">定时执行</h2>
+                </div>
+              </header>
+              <div class="schedule-row">
+                <div class="time-field">
+                  <svg class="time-icon" aria-hidden="true"><use href="#i-clock"></use></svg>
+                  <label class="sr-only" for="inpSchedTime" data-i18n="每日执行时间">每日执行时间</label>
+                  <input type="time" id="inpSchedTime" step="60" value="08:00" disabled>
+                </div>
+                <label class="switch-label">
+                  <input type="checkbox" id="chkSched" disabled>
+                  <span class="switch-track" aria-hidden="true"><span class="switch-knob"></span></span>
+                  <span data-i18n="每天定时执行">每天定时执行</span>
+                </label>
+              </div>
+              <p class="sched-note" id="schedNext"></p>
+              <p class="field-error" id="schedError" role="alert" hidden></p>
+            </div>
+            <div class="brief-divider" aria-hidden="true"></div>
+            <div class="brief-block">
+              <header class="card-head">
+                <div class="card-heading">
+                  <h2 id="lastRunHeading" data-i18n="上次运行">上次运行</h2>
+                </div>
+                <span class="mini-badge" id="lastRunBadge" hidden></span>
+              </header>
+              <div class="lastrun" id="lastRunBody">
+              </div>
+            </div>
+          </section>
+
+          <section class="card log-card" aria-labelledby="runLogHeading">
+            <header class="card-head">
+              <div class="card-heading">
+                <h2 id="runLogHeading" data-i18n="运行日志">运行日志</h2>
+              </div>
+              <span class="log-count" id="logCount">0</span>
+            </header>
+            <div class="log-viewport" id="logViewport" tabindex="0" role="log" aria-label="运行日志摘要" aria-live="off">
+              <div class="log-list" id="logList"></div>
+              <div class="log-empty" id="logEmpty">
+                <p data-i18n="暂无运行日志">暂无日志</p>
+              </div>
+            </div>
+            <footer class="log-foot">
+              <button type="button" id="btnLogBottom" class="btn btn-quiet btn-tiny" hidden><span data-i18n="回到最新">回到最新</span><span aria-hidden="true">↓</span></button>
+            </footer>
+          </section>
+        </aside>
+      </div>
+    </main>
+  </div>
+
+  <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+</body>
+</html>

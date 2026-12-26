@@ -1,0 +1,181 @@
+<!doctype html>
+<html lang="zh-CN" data-ready="0" data-bridge="connecting" data-language="zh" data-pool="all" data-range="180" data-star="all" data-view="" data-rows="0" data-total="0" data-save="0" data-busy="0" data-revision="0" data-last-mode="">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark light">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'none'; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'none'">
+  <meta name="description" content="Convenient Silver Palace · 抽卡记录 / Gacha history">
+  <link rel="icon" href="data:,">
+  <title>抽卡记录 · Silver Palace</title>
+  <link rel="stylesheet" href="gacha.css">
+  <link rel="stylesheet" href="backdrop.css">
+  <!-- Daylight Salon / Moonlit Salon shared appearance layer (local only; additive) -->
+  <link rel="stylesheet" href="csp_theme.css">
+  <link rel="stylesheet" href="csp_theme_light_gacha.css">
+  <script src="csp_theme.js"></script>
+</head>
+<body class="page-gacha">
+  <svg class="icon-sprite" aria-hidden="true" focusable="false">
+    <symbol id="i-gacha" viewBox="0 0 24 24"><path d="M11 3.5c.5 4.4 3.4 7.3 7.8 7.8-4.4.5-7.3 3.4-7.8 7.8-.5-4.4-3.4-7.3-7.8-7.8 4.4-.5 7.3-3.4 7.8-7.8Z"/><path d="M18.8 15.5c.2 1.7 1.3 2.8 3 3-1.7.2-2.8 1.3-3 3-.2-1.7-1.3-2.8-3-3 1.7-.2 2.8-1.3 3-3Z"/></symbol>
+    <symbol id="i-sparkle" viewBox="0 0 24 24"><path d="M12 2.5c.55 5 3.9 8.35 9 8.95-5.1.55-8.45 3.9-9 8.95-.55-5.05-3.9-8.4-9-8.95 5.1-.6 8.45-3.95 9-8.95Z"/></symbol>
+    <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 7v5h-5M4 17v-5h5"/><path d="M6.2 7.8A7.5 7.5 0 0 1 19.4 9M17.8 16.2A7.5 7.5 0 0 1 4.6 15"/></symbol>
+    <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 3v12m0 0-4.5-4.5M12 15l4.5-4.5M4.5 19.5h15"/></symbol>
+    <symbol id="i-upload" viewBox="0 0 24 24"><path d="M12 16V4m0 0L7.5 8.5M12 4l4.5 4.5M4.5 19.5h15"/></symbol>
+    <symbol id="i-calendar" viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="15" rx="3"/><path d="M8 3v4M16 3v4M3.5 10h17"/></symbol>
+    <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.2v5.2l3.3 1.9"/></symbol>
+    <symbol id="i-stopwatch" viewBox="0 0 24 24"><circle cx="12" cy="13" r="7.5"/><path d="M12 9v4l2.6 1.6M9.5 2.8h5M12 2.8v2.7M19 6.3l1.5 1.5"/></symbol>
+    <symbol id="i-independent" viewBox="0 0 24 24"><path d="m12 3 8 4.5v9L12 21l-8-4.5v-9L12 3Z"/><path d="m4 7.5 8 4.5 8-4.5M12 12v9"/></symbol>
+    <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5.5M12 7.5h.01"/></symbol>
+    <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m16.3 16.3 4.7 4.7"/></symbol>
+  </svg>
+
+  <a class="skip-link" href="#main" data-i18n="skip">跳到主要内容</a>
+
+  <main class="salon gacha-page" id="main" tabindex="-1">
+    <header class="page-head">
+      <div class="title-block">
+        <h1 class="page-title" data-i18n="title">抽卡记录</h1>
+        <div class="gacha-sub">
+          <span class="chip-soft is-idle" id="newChip" title=""><svg class="ui-icon" aria-hidden="true"><use href="#i-sparkle"></use></svg><span id="newChipText" data-i18n="chipIdle">尚未刷新</span></span>
+          <span class="meta-item" id="updatedText">更新于 —</span>
+        </div>
+      </div>
+      <div class="page-actions gacha-actions" role="group" aria-label="抽卡记录操作" data-i18n-aria="actionsAria">
+        <button class="btn btn-primary" id="btnRefresh" type="button" disabled>
+          <svg class="ui-icon spin-on-busy" aria-hidden="true"><use href="#i-refresh"></use></svg><span id="refreshLabel" data-i18n="refresh">刷新记录</span>
+        </button>
+        <button class="btn btn-secondary" id="btnExportJson" type="button" disabled>
+          <svg class="ui-icon" aria-hidden="true"><use href="#i-download"></use></svg><span data-i18n="exportJson">导出 JSON</span>
+        </button>
+        <button class="btn btn-secondary" id="btnExportCsv" type="button" disabled>
+          <svg class="ui-icon" aria-hidden="true"><use href="#i-download"></use></svg><span data-i18n="exportCsv">导出 CSV</span>
+        </button>
+        <button class="btn btn-secondary" id="btnImport" type="button" disabled>
+          <svg class="ui-icon" aria-hidden="true"><use href="#i-upload"></use></svg><span data-i18n="importJson">导入 JSON</span>
+        </button>
+      </div>
+    </header>
+
+    <div class="notice" id="notice" role="alert" hidden></div>
+
+    <div class="gacha-toolbar">
+      <div class="pool-tabs" id="poolTabs" role="tablist" aria-label="卡池筛选" data-i18n-aria="poolsAria">
+        <button class="pool-tab is-active" type="button" role="tab" id="tab-all" aria-controls="tabPanel" aria-selected="true" tabindex="0" data-pool="all"><span class="pool-label" data-i18n="poolAll">全部卡池</span><span class="count">0</span></button>
+        <button class="pool-tab" type="button" role="tab" id="tab-limited-play" aria-controls="tabPanel" aria-selected="false" tabindex="-1" data-pool="限时剧目"><span class="pool-label" data-i18n="poolLimitedPlay">限时剧目</span><span class="count">0</span></button>
+        <button class="pool-tab" type="button" role="tab" id="tab-limited-monologue" aria-controls="tabPanel" aria-selected="false" tabindex="-1" data-pool="限时独白"><span class="pool-label" data-i18n="poolLimitedMonologue">限时独白</span><span class="count">0</span></button>
+        <button class="pool-tab" type="button" role="tab" id="tab-standard-play" aria-controls="tabPanel" aria-selected="false" tabindex="-1" data-pool="固定剧目"><span class="pool-label" data-i18n="poolStandardPlay">固定剧目</span><span class="count">0</span></button>
+        <button class="pool-tab" type="button" role="tab" id="tab-standard-monologue" aria-controls="tabPanel" aria-selected="false" tabindex="-1" data-pool="固定独白"><span class="pool-label" data-i18n="poolStandardMonologue">固定独白</span><span class="count">0</span></button>
+      </div>
+      <div class="gacha-toolbar-right">
+        <span class="range-label"><svg class="ui-icon" aria-hidden="true"><use href="#i-calendar"></use></svg><span data-i18n="timeRange">时间范围</span></span>
+        <div class="segmented" id="rangeGroup" role="group" aria-label="时间范围" data-i18n-aria="timeRange">
+          <button class="seg-btn is-active" type="button" data-range="180" aria-pressed="true" data-i18n="range180">近 180 天</button>
+          <button class="seg-btn" type="button" data-range="all" aria-pressed="false" data-i18n="rangeAll">至今</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="tab-panel" id="tabPanel" role="tabpanel" aria-labelledby="tab-all">
+      <section class="stat-grid" id="statGrid" aria-label="抽卡统计" data-i18n-aria="statsAria">
+        <article class="stat-card total" data-stat="total">
+          <div class="stat-head"><span class="stat-label"><i class="gem" aria-hidden="true"></i><span data-i18n="statTotal">总抽数</span></span><svg class="ui-icon stat-icon" aria-hidden="true"><use href="#i-gacha"></use></svg></div>
+          <div class="stat-value" id="statTotalValue">—</div>
+        </article>
+        <article class="stat-card gold" data-stat="gold">
+          <div class="stat-head"><span class="stat-label"><i class="gem" aria-hidden="true"></i><span data-i18n="statGold">五星（金）</span></span><svg class="ui-icon stat-icon" aria-hidden="true"><use href="#i-sparkle"></use></svg></div>
+          <div class="stat-value" id="statGoldValue">—</div>
+        </article>
+        <article class="stat-card purple" data-stat="purple">
+          <div class="stat-head"><span class="stat-label"><i class="gem" aria-hidden="true"></i><span data-i18n="statPurple">四星（紫）</span></span><svg class="ui-icon stat-icon" aria-hidden="true"><use href="#i-gacha"></use></svg></div>
+          <div class="stat-value" id="statPurpleValue">—</div>
+        </article>
+        <article class="stat-card avg" data-stat="avg">
+          <div class="stat-head"><span class="stat-label"><i class="gem" aria-hidden="true"></i><span data-i18n="statAvg">平均出金</span></span><svg class="ui-icon stat-icon" aria-hidden="true"><use href="#i-stopwatch"></use></svg></div>
+          <div class="stat-value" id="statAvgValue">—</div>
+        </article>
+        <article class="stat-card pity" data-stat="pity">
+          <div class="stat-head"><span class="stat-label"><i class="gem" aria-hidden="true"></i><span data-i18n="statPity">当前垫抽</span></span><svg class="ui-icon stat-icon" aria-hidden="true"><use href="#i-clock"></use></svg></div>
+          <div class="stat-value" id="statPityValue">—</div>
+        </article>
+        <article class="stat-card chars" data-stat="chars">
+          <div class="stat-head"><span class="stat-label"><i class="gem" aria-hidden="true"></i><span data-i18n="statChars">角色数量</span></span><svg class="ui-icon stat-icon" aria-hidden="true"><use href="#i-independent"></use></svg></div>
+          <div class="stat-value" id="statCharsValue">—</div>
+        </article>
+      </section>
+
+      <div class="insight-grid">
+        <section class="card ledger-card" aria-labelledby="ledgerTitle">
+          <div class="card-head">
+            <div class="ledger-title">
+              <h2 class="card-title" id="ledgerTitle" data-i18n="ledgerTitle">出金记录</h2>
+              <span class="card-sub" data-i18n="ledgerSub">横条 = 距上次五星的抽数</span>
+            </div>
+            <div class="ledger-legend" aria-hidden="true">
+              <span class="legend-bar"><i></i><span data-i18n="legendBar">抽数</span></span>
+              <span class="legend-line"><i></i><span data-i18n="legendAvg">均值线</span></span>
+            </div>
+          </div>
+          <div class="gold-lanes" id="goldLanes" role="list" aria-label="各卡池出金记录" data-i18n-aria="lanesAria"></div>
+        </section>
+
+        <section class="card halo-card" id="haloCard" aria-labelledby="haloTitle">
+          <div class="card-head">
+            <div class="ledger-title">
+              <h2 class="card-title" id="haloTitle" data-i18n="haloTitle">最近高星</h2>
+            </div>
+            <span class="halo-count" id="haloCount">5★ 0 · 4★ 0</span>
+          </div>
+          <div class="halo-list" id="haloList"></div>
+        </section>
+      </div>
+
+      <section class="card records-card" aria-labelledby="recordsTitle">
+        <div class="records-head">
+          <div class="records-title-line">
+            <h2 class="card-title" id="recordsTitle" data-i18n="recordsTitle">抽卡明细</h2>
+            <span class="card-sub" id="recordsCaption"></span>
+          </div>
+          <div class="quick-filter" id="quickFilter" role="group" aria-label="快速筛选明细" data-i18n-aria="quickAria">
+            <button class="is-active" type="button" data-star="all" aria-pressed="true" data-i18n="quickAll">全部</button>
+            <button type="button" data-star="high" aria-pressed="false" data-i18n="quickHigh">仅高星</button>
+            <button type="button" data-star="gold" aria-pressed="false" data-i18n="quickGold">仅出金</button>
+          </div>
+        </div>
+        <div class="records-scroll" id="recordsScroll" tabindex="0" role="region" aria-label="抽卡明细表" data-i18n-aria="tableAria">
+          <table class="records-table" id="recordsTable">
+            <colgroup>
+              <col class="col-time"><col class="col-name"><col class="col-pool"><col class="col-rarity"><col class="col-since">
+            </colgroup>
+            <thead>
+              <tr>
+                <th scope="col" data-i18n="colTime">时间</th>
+                <th scope="col" data-i18n="colName">名称</th>
+                <th scope="col" data-i18n="colPool">卡池</th>
+                <th scope="col" data-i18n="colRarity">稀有度</th>
+                <th scope="col" data-i18n="colSince">距上次五星</th>
+              </tr>
+            </thead>
+            <tbody id="recordsBody"></tbody>
+          </table>
+        </div>
+        <div class="records-foot">
+          <span class="foot-left"><svg class="ui-icon" aria-hidden="true"><use href="#i-info"></use></svg><span data-i18n="tableFoot">稀有度按名字颜色推断</span></span>
+          <span class="foot-right" id="footCounts"></span>
+        </div>
+      </section>
+    </div>
+
+    <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+    <div class="bar-tip" id="barTip" role="tooltip" hidden>
+      <span class="tip-name" id="tipName"></span>
+      <span class="tip-meta" id="tipMeta"></span>
+      <span class="tip-line" id="tipLine"></span>
+    </div>
+  </main>
+
+  <script src="backdrop.js" defer></script>
+  <script src="qwebchannel.js" defer></script>
+  <script src="gacha.js" defer></script>
+</body>
+</html>
