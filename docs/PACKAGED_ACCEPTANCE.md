@@ -1,80 +1,127 @@
-# 打包后 exe 验收（`test_packaged_acceptance.py`）
+# 打包后 exe 验收（`test_packaged_acceptance.py`）——非侵入式 v2
 
-本文独立说明「五项发布收尾」第 3 项：对 **PyInstaller one-folder 打包产物**做静态审计和真实桌面运行验收。它验收的是复制到隔离 staging 后启动的 `ConvenientSilverPalace.exe`，不是源码进程、离屏 Qt 窗口或源码单测。工具只提交测试脚本与本文档；原始证据在仓库之外的 `F:\bsp\_research\release-five\packaged`。
+> 2026-12-27 整改。v2 已删除旧版会抢占用户前台、置顶窗口、发送系统键鼠或用屏幕抓取像素的整条代码路径。本文 §1–§8 是**现行工具**的安全边界、用法、验收口径与本次证据；v1 在 clean baseline 上的历史结果保留在文末“附录 A”，只作追溯，不能当作 v2 的工具结果或最终 twin 包的结论。
+>
+> 本机 v2 自检对象不是旧 clean baseline c3057e8，也不是 02:17 时的旧 2fa3 candidate，而是 lead 用 hardening 分支同一源码构建的 asInvoker 测试孪生包：`F:\bsp\_research\v1-release\build-twin\dist\ConvenientSilverPalace`（556 文件 / 566,431,558 bytes，exe SHA-256 `41fd920e444407091d34ef5bc6543e172b356992817940cc6697de64130e2150`）。
 
-> 日期：2026-12-26（本机时间）。被测基线源码 `c3057e8`。本项没有执行任何 `pip install`、驱动安装/卸载、真实游戏启动或账号操作，也没有改生产 `dist`、真实 `_internal/config.json`、存档或 D2 的 worktree。
+## 1. 先行结论（2026-12-27）
 
-## 0. 结论摘要（先读）
+- **工具整改完成**：`AppSession` 用 `CreateDesktopW` 创建独立桌面 `WinSta0\CSPAccept-<pid>-<mode>-<n>`，再用 `CreateProcessW` 的 `STARTUPINFO.lpDesktop` 把 staging 副本放到该桌面。**不切换桌面、不调用任何前台/置顶/焦点 API、不向用户桌面创建窗口；独立桌面创建失败时直接失败，没有回退到用户桌面的路径。** 脚本源码里已不存在旧版 `ensure_foreground`/`click_owned`/`bring_own` 以及 pywinauto `click_input`、`keyboard.send_keys`、Pillow `ImageGrab` 等调用（见 §3 安全边界与 §8 对照）。
+- **交互只用控件自己的 UIA Pattern**：先查元素支持的 Pattern，按 `Invoke → Toggle → SelectionItem → LegacyIAccessible DoDefaultAction` 选择并记录 `patternUsed`。隔离探测证明：原生侧栏 CheckBox 同时列出 Invoke/Toggle/LegacyIAccessible，**Toggle 返回成功但页面没变；Invoke 真实切页**；HTML 的“白天/黑夜”按钮同样支持 Invoke。故工具优先 Invoke，smoke 中六次导航与两次主题切换全部 `patternUsed=Invoke`。
+- **像素只用 PrintWindow(PW_RENDERFULLCONTENT=2)**：离屏 32-bit DIB，区分 `capture_api_failed`/`window_unavailable`（粗类 `capture_failed`）与 `frame_blank_black`/`frame_blank_uniform`、旧主题残留（粗类 `app_not_repainted`）。本机实测 `PrintWindow(0)` 对该构建**始终全黑**（mean=0/std=0），已被探针证实并弃用；`PrintWindow(2)` 在 native 与 WebEngine 窗口都返回有效图。
+- **F8 只用窗口定向 PostMessage**：`PostMessageW(自己的隔离桌面顶层窗口, WM_KEYDOWN/WM_KEYUP, VK_F8, lParam)`，不注册、不模拟系统键盘。它走应用窗口内 `keyPressEvent → request_stop("F8")` 的路径；空闲时应用按现有源码记录 **warn 级“当前没有运行中的任务”**（不是旧全局热键回调的 info 级“收到 F8”）。本次 smoke 实际观察到该日志新增与警告计数 +1，并把它作为 F8 回执，计入 expected；error=0、unexpected=0。**全局 RegisterHotKey 的 F8 回调/真实键盘路径未测试**（见 §7）。
+- **防抢焦点自检/监控生效**：整个 smoke（含静态哈希）由只读线程每 0.2 s 采样用户桌面 `GetForegroundWindow`/`GetCursorPos`/顶层 z-order。基线前台是 DeepSeek Harness（hwnd 4262078、pid 15028，不属于控制器或被测进程）；**268 个样本中前台变化 0、属于本工具/被测进程的前台样本 0、用户桌面上本工具/被测进程窗口 0、置顶窗口 0；光标始终 [1252,645]，顶层窗口序列变化 0，监控错误 0**。任一安全 gate 失败都会使总 verdict 为 FAIL。
+- **工具自检短 smoke：PASS（exit 0），52/52 checks，但这不是正式 30min full。** 参数 `--profile short --short-soak-seconds 20 --soak-dwell 1 --sample-seconds 2`；计划 20 s、实际 21.985 s；五次访问 5/5 接受，无失败；57.67 s 内完成 static → native → web → soak。证据：`F:\bsp\_research\v1-release\runs\acceptance-safe-smoke\twin-short-20s-3\summary.json`。
+- **未运行 30min 全量**：按要求留给 lead。smoke 运行期间 lead 的旧候选 `runs\soak-final`（另一 CSP 实例）仍在跑，因此 twin 的进程打印了已知环境告警“全局 F8 注册失败（可能被其它程序占用，err=1409）”；它被归入 `knownEnvironmentWarnings`，不掩盖错误；窗口定向 F8 不依赖该全局注册，仍真实收到空闲回执。
+- **唯一有意调整的旧门禁是静态清单文件数下限**（已获 lead 同意）：D2 裁剪后的正式候选约 556 文件（旧 3277），旧 `len(records) > 1000` 失效。现改为 `len(records) >= 500` **加**数量/唯一路径/逐行哈希格式/哈希清单逐项相等/摘要复算的完整性证明（§5）。主题、页面、六页、存活/卡死、访问数、时长等阈值**一个也没有放宽**。
+- **最终 twin 的正式 `--profile long`（30min）及管理员上下文、真实游戏等仍未由本工具证明**，见 §7。
+- **已知资源观察（不得称为无泄漏）**：lead 的 UIA 长测中主进程 handles 呈线性增长（预热后 RSS 稳定但 handles 增长明显）；不阻塞功能，但属待研究问题。本次 20 s smoke 仅有 7 个资源样本，太短，不能证实或排除该趋势；须以正式 full 的 soak 原始样本与 handles 首末/最大/趋势为准。
 
-- **正式 clean baseline full 判定：FAIL（exit 2），本项阻塞发布，不能写成“打包验收通过”。** `reports\clean-baseline-full\summary.json`：46 checks，44 通过，2 失败；static 10/10、native 10/10、web 24/24 全部通过，失败的只有 `soak.completed_target_without_crash_or_hang` 与 `soak.all_page_theme_visits_valid`。soak 计划 **1800 s**，实际仅 **1307.109 s**（约21分47秒）就因被测主进程消失而提前结束：`targetMet=false, aliveAtEnd=false`，**没有跑满30分钟**。
-- **真实的主题/配置不一致（主进程仍在时观察到）**：第6轮点“黑夜”后写盘为 dark，首访设置页暗色截图通过；但约9秒后（`config.json` mtime `2026-12-27 00:04:30`）隔离配置实际变为 `"theme":"light"`，随后概览/每日/抽卡/独立任务四个目标为 dark 的访问各重试15次仍持续得到亮色（mean 145.956 / 177.123 / 178.718 / 174.624→174.849），而同一时刻 UIA 报告的是正确的页面 Document 与标记。第6轮 logs 重试至第12次时配置又回到 dark（mtime `00:14:34`）、暗色均值19.217并通过；mid-soak F8 也真实收到。第7轮请求切到 light 时 `saved=false, configNow=dark`。**这不是工具亮度阈值误报，也不是像素空图：配置值、文件改写时间、截图亮度、UIA 页面身份四类证据交叉一致。** 控制器在这些时点没有发出任何额外主题点击（事件流只有每轮开头一次主题动作）。
-- **提前退出**：第7轮抽卡页第一次尝试只抓到暗色旧画面（目标 light），下一轮询窗口/控件已消失（`element not found`），随后 `process_dead @ elapsed 1307.109 s`。`cleanup.exitCode=0`、`killedOnTimeout=[]`、`warnings=[]`，不是控制器杀死，也不是非零崩溃码；是正常退出语义下的提前消失。仅凭本项无法断定是应用自身主动退出还是被外部优雅关闭，未取得应用崩溃转储/错误日志；需由产品方结合复跑定位。`target_not_met` 与 `not_alive_at_end` 是客观结果，总体 FAIL 不依赖归因。
-- **仍可成立的局部结论**：干净重建的 asInvoker 包能默认原生启动；Web 首轮24条全部通过，冻结 exe 确实从 staging 加载包内 HTML 六页，初始主题切换/持久化、F8 回执均真实。以上只说明启动/首轮页面，不可抵消持续运行的主题回退与提前退出。
-- 历史旧 spike 基线 `baseline-short` 仍是 PASS（43 checks、实际125.031 s），但它不是干净基线、只跑到约2分钟，不能作为本次 clean full 的通过依据。管理员实际运行、真实游戏连接/任务仍 UNVERIFIED。完整证据与逐项判定见 §4–§8。
+## 2. 如何复跑（含 30min 正式证据路径参数）
 
-## 1. 被测产物、构建来源与旧证据边界
-
-| 角色 | 目录 | 文件数 | 字节数 | 结论 |
-|---|---|---:|---:|---|
-| 旧基线（只作历史参考） | `F:\bsp\_research\release-five\packaged\baseline\dist\ConvenientSilverPalace` | 3285 | 723,378,600 | spike venv 构建，`base_backend_deps.pth` 注入全局包，**不是干净发布基线** |
-| D1 干净原件（未改动） | `F:\bsp\_research\release-five\deps\isolated-build\src\dist\ConvenientSilverPalace` | 见下 | 见下 | venv-clean 构建；D1 自检后在原件内留下运行日志 |
-| **本项 clean baseline（full 被测对象）** | `F:\bsp\_research\release-five\packaged\clean-baseline-build\dist\ConvenientSilverPalace` | **3277** | **682,059,965**（650.46 MiB） | 本项从 venv-clean 重新构建的 asInvoker 干净包，**full 全部运行证据来自它** |
-| 管理员 manifest 探针（只做静态） | `F:\bsp\_research\release-five\packaged\admin\dist\ConvenientSilverPalace` | 3285 | 723,378,600 | 旧 spike 环境上的 `SP_EXE_ADMIN=1` 探针，只证实 manifest 与静态审计，不代表管理员运行通过 |
-
-- D1 干净原件在其自检前清单为 3277 文件 / 682,059,965 bytes（`deps\reports\onefolder-inventory-clean-summary.json`、`onefolder-inventory-clean.txt`）。D1 selftest 在原件生成 `_internal\logs\exe_selftest.txt`（1914 bytes），故现在直接数是 3278 文件 / 682,061,879 bytes。**本项没有删除或改写 D1 原件及其自检日志**；该日志属于 D1 证据，不是发布包应携带的文件。
-- 为取得既干净又可复现的验收对象，本项把 D1 `isolated-build\src` 的源码快照（不含 D1 的 `build/`、`dist/`）复制到 `packaged\clean-baseline-build\src`，用 `F:\bsp\_research\release-five\deps\venv-clean\Scripts\python.exe`（Python 3.12.10）和该环境的 PyInstaller 6.22.3 / hooks 2026.11 **重新执行一次 asInvoker one-folder 构建**。未设置 `SP_EXE_ADMIN` / `SP_EXE_CONSOLE`，未安装任何包。构建日志：`F:\bsp\_research\release-five\packaged\clean-baseline-build\logs\build.stderr.log`（以及 stdout/pid）；实际结果与 D1 自检前清单逐字节一致：3277 文件、682,059,965 bytes。可据此排除 D1 自检残留、spike venv 全局包和个人运行文件。
-- 本项重建 exe：`ConvenientSilverPalace.exe` 7,627,322 bytes，SHA-256 `e5e1bcbda405839121897c1b906c2bce8eedba894ad55e7c7030c5f4cd40e191`。由于 PE 构建时间戳/构建路径不同，其哈希与 D1 原件及旧基线不同是预期的；判断是否同一发布内容以源码快照、venv 和完整文件清单为准。
-- D1 源码归档 `F:\bsp\_research\release-five\deps\isolated-build\source-c3057e8.zip` SHA-256 `a825d2622638674c42a5d92f49c9b20f79d644e523b9a7ba9d6456fd8d84a008`。D2 的 `footprint\builds\*`（含后来的 `baseline_clean` / `candidate_final` 等）**本项一次也没有运行或用作通过依据**；最终优化包合并后由 lead 用同一工具复跑。
-
-## 2. 如何为任意 `--app-dir` 复跑
-
-固定解释器（干净控制端，已含 pywinauto/psutil/Pillow/pywin32/pefile/rapidocr；不需要安装）：
+控制端固定解释器（已含 pywinauto/psutil/Pillow/pywin32/pefile；无需安装）：
 
 ```powershell
-Set-Location F:\bsp\_research\release-five\wt\packaged
 $py = "F:\bsp\_research\release-five\deps\venv-clean\Scripts\python.exe"
+Set-Location F:\bsp\_research\v1-release\wt\acceptance
 
-# 只看命令/默认值：--soak-minutes 默认 30.0，long profile 即全量
-& $py -X utf8 tools\test_packaged_acceptance.py --help
-
-# 任意 one-folder 目录（或目录内 exe 的完整路径）；证据目录必须与 app-dir 分离
+# 只读静态审计（不会启动 exe；exit 0 只代表静态 gate 通过）
 & $py -X utf8 tools\test_packaged_acceptance.py `
-    --app-dir "F:\path\to\final\ConvenientSilverPalace" `
-    --evidence-dir "F:\bsp\_research\release-five\packaged\reports\my-final-full" `
-    --profile long
+  --app-dir "F:\bsp\_research\v1-release\build-twin\dist\ConvenientSilverPalace" `
+  --evidence-dir "F:\bsp\_research\v1-release\runs\acceptance-v2-smoke\audit" `
+  --profile audit
 
-# 管理员/UAC 尚未人工确认时，可只做只读静态审计（不会启动 exe）
-& $py -X utf8 tools\test_packaged_acceptance.py --app-dir "<admin-package>" --evidence-dir "<new-dir>" --profile audit
+# 本次工具自检短 smoke（约 1 分钟；不是验收结论；复跑请换新目录）
+& $py -X utf8 tools\test_packaged_acceptance.py `
+  --app-dir "F:\bsp\_research\v1-release\build-twin\dist\ConvenientSilverPalace" `
+  --evidence-dir "F:\bsp\_research\v1-release\runs\acceptance-safe-smoke\twin-short-20s-3" `
+  --profile short --short-soak-seconds 20 --soak-dwell 1 --sample-seconds 2
+
+# 正式 30min full（lead 运行；每次给全新 --evidence-dir；建议路径如下）
+& $py -X utf8 tools\test_packaged_acceptance.py `
+  --app-dir "F:\bsp\_research\v1-release\build-twin\dist\ConvenientSilverPalace" `
+  --evidence-dir "F:\bsp\_research\v1-release\runs\acceptance-v2-30min-twin\evidence" `
+  --profile long --soak-minutes 30 --soak-dwell 10 --sample-seconds 5 `
+  *> "F:\bsp\_research\v1-release\runs\acceptance-v2-30min-twin\controller.log"
 ```
 
-| 选项 | 行为 / 实测使用 |
-|---|---|
-| `--app-dir` | one-folder 目录或其中 `ConvenientSilverPalace.exe`；工具只读取原件（清点哈希、复制）。 |
-| `--evidence-dir` | 所有报告、截图、运行时副本都写到这里；不得等于、包含或位于 `--app-dir` 内，也不能被 `--app-dir` 包含。已存在目录会追加/覆盖同名阶段报告，**每次正式验收请给新目录**。 |
-| `--profile audit` | 只跑 10 条 `static.*`：全量 SHA-256、web 白名单、QtWebEngine 负载、敏感/运行文件、PE manifest。不启动 exe。退出码 0 仅表示静态 gate 通过，**不是运行通过**。 |
-| `--profile short` | static → 真实只读游戏探测 → native → web → soak。soak 默认 75 s；可用 `--short-soak-seconds`、`--soak-dwell`、`--sample-seconds` 调整。历史旧基线用了 125 s / dwell 8 / sample 5。 |
-| `--profile long`（本项 full） | 同上四段；soak 计划值 = `--soak-minutes`（**默认 30.0 → 1800 s**），每页停留 `--soak-dwell`（默认 10 s），采样 `--sample-seconds`（默认 5 s）。本项显式传 `--soak-minutes 30 --soak-dwell 10 --sample-seconds 5`，参数原样记入 `summary.json.arguments`。 |
-| `--keep-staging` | 默认每段结束删除 `_staging\<stage>`；加此开关保留 650 MB 级副本供排查。 |
-| 退出码 | `0` PASS；`2` FAIL（任一 gate 失败或异常）；`3` BLOCKED（例如非提权会话下运行 requireAdministrator 清单的包，拒绝触发 UAC）。 |
+- `--evidence-dir` 是必须保存和回报的路径参数：所有报告、截图、只读桌面监控流 `safety\desktop_monitor.jsonl` 与 `safety\safety_summary.json`、每段 `runtime_logs\stdout.log|stderr.log`、隔离副本都在其下；不得与 `--app-dir` 相交，正式验收每次用**新目录**。
+- `--profile long` 的 soak 计划值默认即 `--soak-minutes 30.0`（1800 s）、`--soak-dwell 10`、`--sample-seconds 5`；smoke 的 20 s/1 s/2 s 只用于验证工具可用，不得作为发布通过依据。
+- 退出码：`0` PASS；`2` FAIL（任一 gate 失败/异常/安全自检失败）；`3` BLOCKED（如非提权会话运行 requireAdministrator 清单的包，工具不触发 UAC）。
 
-执行模型与安全边界：
+## 3. 安全边界（实现与不可越过之处）
 
-1. 每段把整个 `--app-dir` 复制到 `<evidence-dir>\_staging\<stage>\bundle`，把工作目录设为同一 staging 下单独的 `cwd`。启动的是**副本 exe**；发布原件、真实配置、真实存档不会被进程写入。`native` 段证明普通启动不会在副本生成 config；`web`/`soak` 段在副本生成 `_internal\config.json`、`logs/`、`shots/`，停止后差异复制到 `<stage>\runtime_outputs\`，staging 删除（本次默认不保留）。
-2. 启动环境经 `sanitized_env()`：清掉 `SP_WEB_UI`、`CSP_WEB_UI`、`SP_EXE_ADMIN`、`SP_EXE_CONSOLE`、`SP_GUI_TEST`、`SP_NO_HOTKEY`、`SP_EXE_DATAROOT`、`QTWEBENGINE_REMOTE_DEBUGGING`、`QTWEBENGINE_CHROMIUM_FLAGS`、`QTWEBENGINE_DISABLE_SANDBOX`、`PYTHONPATH`、`PYTHONHOME`。仅 `web`/`soak` 额外设 `SP_WEB_UI=all`；`native` 不设。
-3. **没有远程调试/注入**：不传 `--remote-debugging-port` 或 Chromium flags，不连 CDP、不注入 JS。进程身份、映射模块用 psutil 只读查询；交互用 Win32 窗口激活、pywinauto UIA 点击、Pillow 截屏。`QTWEBENGINE_*` 调试变量即使控制端继承也会被剔除；`web.no_remote_debugging_env_or_cmdline_flag` 核对实际 cmdline 无 `remote-debugging`。
-4. 只按 F8（安全停止/空跑等待），**刻意不按 F5/F6**（F5 会尝试开始每日任务并请求提权，F6 会启动干跑）。不点击任务按钮；不启动、不聚焦、不输入真实游戏，只读枚举进程名/窗口标题/路径。只读探测保留在 `<evidence-dir>\game\readonly_probe.json`。
-5. 清理：`AppSession.stop()` 先终止自己启动的进程及递归子进程，超时则 kill；再只清理可执行路径位于**本段 staging bundle** 内的残留，不碰其它 CSP 实例。报告里的 `cleanup.exitCode=15` 是测试结束主动终止被测进程的退出码，不是崩溃；`aliveAfterCleanup=false`、`killedOnTimeout=[]`、`warnings=[]` 才是清理判定。证据显示 6 个 `QtWebEngineProcess.exe` 正常随主进程退出。
-6. 全局 F8 是 Win32 `RegisterHotKey` 单实例资源：同一桌面第二个 CSP 实例会打印已知环境警告 `全局 F8 注册失败（可能被其它程序占用，err=1409）…`，且系统此时把 F8 交给先注册者。**正式验收应在没有别的 CSP/自动化占用前台的空闲桌面运行**；工具把该已知警告与页面错误分开计，但 F8 实际回执仍必须观察到，绝不以源码推断代替。
+1. **启动隔离**：每段将 `--app-dir` 复制到 `<evidence>\_staging\<stage>\bundle`，工作目录为同段 `cwd`；在 `CreateDesktopW(..., 0x000F01FF)` 新建的桌面上启动副本 exe。`CreateProcessW` 显式传入**独立构造的 Unicode 环境块**（不是 `Popen(env=...)` 的局部字典），已剔除 `SP_WEB_UI/CSP_WEB_UI/SP_EXE_ADMIN/SP_EXE_CONSOLE/SP_GUI_TEST/SP_NO_HOTKEY/SP_EXE_DATAROOT/QTWEBENGINE_*调试变量/PYTHONPATH/PYTHONHOME`；仅 web/soak 加 `SP_WEB_UI=all`。隔离探测实际读到子进程环境 `SP_WEB_UI=all` 且无远程调试变量。
+2. **绝不调用**（脚本已无这些可执行调用）：`SetForegroundWindow`、`SetWindowPos`、`BringWindowToTop`、`AttachThreadInput`、`ShowWindow`、`SetFocus`、`SetWindowLong*` 改窗口样式、`SwitchDesktop`、`click_input`、`type_keys`、`send_keys`、`keyboard.send_keys`、`SendInput`、`mouse_event`、`keybd_event`、`SetCursorPos`、`ImageGrab` 等。控制器只对**自己创建的隔离桌面窗口**做 UIA Pattern、`PrintWindow`、窗口定向 `PostMessage`/`SendMessageTimeout`（`WM_NULL` 存活探测）。
+3. **用户桌面只读监控**：`DesktopSafetyMonitor` 只读调用 `GetForegroundWindow`、`GetCursorPos`、`EnumWindows`、`GetWindowThreadProcessId`、`GetWindowTextW`、`GetClassNameW`、`GetWindowRect`、`GetWindowLongPtrW`、`IsWindowVisible`、`IsIconic`、`DwmGetWindowAttribute`。不入队输入、不激活、不修改任何其它进程。
+4. **前台自检**：开始任何 runtime 阶段前，用户桌面基线前台必须存在且不属于控制器/将被测进程；否则写 `safetyBlocked` 并 exit 2，不启动 exe。运行中若前台变成控制器、被测 exe 或其子进程，或用户桌面出现属于这些进程的可见顶层窗口/置顶窗口，或前台偏离基线（外部切换也算桌面不稳定）→ 对应 `safety.*` gate 失败。正式 full 请在空闲桌面运行；用户自己切窗导致的安全 gate 失败应重跑，不能解释为产品通过。
+5. **F8 的边界**：只向自己进程在隔离桌面的顶层窗口投递 `WM_KEYDOWN`/`WM_KEYUP`；`lParam` 按文档带重复计数/扫描码，`keyDownPosted/keyUpPosted/sent` 与 Win32 错误码入报告。没有注入系统键盘、没有全局热键模拟、没有对用户桌面任何窗口发消息。守卫：绝不调用 F5/F6；唯一触发任务开始/环境自检/干跑等 HTML 按钮不会被本工具激活（只挑原生侧栏 CheckBox 与精确文本“白天/黑夜”的 HTML Button）。
+6. **清理**：只终止 `AppSession` 自己创建的进程树与其 `bundle` 目录下的残留，随后关闭进程句柄与隔离桌面句柄；不碰其它 CSP 实例。smoke 三次启动均为 `exitCode=15`（主动终止），`aliveAfterCleanup=false`、`killedOnTimeout=[]`、`warnings=[]`，`handlesClosed={processHandle:true,desktopHandle:true}`。`stdout.log/stderr.log` 由 `STARTF_USESTDHANDLES` 重定向保存；此窗口化 PyInstaller 构建 smoke 中两份都是 0 字节（无控制台输出），若早期退出会把尾部拼入错误。
+7. **隔离桌面依赖交互式窗口站 WinSta0 与桌面创建权限**；非交互服务/被限制的环境会 `CreateDesktopW` 或启动失败并记 ERROR/FAIL，工具不会退回用户桌面。
 
-## 3. 工具修订与自检记录（均不是验收 PASS 依据）
+## 4. 截图、主题与 F8 的验收口径（不放松）
 
-- 初版已在旧基线上跑过 `baseline-short`。续跑先保存三份旧 `short` 报告原文，再用派生只读脚本 `packaged\scripts\audit_evidence.py` 重算像素并复看字段；旧报告未被改写（只新增 `review_by_rerun.txt`）。
-- 本轮先复跑一次自检短 soak（`--short-soak-seconds 20 --soak-dwell 1 --sample-seconds 2`，计划值并非正式 profile）。该次 20 s 自检通过后，又在同一干净包上尝试 full；约第 117 s 的 `logs dark` 访问暴露了测试工具自身的时序缺陷：主题重载期间 UIA 一度报出 logs 文档/标记，旧代码保留早期 `all_markers=True`，结果把**实际仍停在设置页**的截图命名为日志页，而随后缺少“警告/错误”计数器又被误记为产品失败。该次运行由本项主动终止（只终止自己的控制树与 staging 进程），目录**改名为 `reports\_aborted_clean-baseline-run1` 保留现场**；它没有 `summary.json`，**不是 FAIL 也不是 PASS，只是工具调试证据**。独立 OCR 复核 `review_ocr_run1_aborted.json` 记录了 `cycle002_logs_dark.png` 实际 OCR 为设置页；原始进展/样本/17张PNG留存（16次已接受访问+1张初始图；OCR逐页复核其中16张访问图）。
-- 修复（更严格，不是放宽）：每次访问要求预期 Document 标题、页面标记、主题控件（日志页还必须出现实时“警告 N/错误 N”）在**连续两次 UIA 快照**中完整存在；截屏后再查一次最终 UIA 状态，必须仍是该页且亮度符合主题；不符合就重新点击并记录到每条 visit 的 `attempts`，最多 5 次仍不符才记失败。另新增 live 进程的 exe 路径/SHA-256/映射模块身份证据、采样趋势统计（每小时最小二乘斜率、10 个等样本桶均值）和 summary 的 soak 摘要。`web` 六页阶段同样改用稳定快照并以截屏后的最终标记计算 gate。
-- 第一次修复后，在 D2 正在跑其 footprint 试验时做了一次 75 s 自检：该自检因桌面已被另一个 CSP 实例占用全局 F8（`err=1409`，web 与 soak 的 F8 回执未到）而 `VERDICT FAIL exit=2`，10/10 页面访问本身有效；目录保留为 `reports\_toolcheck-smoke-hardened-contended-FAIL`，**不作为产品失败或验收结果**。它说明并发实例会干扰 F8，因此正式 full 只在没有别的 CSP 进程的空闲窗口启动。
-- 随后第二次 full 正式尝试（23:35:20 启动）前5轮正常；约第8分钟 D2 又启动 `footprint\runs\candidate_final_web_t1` 等新一轮试验，用前台自动化反复覆盖屏幕。工具新增的截屏后校验在 cycle6 `gacha dark` 正确发现所得图片均值约210.8、不是本窗口暗色图，连续5次重试都未取得可信画面后记 `visit_not_accepted`。该次由本项于23:44:51只终止自己的控制树与 staging 进程，目录保留为 `reports\_aborted_clean-baseline-run2-contended`，**没有最终 summary，不是验收结果**。原始临时图 `cycle006_gacha_dark.png` 的 OCR 可见叠入其它窗口内容，见 `reports\_aborted_clean-baseline-run2-contended\soak\screenshots`；同次共有36次已接受访问（36张有效访问图，另有1张初始图与1张被拒绝图，共38张PNG）可作工具重试有效性的旁证。
-- 第三次加固（只提高证据可信度，不放松阈值）：`take_screenshot()` 仅在 Grab 前后 `GetForegroundWindow()` 都是本窗口时才保存/返回图片，否则丢弃重试；soak 每访问最多15次尝试，失败尝试写入 `attempts`。之后正式 full 于23:57:09启动；启动前及运行抽查（含 cycle6 异常前后）均未见其它 CSP 实例，只有本项 staging 的 exe/QtWebEngine 进程，F8 在 web 轮与 soak 轮均真实收到且日志警告/错误计数为0。因此最终 full 的主题异常与提前退出不能归因于 smoke 时的 D2 并发/抢焦点；`take_screenshot` 前后前台校验也在最终报告中留痕（失败尝试 `screenshotError=None`，说明取得了前台本窗图，只是主题内容与目标不符）。
-- 交付脚本只使用标准库及项目已有第三方包；不联网下载模型/依赖；RapidOCR 仅用于本项**事后派生复核**截图，不是工具验收门槛。
+- **截图通道**：`PrintWindow(hwnd, hdc, 2)` 将整窗画进 `CreateCompatibleBitmap` 32 位 DIB，再 `GetDIBits` 转 RGB PNG；全程不读取屏幕像素、不要求窗口在前台或可见于用户桌面。探针：native mean=21.161/maxStd=27.542；web 初始 mean=25.444/maxStd=33.198；`PrintWindow(0)` 对同窗全黑 mean=0/std=0 → 明确弃用。
+- **失败分类**（报告逐次留痕）：`captureStatus` 取 `ok | app_not_repainted | capture_failed`；精确类为 `capture_api_failed`（PrintWindow 返回 0/GetDIBits 不足行/异常）、`window_unavailable`（窗口不存在、隐藏、最小化、cloaked、空矩形）、`frame_blank_black`/`frame_blank_uniform`（PrintWindow+GDI 成功但整帧全黑或近均匀空白），以及画面有效但亮度不匹配目标主题的 `app_not_repainted`（陈旧/错帧）。`app_not_repainted` 的判定前提是本会话早先已由同一 `PrintWindow(2)` 通道取得非空图（smoke 的 native/web/soak 初始截图均非空）。
+- **Pixel gate** 保持：`maxStd > 3.0 and mean > 1.0` 为非空；暗色目标 `mean < 80`、亮色目标 `mean > 100`，主题相对变化仍要求 `light > base+40`、`dark < light-40`；六页仍要求 UIA Document 标题、3 个页面专属标记、白天/黑夜按钮与主题分组，且连续两次完整快照 + 截图后复验页面与亮度和配置持久化。soak 仍每访问最多 15 次尝试，每次 `attempts` 记 `captureStatus`、`captureClass`、`screenshotMean`、`screenshotError`、post 状态；`visit_validation`/`visit_not_accepted` 的失败条件、阈值、15 次上限、`allPassed` 条件全部保留。
+- **F8 gate 名称保留** `web.native_shell_F8_received_idle_stop_logged`，但回执证据由旧“收到 F8”改为当前构建在窗口内 F8 空闲路径实际输出的“当前没有运行中的任务”+ 警告计数增加；`web.logs_no_unexpected_warning_or_error` 要求 error=0 且 `unexpectedWarningCount=0`。`classify_log_warnings(names, expected_f8_idle=N)` 只把两类计为已知/预期：① 另一 CSP 已占全局 F8 的 err=1409 环境告警（原文照录 `knownEnvironmentWarnings`）；② 已由自身回执确认的 N 次窗口定向 F8 空闲告警（`expectedF8IdleStopWarnings`）。其它任何 warn 仍会使访问/阶段失败，soak 末尾的 `allPassed`、`failures=[]`、`targetMet`、`aliveAtEnd`、`hungAtEnd`、访问数及 planned/actual 时长条件未改。
+- **soak F8** 仍只在 `logs` 页、时间和条件满足时执行一次，并写 `f8Events`/`soak_events.jsonl`；smoke 在 cycle1 elapsed≈20.766 s 触发并收到回执（`warningCount=2, expectedF8IdleStopWarnings=1, unexpectedWarningCount=0, errorCount=0, ok=true`）。
+
+## 5. 静态清单完整性门槛的调整（经 lead 同意）
+
+- 旧：`len(records) > 1000 and total > 0`。这是为 3277 文件的 clean baseline 写死的规模假设。
+- 新（`static.inventory_sha256_complete`）：`len(records) >= 500 and totalBytes > 0`，并且写入后的 `static\file_inventory.jsonl` 与 `static\hashes.sha256` 必须通过 `static_audit.json.inventory.proof` 各项：
+  - `countMatchesFilesOnDisk`：inventory 行数 == 实际遍历文件数 == records 数；
+  - `uniquePathsMatchRecordCount`：unique path 数 == records 数；
+  - `hashesFileLineCountMatches`：hash 文件行数 == records 数；
+  - `allSha256WellFormed`：每条 `sha256` 都存在且为 64 位小写十六进制；
+  - `hashesFileEntriesMatchInventory`：hash 文件逐行 `<sha256> *<path>` 与 inventory 逐项一致；
+  - `inventoryDigestRecomputedMatches`：从写出的 inventory 重算摘要 == `bundleDigest`；
+  - 同时 `totalBytes` 为全部文件大小之和，`totalFiles` 为实遍历文件数（报告保留）。
+- 实测：twin **556 文件 / 566,431,558 bytes**，`bundleDigest=a2c6ce7c5fe18ed90fd339899c70c72cf5c6e72a2b43bda0816b04fb21a91ecf`，`inventory.complete=true`，10/10 static PASS。旧 clean baseline 的 3277 文件 / 682,059,965 bytes 记录（附录 A）在旧阈值下曾通过，该历史数量不被改写。调整只影响“文件数下限”这一过时规模假设；没有删除完整性检查，也没有改主题/页面/存活/时长等任何运行时验收。
+
+## 6. 本次实跑证据（twin，工具自检非正式结论）
+
+证据根：`F:\bsp\_research\v1-release\runs\acceptance-safe-smoke\twin-short-20s-3`；控制器日志 `...\acceptance-safe-smoke\twin-short-20s-3.log`。
+
+| 阶段 | 结果 | 关键实测 |
+|---|---|---|
+| static | 10/10 PASS | 556 文件 / 566,431,558 bytes；34 个 web 白名单精确；引擎负载齐；locales 仅 en-GB/en-US/zh-CN；无 debug/DevTools；无 config/logs/shots/研究残留；manifest=asInvoker；exe SHA-256 `41fd920e…2150` |
+| 安全基线 + native | 1 + 10 PASS | 基线前台 DSH；native `pid=33700`、隔离桌面 `CSPAccept-41196-native-936661`；无 HTML Document（`documents=[]`）、无 QtWebEngine 子进程；原生控件 实时画面/快捷操作/当前任务 齐；管理员标签=否；PrintWindow(2) mean=21.154、maxStd=27.527；副本无 config 生成、有隔离 logs/shots |
+| web | 24/24 PASS | `pid=24256`；初始 Document 0.687 s；6 页依次 概览/每日任务/抽卡记录/独立任务/日志/设置 全部 UIA 标记齐、`patternUsed=Invoke`；暗色 mean：概览25.437、每日24.714、抽卡23.426、独立24.649、日志19.701、设置22.339；主题 设置暗22.339→亮235.906→暗22.362，config light/dark 持久化 True/True，`lightCaptureStatus=ok`、`darkCaptureStatus=ok`；F8 `sent=true`（PostMessage WM_KEYDOWN/UP），0.172 s 后 UIA 出现“当前没有运行中的任务”，警告2（1 条 err=1409 已知环境 + 1 条预期 F8 空闲）、错误0、unexpected 0；6 个渲染器存活；清理 exit15、无残留 |
+| soak | 2/2 PASS | 计划20.0 s、实际21.985 s；cycle1、访问5/5、失败0；样本7/7存活、hung0；全部 theme/page 访问通过；mid F8 在 elapsed≈20.766 s 回执成功（warnings2/expected1/unexpected0/error0）；最终配置 light；清理 exit15、无残留；`allPassed=true`、`targetMet=true`、`aliveAtEnd=true`、`hungAtEnd=false` |
+| 安全监控 | 5 条 safety gate 全 PASS（另有启动前基线 1 条） | 266 samples / 0 error / 0.2 s 间隔；基线=终态前台 hwnd 4262078 pid 15028 `DeepSeek Harness.exe`；`foregroundChanges=0`、`foregroundEverOwnedByHarnessSamples=0`、`ownWindowsOnUserDesktopSamples=0`、`ownTopmostWindowSamples=0`、`cursorStable=true`（[1252,645]）、`zorderStable=true`；`desktopSafety.cursorPositions` 说明全程未动光标 |
+
+- 合计 **52 checks 全 PASS，failedChecks=[]，VERDICT PASS exit=0**，耗时 57.67 s（含静态哈希 556 文件）。这是 short 自检，不是正式验收结论。
+- 相关原始文件：`summary.json`、`safety\safety_summary.json`、`safety\desktop_monitor.jsonl`、`static\static_audit.json`、`native\native_report.json`、`web\web_report.json`、`soak\soak_report.json`、`soak\soak_events.jsonl`、`web\screenshots\*.png`（9 张）、`soak\screenshots\*.png`、每阶段 `runtime_logs\stdout.log|stderr.log`。
+- 隔离探针（整改前对旧 final-integrated 候选的短探针，不参与验收结论；证明机制可用）：`F:\bsp\_research\v1-release\runs\acceptance-safe-probe\probe2_result_web.json` 记录了 487 个 0.1 s 监控样本、`foregroundChangedSamples=0`、`foregroundOursSamples=0`、`cursorStable=true`、`zorderTopChangedSamples=0`、`userDesktopWindowsOfOurs=[]`；同批 `probe_native_wmi.log`/`probe_web_wmi.log` 记录 Toggle 无效/Invoke 有效、PrintWindow(2) 有效而 PrintWindow(0) 全黑。按 lead 指示，正式 twin 证据不用旧候选，故该探针只作机制旁证。
+
+## 7. 限制、剩余风险与未验证
+
+- **未跑 30min full**：最终 twin 的长稳/内存/句柄/六页×明暗主题循环是否通过、是否跑满 1800 s、`aliveAtEnd=true` 等，必须由 lead 用 §2 的 long 命令在全新证据目录复跑；本文件不把 20 s 自检当发布依据。以上所有 smoke 数值不能外推到 1800 s。
+- **F8 全局路径未验证**：窗口定向 F8 验证的是应用“窗口内 F8/停止”兜底路径（应用日志自己承诺“全局 F8 注册失败仍可用窗口内 F8/停止按钮”）；全局 `RegisterHotKey` 回调 `on_hotkey_stop`（旧版会记 info“收到 F8”）与真实键盘/真实全局热键投递不在本无系统键鼠工具的验证范围，属已知未验证项。若未来要求验证全局热键，必须另行获得真实键盘/明确授权，不能由本工具推断。
+- **UIA Pattern 依赖被测控件实现**：若 Qt/Chromium 未来版本不再支持 Invoke/Toggle/SelectionItem/LegacyIAccessible，或 Invoke 行为改变，工具会失败并写明 `supportedPatterns`/`error`，不会回退到鼠标键盘。本次探针发现 Qt 可勾选按钮的 Toggle 可能只改状态不触发 click，故 Invoke 优先；这是探针结论，不是普遍保证。
+- **PrintWindow 的局限**：依赖 DWM 合成与窗口在隔离桌面可见（非最小化/非 cloaked）。若整帧全黑/均匀空白，工具只能判定“通道已在此前验证可用，但本帧应用侧未呈现可抓内容”（`app_not_repainted`），不能进一步区分是应用没绘制还是 DWM 没合成该帧；无论哪种都不会被接受为有效截图。纯 `PrintWindow(0)` 在本构建永远全黑，不能拿来做回退；其它抓取方案的切换需要重新隔离验证。
+- **前台安全 gate 对桌面活动敏感**：用户/其它自动化在正式运行中切换活动窗口或抢焦点，会让 `safety.user_foreground_unchanged_throughout` 失败并导致总 FAIL（报告会记 `foregroundChanges`）。这不是产品缺陷，需在空闲桌面重跑。光标/z-order 的变化只记录在 `desktopSafety.cursorStable/cursorPositions/cursorChanges` 与 `zorderStable/zorderChangeEvents` 并做摘要，不单独作为硬 gate（用户移动鼠标/开合窗口不代表本工具发送了输入）。
+- **隔离桌面只在交互式 WinSta0 下验证**：需要创建桌面与窗口的权限；会话 0/服务/锁屏/受限令牌环境可能 `CreateDesktopW/CreateProcessW` 失败（ERROR/FAIL，explicit no fallback）。管理员 `requireAdministrator` 包在普通令牌下仍直接 BLOCKED exit3，不弹 UAC；管理员上下文、真实游戏在连任务、F5/F6、JS console、跨机运行均未由本工具证明。
+- **UIA/PrintWindow 读到的窗口在隔离桌面**：用户在测试期间看不到被测窗口（这正是安全边界）；测试期间被应用的事件循环/渲染器行为等同于可见窗口，但任何依赖真实前台激活、真实键盘焦点或系统输入法的功能不在本验收范围。
+- **其它 CSP 实例**：若运行验收时已有别的 CSP 在用户桌面，被测实例的全局 F8 注册会得 err=1409（已知环境告警，正文不当作页面错误）；窗口定向 F8 仍独立工作。为减少干扰，正式 full 建议在没有其它 CSP/自动化占用桌面的窗口运行。
+
+## 8. v1 → v2 变更对照（便于审查）
+
+| 项目 | v1（附录 A 的历史结果所用） | v2（现行） |
+|---|---|---|
+| 启动位置 | 用户桌面，Popen，再 `ensure_foreground`/置顶/前台 | 新建独立 WinSta0 桌面，`CreateProcessW(lpDesktop)`，无激活、无桌面切换 |
+| 操作控件 | 前台成功后 pywinauto `click_input` 坐标点击 | 控件自身 UIA Pattern（优先 Invoke），记录 `patternUsed` |
+| 截图 | 抢前台后 Pillow `ImageGrab` 屏幕区域 | `PrintWindow(PW_RENDERFULLCONTENT)` 离屏 DIB，逐帧分类 |
+| F8 | 抢前台后 `keyboard.send_keys("{F8}")`（全局热键路径，info“收到 F8”） | 仅窗口定向 `PostMessage WM_KEYDOWN/UP VK_F8`（窗口内路径，空闲 warn“当前没有运行中的任务”） |
+| 防抢焦点验证 | 截图前后要求本窗口在用户前台（本身就是抢占） | 前台必须始终是外部用户窗口；0.2 s 只读监控 foreground/cursor/z-order + 安全 gates |
+| 静态清单门槛 | `len(records)>1000`（3277 文件基线） | `len(records)>=500` + 逐项完整性证明（556 文件 twin 通过） |
+| 日志 | DEVNULL | 每阶段 `runtime_logs\stdout.log|stderr.log` 显式重定向、大小/尾部入清理报告 |
+
+# 附录 A：v1 旧版工具的历史证据（已被 v2 取代，仅追溯，不可作为现行工具或最终 twin 的结论）
+
+> 下面 §4–§9 原文保留 v1 时代在 clean baseline c3057e8 上的记录：v1 的 full 当时判 **FAIL（exit 2）**，只有 static/native/web 通过、soak 因主题回退与约 1307 s 提前退出未跑满 1800 s。该运行依赖已删除的抢前台/系统键鼠/屏幕抓取路径，**v2 不会重现这些操作，也不应引用这些数值作为 twin 的验收结果**；保留仅为产品问题追溯和旧证据审计。旧 §0–§3 的用法/安全描述已由上文 §1–§8 取代，不再有效，不再保留。
 
 ## 4. 证据总表与实测结果
 
