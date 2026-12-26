@@ -12,6 +12,12 @@ CSP（Convenient Silver Palace）是非官方、非营利的爱好者工具，�
 | 游戏官方公开图标/立绘 | `gui/assets/gacha/*` 与 `data/gacha_icons.json` | 抽卡记录页的本地缩略图展示（来源列表见 `data/gacha_icons.json`）；缺少图标时自动退回文字卡片。 |
 | 界面识别模板 | `templates/*.png`、`gui/assets/*` | 由本项目从游戏画面截取、裁剪或绘制，用于识别按钮、面板、图标与咖啡工坊等交互控件。 |
 
+## 项目自绘图标与 AI 生成素材
+
+| 来源 | 用途 | 说明 |
+|---|---|---|
+| 本项目自制应用图标（辛德瑞拉 Q 版） | `gui/assets/app.ico`、`gui/assets/app_256.png`、`gui/assets/app_1024.png` | 2026-12-26 使用本机 ComfyUI + Anima Turbo V1.2 与社区角色 LoRA 生成，经项目挑选后采用；**不是游戏官方图标**。`app_1024.png` 为未修改的原始生成图；`app.ico`（16–256 px）与 `app_256.png` 由母版等比缩放并加圆角透明蒙版。角色与游戏设定相关的权利仍归原权利人，本图标仅作为非官方爱好者工具的识别标志。 |
+
 ## 参考实现与第三方组件
 
 - **vgamepad 0.2.0**（Yann Bouteiller）：虚拟手柄支持，MIT License；许可原文见 `vendor/vgamepad-0.2.0/LICENSE`。包内保留了第三方目录中的 LICENSE 与说明文件。
