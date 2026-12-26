@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Validate CSP's third-party inventory and license-text archive (schema 2).
+"""Validate CSP's third-party inventory and license-text archive (schema 3).
 
 Default mode is stdlib-only, read-only and offline. It checks:
   * every registered license text for normalized path, size, SHA-256, UTF-8,
@@ -11,17 +11,21 @@ Default mode is stdlib-only, read-only and offline. It checks:
     14 on-disk byte-matched runtime distributions, 9 environment-only runtime
     candidates whose possible PYZ embedding is not independently proven, and
     7 environment-only build/install tools;
-  * component coverage and the pre-v1-trim candidate inventory totals.
+  * component coverage and stable final-package runtime facts (196 attributed
+    wheel files, 22 CPython files, 14 MSVC copies, exact 16-file vendor set).
 
 Optional read-only checks:
   --check-installed --site-packages <Lib/site-packages> [--site-packages ...]
       compares all 30 METADATA hashes and every recorded installed license
       original byte-for-byte with the supplied environment.
   --package-root <ConvenientSilverPalace root>
-      re-hashes the exact candidate tree recorded in the manifest, its launcher
-      exe, attributed wheel files and top-level groups. The recorded tree is the
-      read-only final-integrated candidate observed before the planned v1
-      vendor-subset trim; a rebuilt package needs a refreshed manifest first.
+      re-hashes the stable, self-contained runtime facts recorded in the
+      manifest: all attributed wheel files, CPython/MSVC/non-pip bundled files,
+      and the exact vendor payload (5 OK-SP runtime data files + 11 vgamepad
+      runtime files). It checks launcher presence only. Whole-package totals,
+      whole-tree digests and launcher hashes are intentionally NOT asserted:
+      rebuilding embedded notices/licenses changes them, so they live in
+      external release evidence rather than in a self-referential manifest.
 
 Passing is an engineering evidence-consistency check only. It is not a legal
 opinion, not a compliance certificate and does not resolve recorded rights,
@@ -121,7 +125,7 @@ def parse_args():
     p.add_argument("--site-packages", action="append", type=Path, default=[],
                    help="site-packages to inspect; required with --check-installed")
     p.add_argument("--package-root", type=Path, default=None,
-                   help="also re-hash the exact candidate tree recorded in the manifest (read-only)")
+                   help="also re-hash stable runtime files and the exact 16-file vendor payload in a packaged tree (read-only; no whole-tree digest)")
     return p.parse_args()
 
 
@@ -403,7 +407,7 @@ def validate_components(m, regpaths, errors, notes):
             if "candidate_matched_file_count" in c:
                 errors.append(f"{cid} is environment-only and must not claim candidate_matched_file_count")
             if "none" not in c.get("candidate_on_disk_evidence", "").lower():
-                errors.append(f"{cid} is environment-only and must record that no distinct candidate file was proven")
+                errors.append(f"{cid} is environment-only and must record that no distinct packaged file was proven")
     for status, expected in EXPECTED_COUNTS.items():
         if counts.get(status, 0) != expected:
             errors.append(f"delivery status {status}: expected {expected}, found {counts.get(status, 0)}")
@@ -420,11 +424,12 @@ def validate_components(m, regpaths, errors, notes):
     # except the captured Qt WebEngine 126-page collection + its official index.
     referenced = {p for c in comps for p in c.get("license_texts", [])}
     referenced |= {p for o in m.get("other_bundled_software", []) for p in o.get("license_texts", [])}
+    referenced |= {p for o in m.get("reference_only_materials_not_bundled", []) for p in o.get("license_texts", [])}
     for p in regpaths - referenced:
         if not (p.startswith(QT_NEW_DIR) or p == QT_INDEX):
             errors.append(f"registered text not referenced by any component: {p}")
 
-    inv = m.get("final_candidate_inventory", {})
+    inv = m.get("package_inventory", {})
     attribution = inv.get("wheel_file_attribution", {})
     by_dist = attribution.get("by_distribution", {})
     exact = [c for c in comps if c.get("delivery_status") == "on_disk_exact_match"]
@@ -443,7 +448,7 @@ def validate_components(m, regpaths, errors, notes):
             errors.append(f"missing wheel file attribution row for {did}")
             continue
         if c.get("candidate_matched_file_count") != row.get("file_count") or c.get("candidate_matched_bytes") != row.get("bytes"):
-            errors.append(f"{did} candidate matched counts disagree with wheel_file_attribution")
+            errors.append(f"{did} matched counts disagree with wheel_file_attribution")
         if row.get("file_count") != len(row.get("files", [])):
             errors.append(f"{did} file_count disagrees with files list")
         if row.get("bytes") != sum(f.get("bytes", 0) for f in row.get("files", [])):
@@ -456,10 +461,27 @@ def validate_components(m, regpaths, errors, notes):
         errors.append("inventory environment-only runtime-candidate ids disagree with components")
     if set(inv.get("build_toolchain_environment_distribution_ids", [])) != build_tools:
         errors.append("inventory build-toolchain ids disagree with components")
+    vendor = inv.get("vendor_runtime_payload", {})
+    if vendor.get("file_count") != 16 or vendor.get("vgamepad_file_count") != 11 or vendor.get("oksp_file_count") != 5:
+        errors.append("vendor_runtime_payload must record the verified final v1 payload of 16 = 11 vgamepad + 5 OK-SP runtime files")
+    for key, expected in (("vgamepad_files", 11), ("oksp_files", 5)):
+        rows = vendor.get(key, [])
+        if len(rows) != expected:
+            errors.append(f"vendor_runtime_payload.{key} must list {expected} files")
+    if sum(f.get("bytes", 0) for f in vendor.get("vgamepad_files", [])) + sum(f.get("bytes", 0) for f in vendor.get("oksp_files", [])) != vendor.get("bytes"):
+        errors.append("vendor_runtime_payload.bytes disagrees with listed vendor files")
     for o in m.get("other_bundled_software", []):
         for rel in o.get("license_texts", []):
             if rel not in regpaths:
                 errors.append(f"other group {o.get('id')} references unregistered text: {rel}")
+        if o.get("id") in ("vgamepad-vendored-source", "oksp-ref") and o.get("delivery_status") != "bundled_in_v1_verified":
+            errors.append(f"{o.get('id')} must record the verified final v1 bundled status")
+    for o in m.get("reference_only_materials_not_bundled", []):
+        if o.get("bundled_in_v1") is not False:
+            errors.append(f"reference-only material {o.get('id')} must be marked bundled_in_v1=false")
+        for rel in o.get("license_texts", []):
+            if rel not in regpaths:
+                errors.append(f"reference-only group {o.get('id')} references unregistered text: {rel}")
     notes.append(f"pip components by delivery: " + ", ".join(f"{k}={counts.get(k, 0)}" for k in STATUSES))
     return comps
 
@@ -517,41 +539,26 @@ def check_installed(comps, reg, site_packages, errors, notes):
 
 
 def check_package_root(package_root, m, comps, errors, notes):
+    """Verify stable runtime facts; deliberately do not hash the whole tree/launcher.
+
+    Rebuilding only embedded notices/licenses changes the exe hash and package
+    totals, so those belong in external release evidence. The 196 attributed
+    wheel files, other runtime files and exact vendor payload are unaffected.
+    """
     root = package_root.resolve()
     if not root.is_dir():
         errors.append(f"--package-root not found: {root}")
         return
-    inv = m.get("final_candidate_inventory", {})
-    exe = root / inv.get("exe", {}).get("path", "ConvenientSilverPalace.exe")
-    files = sorted((p for p in root.rglob("*") if p.is_file()), key=lambda p: p.relative_to(root).as_posix())
-    if not exe.is_file():
-        errors.append(f"candidate launcher exe missing: {exe}")
-    else:
-        if exe.stat().st_size != inv["exe"].get("bytes") or sha256(exe) != inv["exe"].get("sha256"):
-            errors.append("candidate launcher exe bytes/SHA-256 differ from manifest.final_candidate_inventory.exe")
-    lines = [f"{p.relative_to(root).as_posix()}\t{p.stat().st_size}\t{sha256(p)}\n" for p in files]
-    digest = hashlib.sha256("".join(lines).encode("utf-8")).hexdigest()
-    if digest != inv.get("candidate_tree_digest_sha256"):
-        errors.append(f"candidate tree digest differs from the observed pre-v1-trim tree in manifest ({digest} != {inv.get('candidate_tree_digest_sha256')}); after a planned rebuild refresh the observed inventory first")
-    if len(files) != inv.get("file_count_total"):
-        errors.append(f"candidate total file count differs: {len(files)} != {inv.get('file_count_total')}")
-    if sum(p.stat().st_size for p in files) != inv.get("bytes_total"):
-        errors.append("candidate total bytes differ from manifest")
+    inv = m.get("package_inventory", {})
     internal = root / "_internal"
-    if internal.is_dir():
-        if sum(1 for p in internal.rglob("*") if p.is_file()) != inv.get("file_count_internal"):
-            errors.append("candidate _internal file count differs from manifest")
-        if sum(p.stat().st_size for p in internal.rglob("*") if p.is_file()) != inv.get("bytes_internal"):
-            errors.append("candidate _internal bytes differ from manifest")
-        groups = []
-        for p in sorted(internal.iterdir(), key=lambda p: p.name.lower()):
-            fs = [p] if p.is_file() else [x for x in p.rglob("*") if x.is_file()]
-            groups.append({"name": p.name, "files": len(fs), "bytes": sum(x.stat().st_size for x in fs)})
-        if groups != inv.get("internal_top_level_groups"):
-            errors.append("candidate _internal top-level group counts/bytes differ from manifest")
-    else:
-        errors.append("candidate _internal directory missing")
+    if not internal.is_dir():
+        errors.append("packaged _internal directory missing")
         return
+    exe = root / "ConvenientSilverPalace.exe"
+    if not exe.is_file():
+        errors.append(f"packaged launcher exe missing: {exe}")
+    # Presence only: rebuilding embedded docs changes exe bytes/hash by design.
+
     att = inv.get("wheel_file_attribution", {})
     files_checked = 0
     for did, row in att.get("by_distribution", {}).items():
@@ -559,17 +566,49 @@ def check_package_root(package_root, m, comps, errors, notes):
             p = internal / f["path"]
             files_checked += 1
             if not p.is_file():
-                errors.append(f"attributed candidate file missing ({did}): {f['path']}")
+                errors.append(f"attributed packaged file missing ({did}): {f['path']}")
             elif p.stat().st_size != f.get("bytes") or sha256(p) != f.get("sha256"):
-                errors.append(f"attributed candidate file differs ({did}): {f['path']}")
+                errors.append(f"attributed packaged file differs ({did}): {f['path']}")
+    if files_checked != 196:
+        errors.append(f"expected to re-hash 196 attributed wheel files, checked {files_checked}")
+
+    bundled_checked = 0
     for o in m.get("other_bundled_software", []):
         for f in o.get("bundle_files", []):
             p = internal / f["path"]
+            bundled_checked += 1
             if not p.is_file():
                 errors.append(f"listed bundled file missing ({o.get('id')}): {f['path']}")
             elif p.stat().st_size != f.get("bytes") or sha256(p) != f.get("sha256"):
                 errors.append(f"listed bundled file differs ({o.get('id')}): {f['path']}")
-    notes.append(f"package root checked: {len(files)} files, {sum(p.stat().st_size for p in files)} bytes, tree digest {digest}; {files_checked} attributed wheel files re-hashed")
+
+    vendor = inv.get("vendor_runtime_payload", {})
+    vendor_root = internal / "vendor"
+    actual_vendor = sorted(p.relative_to(internal).as_posix() for p in vendor_root.rglob("*") if p.is_file()) if vendor_root.is_dir() else []
+    expected_vendor = sorted(f.get("path") for f in vendor.get("vgamepad_files", []) + vendor.get("oksp_files", []))
+    if actual_vendor != expected_vendor:
+        errors.append(f"final vendor payload set differs from manifest (actual {len(actual_vendor)} files, expected {len(expected_vendor)}): "
+                      f"missing={sorted(set(expected_vendor) - set(actual_vendor))[:6]}, unexpected={sorted(set(actual_vendor) - set(expected_vendor))[:6]}")
+    if len(actual_vendor) != vendor.get("file_count") or len(expected_vendor) != 16:
+        errors.append(f"final vendor payload must be exactly 16 files (actual {len(actual_vendor)}, manifest {vendor.get('file_count')})")
+    actual_vendor_bytes = sum((internal / x).stat().st_size for x in actual_vendor)
+    if actual_vendor_bytes != vendor.get("bytes"):
+        errors.append(f"final vendor payload bytes differ from manifest ({actual_vendor_bytes} != {vendor.get('bytes')})")
+    if any(x.lower().endswith(".msi") or "/test/" in x or x.endswith("/setup.py") or x.endswith(".pyc") for x in actual_vendor):
+        errors.append("final vendor payload unexpectedly contains MSI/tests/setup/pyc non-runtime files")
+    for list_key, expected_count in (("vgamepad_files", 11), ("oksp_files", 5)):
+        rows = vendor.get(list_key, [])
+        if len(rows) != expected_count:
+            errors.append(f"final vendor {list_key} expected {expected_count}, manifest lists {len(rows)}")
+            continue
+        for f in rows:
+            p = internal / f["path"]
+            if not p.is_file():
+                errors.append(f"expected vendor file missing ({list_key}): {f['path']}")
+                continue
+            if sha256(p) != f.get("sha256") or p.stat().st_size != f.get("bytes"):
+                errors.append(f"vendor file differs from manifest ({list_key}): {f['path']}")
+    notes.append(f"package root checked (stable runtime facts only): {files_checked} attributed wheel files and {bundled_checked} non-pip bundled entries re-hashed; final vendor payload exactly {len(actual_vendor)} files / {actual_vendor_bytes} bytes = 11 vgamepad + 5 OK-SP runtime data files; launcher presence only, no whole-tree digest/exe hash assertion")
 
 
 def main():
@@ -581,11 +620,11 @@ def main():
         print(f"ERROR missing manifest: {mpath}")
         return 2
     m = json.loads(mpath.read_text(encoding="utf-8"))
-    if m.get("schema") != 2:
-        errors.append(f"unsupported manifest schema {m.get('schema')!r}; this validator expects schema 2")
+    if m.get("schema") != 3:
+        errors.append(f"unsupported manifest schema {m.get('schema')!r}; this validator expects schema 3")
     if not (root / "THIRD_PARTY_NOTICES.md").is_file():
         errors.append("missing root THIRD_PARTY_NOTICES.md")
-    for field in ("audit_scope", "final_candidate_inventory", "license_texts", "pip_components", "other_bundled_software", "known_gaps_and_manual_review"):
+    for field in ("audit_scope", "package_inventory", "license_texts", "pip_components", "other_bundled_software", "reference_only_materials_not_bundled", "known_gaps_and_manual_review"):
         if field not in m:
             errors.append(f"manifest missing required field: {field}")
     reg, regpaths, qt_moved = validate_archive(root, m, errors, notes)
@@ -599,12 +638,14 @@ def main():
     htmls = [t for t in reg if t["path"].lower().endswith((".html", ".htm"))]
     ash = m.get("archive_path_shortening", {})
     rep = ash.get("path_length_report", {}).get("after", {})
-    inv = m.get("final_candidate_inventory", {})
+    inv = m.get("package_inventory", {})
     print(f"root={root}")
     print(f"components={len(comps)}; statuses=" + ", ".join(f"{k}={sum(1 for c in comps if c.get('delivery_status')==k)}" for k in STATUSES) + f"; other bundled groups={len(m.get('other_bundled_software', []))}; gaps={len(m.get('known_gaps_and_manual_review', []))}")
     print(f"license texts={len(reg)} (plain/non-HTML={len(plain)}, official HTML={len(htmls)}, Qt WebEngine third-party snapshots={len(qt_moved)}); total bytes={sum(t.get('bytes', 0) for t in reg)}")
     print(f"archive relocation mapping: relocated={qt_moved and (ash.get('renamed_count'))} (Qt={len(qt_moved)}, other=5); longest _internal/<path>={rep.get('max_internal_relative')} chars; longest basename={rep.get('max_basename')} chars")
-    print(f"observed candidate for runtime attribution: {inv.get('file_count_total')} files / {inv.get('bytes_total')} bytes total; {inv.get('wheel_file_attribution', {}).get('matched_distribution_count')} wheel distributions, {inv.get('wheel_file_attribution', {}).get('matched_file_count')} files / {inv.get('wheel_file_attribution', {}).get('matched_bytes')} bytes byte-matched")
+    vendor = inv.get("vendor_runtime_payload", {})
+    print(f"stable final-package runtime facts: {inv.get('wheel_file_attribution', {}).get('matched_distribution_count')} wheel distributions, {inv.get('wheel_file_attribution', {}).get('matched_file_count')} files / {inv.get('wheel_file_attribution', {}).get('matched_bytes')} bytes byte-matched; CPython runtime files={inv.get('classified_runtime_files', {}).get('cpython_runtime_files')}; MSVC runtime copies={inv.get('classified_runtime_files', {}).get('microsoft_vc_runtime_files_total')}; vendor payload={vendor.get('file_count')} files / {vendor.get('bytes')} bytes = {vendor.get('vgamepad_file_count')} vgamepad + {vendor.get('oksp_file_count')} OK-SP runtime files")
+    print("whole-package totals, tree digest and launcher hash are intentionally not recorded in this shipped manifest (self-reference-free); see external release evidence.")
     for n in notes:
         print("INFO", n)
     if errors:
@@ -612,7 +653,7 @@ def main():
         for e in errors:
             print(" -", e)
         return 1
-    print("OK: license archive bytes/hashes/encoding, relocation mapping and length budget, local navigation and Markdown links, official Qt index mapping, 30-distribution classification, component coverage and recorded candidate totals all passed.")
+    print("OK: license archive bytes/hashes/encoding, relocation mapping and length budget, local navigation and Markdown links, official Qt index mapping, 30-distribution classification, component coverage and stable runtime inventory records all passed.")
     print("This validates engineering evidence consistency only; it does not replace legal review or resolve the recorded license, source/relink, model-weight, vendor or game-asset risks.")
     return 0
 

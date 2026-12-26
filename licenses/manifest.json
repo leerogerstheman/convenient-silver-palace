@@ -1,22 +1,24 @@
 {
- "schema": 2,
- "title": "Convenient Silver Palace — final-candidate third-party inventory and license evidence",
- "generated_utc": "2026-12-26T18:35:25Z",
+ "schema": 3,
+ "title": "Convenient Silver Palace v1.0.0 — third-party runtime inventory and license evidence",
+ "generated_utc": "2026-12-26T19:09:13Z",
  "disclaimer": "Engineering inventory and compilation of third-party license texts only. Not a legal opinion, not legal clearance and not a statement of full compliance.",
  "project_license_status": "CSP's own code has no project-level LICENSE in this repository; this material does not choose or grant an open-source license for CSP.",
  "audit_scope": {
   "release_branch": "release/v1-license",
-  "baseline_commit": "76fbc43",
-  "candidate_root": "F:\\bsp\\_research\\release-five\\final-integrated\\dist\\ConvenientSilverPalace",
+  "release_version": "v1.0.0",
+  "final_package_observed": "F:\\bsp\\_research\\v1-release\\build-final\\dist\\ConvenientSilverPalace",
+  "observed_build": "official administrator build (requireAdministrator)",
   "clean_env_site_packages": "F:\\bsp\\_research\\release-five\\deps\\venv-clean\\Lib\\site-packages",
-  "candidate_read_only": true,
-  "candidate_executed": false,
+  "final_package_read_only": true,
+  "final_package_executed": false,
   "packages_installed": false,
+  "self_reference_policy": "This shipped manifest intentionally does not assert whole-package file count/bytes, whole-tree digest, or launcher hardcoded hashes; rebuilding embedded notices changes those values. It records only stable component-level facts (versions, 196 wheel-matched files and hashes, 22 CPython files, 14 MSVC copies, exact 16-file vendor payload). External final-build totals/digests are kept in release evidence, not here.",
   "outbound_network_this_round": "unavailable for raw.githubusercontent.com/pypi.org; version-specific local originals used",
   "classification": {
-   "on_disk_exact_match": "At least one candidate _internal file is byte-identical to the venv-clean installed distribution file at its RECORD-owned relative path; all candidate files attributed this way are listed under final_candidate_inventory.wheel_file_attribution.",
-   "environment_only_runtime_candidate": "Present in venv-clean runtime installation and may be embedded in the frozen exe/PYZ, but no distinct candidate _internal file proves it. Not counted as proved bundled.",
-   "environment_only_build_tool": "Build/install tooling in venv-clean with no on-disk candidate library files. PyInstaller bootloader/runtime-hook artifacts may be inside the exe but are not treated as ordinary shipped runtime distributions."
+   "on_disk_exact_match": "At least one final-package _internal file is byte-identical to the venv-clean installed distribution file at its RECORD-owned relative path; all files attributed this way are listed under package_inventory.wheel_file_attribution.",
+   "environment_only_runtime_candidate": "Present in venv-clean runtime installation and may be embedded in the frozen exe/PYZ, but no distinct packaged _internal file proves it. Not counted as proved bundled.",
+   "environment_only_build_tool": "Build/install tooling in venv-clean with no on-disk packaged library files. PyInstaller bootloader/runtime-hook artifacts may be inside the exe but are not treated as ordinary shipped runtime distributions."
   },
   "site_packages_distribution_count": 30,
   "on_disk_exact_match_count": 14,
@@ -201,290 +203,12 @@
   },
   "scope_and_caveat": "Path-length record retained for the relocated texts. The earlier reference-sample registry was replaced by the final-candidate runtime inventory; only texts with unchanged path and matching old bytes inherit old provenance fields, while changed/additional texts carry their own installed origin. This is an engineering integrity record, not legal clearance."
  },
- "final_candidate_inventory": {
-  "candidate_root": "F:\\bsp\\_research\\release-five\\final-integrated\\dist\\ConvenientSilverPalace",
-  "inspected_utc": "2026-12-26T18:35:25Z",
-  "observation_label": "Read-only final-integrated candidate inspected before the planned v1 vendor-subset trim. Counts below are of that exact on-disk tree; they are not a prediction of the rebuilt v1 package's total file count.",
-  "candidate_tree_digest_sha256": "77445e1f2f775e421f598a93d2eeca425feea35b6df0ae5be8374bf931dbe763",
-  "candidate_tree_digest_rule": "SHA-256 of UTF-8 lines '<path relative to candidate root>\\t<bytes>\\t<sha256>\\n' for every file, sorted by POSIX relative path (includes the launcher exe).",
-  "exe": {
-   "path": "ConvenientSilverPalace.exe",
-   "bytes": 7644682,
-   "sha256": "2fa3ca2fd2e2a4d5408c90907a69925e2e397fb40b25274614802d22c6baf6de",
-   "pyinstaller_markers": [
-    "MEI archive cookie count 1",
-    "pyi-contents-directory _internal",
-    "PYZ archive TOC error strings present"
-   ]
-  },
-  "file_count_total": 575,
-  "bytes_total": 568396817,
-  "file_count_internal": 574,
-  "bytes_internal": 560752135,
-  "internal_top_level_groups": [
-   {
-    "name": "_asyncio.pyd",
-    "files": 1,
-    "bytes": 74096
-   },
-   {
-    "name": "_bz2.pyd",
-    "files": 1,
-    "bytes": 86896
-   },
-   {
-    "name": "_ctypes.pyd",
-    "files": 1,
-    "bytes": 127480
-   },
-   {
-    "name": "_decimal.pyd",
-    "files": 1,
-    "bytes": 262000
-   },
-   {
-    "name": "_elementtree.pyd",
-    "files": 1,
-    "bytes": 135160
-   },
-   {
-    "name": "_hashlib.pyd",
-    "files": 1,
-    "bytes": 68976
-   },
-   {
-    "name": "_lzma.pyd",
-    "files": 1,
-    "bytes": 161136
-   },
-   {
-    "name": "_multiprocessing.pyd",
-    "files": 1,
-    "bytes": 37368
-   },
-   {
-    "name": "_overlapped.pyd",
-    "files": 1,
-    "bytes": 57336
-   },
-   {
-    "name": "_queue.pyd",
-    "files": 1,
-    "bytes": 33784
-   },
-   {
-    "name": "_socket.pyd",
-    "files": 1,
-    "bytes": 85496
-   },
-   {
-    "name": "_ssl.pyd",
-    "files": 1,
-    "bytes": 179432
-   },
-   {
-    "name": "_wmi.pyd",
-    "files": 1,
-    "bytes": 40304
-   },
-   {
-    "name": "base_library.zip",
-    "files": 1,
-    "bytes": 1333717
-   },
-   {
-    "name": "cv2",
-    "files": 14,
-    "bytes": 105614648
-   },
-   {
-    "name": "data",
-    "files": 4,
-    "bytes": 5032967
-   },
-   {
-    "name": "docs",
-    "files": 1,
-    "bytes": 10775
-   },
-   {
-    "name": "gui",
-    "files": 34,
-    "bytes": 2212105
-   },
-   {
-    "name": "libcrypto-3.dll",
-    "files": 1,
-    "bytes": 5231472
-   },
-   {
-    "name": "libffi-8.dll",
-    "files": 1,
-    "bytes": 39696
-   },
-   {
-    "name": "libssl-3.dll",
-    "files": 1,
-    "bytes": 794992
-   },
-   {
-    "name": "licenses",
-    "files": 189,
-    "bytes": 4342859
-   },
-   {
-    "name": "msvcp140.dll",
-    "files": 1,
-    "bytes": 652224
-   },
-   {
-    "name": "numpy",
-    "files": 13,
-    "bytes": 6373888
-   },
-   {
-    "name": "numpy-2.5.5.dist-info",
-    "files": 24,
-    "bytes": 213187
-   },
-   {
-    "name": "numpy.libs",
-    "files": 2,
-    "bytes": 21164624
-   },
-   {
-    "name": "onnxruntime",
-    "files": 3,
-    "bytes": 46206968
-   },
-   {
-    "name": "PIL",
-    "files": 6,
-    "bytes": 13512192
-   },
-   {
-    "name": "psutil",
-    "files": 1,
-    "bytes": 70656
-   },
-   {
-    "name": "pyclipper",
-    "files": 1,
-    "bytes": 222720
-   },
-   {
-    "name": "pyexpat.pyd",
-    "files": 1,
-    "bytes": 205304
-   },
-   {
-    "name": "PySide6",
-    "files": 78,
-    "bytes": 309218734
-   },
-   {
-    "name": "python3.dll",
-    "files": 1,
-    "bytes": 70376
-   },
-   {
-    "name": "python312.dll",
-    "files": 1,
-    "bytes": 6945272
-   },
-   {
-    "name": "pythonwin",
-    "files": 1,
-    "bytes": 1027584
-   },
-   {
-    "name": "pywin32_system32",
-    "files": 2,
-    "bytes": 826880
-   },
-   {
-    "name": "rapidocr_onnxruntime",
-    "files": 24,
-    "bytes": 16271188
-   },
-   {
-    "name": "rapidocr_onnxruntime-1.4.4.dist-info",
-    "files": 7,
-    "bytes": 6061
-   },
-   {
-    "name": "routes",
-    "files": 1,
-    "bytes": 4834
-   },
-   {
-    "name": "select.pyd",
-    "files": 1,
-    "bytes": 33136
-   },
-   {
-    "name": "shapely",
-    "files": 3,
-    "bytes": 452608
-   },
-   {
-    "name": "Shapely.libs",
-    "files": 3,
-    "bytes": 3686760
-   },
-   {
-    "name": "shiboken6",
-    "files": 6,
-    "bytes": 1168720
-   },
-   {
-    "name": "templates",
-    "files": 46,
-    "bytes": 951479
-   },
-   {
-    "name": "THIRD_PARTY_NOTICES.md",
-    "files": 1,
-    "bytes": 45746
-   },
-   {
-    "name": "unicodedata.pyd",
-    "files": 1,
-    "bytes": 1140592
-   },
-   {
-    "name": "vcruntime140.dll",
-    "files": 1,
-    "bytes": 176496
-   },
-   {
-    "name": "vcruntime140_1.dll",
-    "files": 1,
-    "bytes": 50624
-   },
-   {
-    "name": "vendor",
-    "files": 42,
-    "bytes": 2292621
-   },
-   {
-    "name": "web",
-    "files": 34,
-    "bytes": 881998
-   },
-   {
-    "name": "win32",
-    "files": 8,
-    "bytes": 663552
-   },
-   {
-    "name": "yaml",
-    "files": 1,
-    "bytes": 252416
-   }
-  ],
+ "package_inventory": {
+  "inspected_build": "Official v1.0.0 administrator build (requireAdministrator); read-only inspection completed before this explanatory-material refresh.",
+  "observed_generated_utc": "2026-12-26T19:09:13Z",
+  "stability_note": "Only self-contained facts are recorded here: the 196 byte-matched wheel files, their per-file hashes, 22 CPython runtime files, 14 MSVC DLL copies, and the exact 16-file vendor payload. Whole-package counts, whole-tree digests and launcher/exe hashes are deliberately NOT stored in this shipped manifest, because rebuilding the embedded notices/licenses changes those values and creates a self-reference that cannot converge. Final-build totals/digests belong in external release evidence.",
   "wheel_file_attribution": {
-   "method": "For every _internal file, look up its case-folded relative path in venv-clean dist-info RECORD ownership; require the corresponding installed file to exist and its SHA-256 to equal the candidate file. RECORD self-hash omissions (numpy/rapidocr RECORD files) are covered by direct byte equality against the installed file. No candidate binary was imported or executed.",
+   "method": "For every _internal file in the read-only official v1.0.0 package, look up its case-folded relative path in venv-clean dist-info RECORD ownership; require the corresponding installed file to exist and its SHA-256 to equal the packaged file. RECORD self-hash omissions (numpy/rapidocr RECORD files) are covered by direct byte equality against the installed file. No packaged binary was imported or executed.",
    "matched_distribution_count": 14,
    "matched_file_count": 196,
    "matched_bytes": 526953365,
@@ -1553,28 +1277,15 @@
       }
      ]
     }
-   },
-   "unmatched_file_count": 378
+   }
   },
-  "classified_internal_files": {
+  "classified_runtime_files": {
    "wheel_matched_files_including_wheel_bundled_msvc": 196,
    "cpython_runtime_files": 22,
    "microsoft_vc_runtime_files_total": 14,
    "microsoft_vc_runtime_files_already_in_wheel_matched": 11,
    "microsoft_vc_runtime_files_root_additional": 3,
-   "generated_qt_conf": 1,
-   "project_payload_and_license_material_files_remaining": 352,
-   "project_payload_remaining_top_level_counts": {
-    "THIRD_PARTY_NOTICES.md": 1,
-    "data": 4,
-    "docs": 1,
-    "gui": 34,
-    "licenses": 189,
-    "routes": 1,
-    "templates": 46,
-    "vendor": 42,
-    "web": 34
-   }
+   "generated_qt_conf": 1
   },
   "environment_only_runtime_candidate_distribution_ids": [
    "colorama-0.4.6",
@@ -1596,58 +1307,105 @@
    "pywin32_ctypes-0.2.3",
    "setuptools-84.2.1"
   ],
-  "candidate_license_material_observed": {
-   "files_in_inspected_candidate": 189,
-   "notices": {
-    "bytes": 45746,
-    "sha256": "3464ff91f53ae2e0614d6c6de999bc6c620a5363d4dd9832b49760f4e76d8e2c"
-   },
-   "credits": {
-    "bytes": 10775,
-    "sha256": "fd8c3dbd896471cfe7a53feae72f0c60cfb467d71f7106f7b349e22128761d2a"
-   },
-   "manifest": {
-    "bytes": 174620,
-    "sha256": "df5a7a9c8075b620131f71ff3e8a1d0c4d0a0645e513de7790780d9b3efc52f6"
-   },
-   "status": "The read-only candidate still contained the baseline explanatory/license-material copies at these hashes. The manifest and notices in this commit supersede those copies for release staging; runtime binaries were not changed. Re-copy or rebuild the release artifact before publication."
-  },
-  "v1_vendor_scope": {
-   "status": "planned by lead for the v1 spec; not yet built or measured in this refresh; spec deliberately not edited by license workstream",
-   "vgamepad": {
-    "v1_package": "only runtime-required vgamepad package + ViGEmClient x64/x86 + LICENSE",
-    "repository_vendor": "keeps the full reference copy, including tests, packaging metadata/scripts, README/PKG-INFO, platform extras and MSI installers",
-    "not_shipped_in_v1": [
-     "setup.py",
-     "setup.cfg",
-     "pyproject.toml",
-     "PKG-INFO",
-     "README.md",
-     "test/",
-     "vgamepad.egg-info/",
-     "vgamepad/win/vigem/install/ (x64/x86 MSI)",
-     "non-runtime __pycache__"
-    ]
-   },
-   "oksp_ref": {
-    "v1_package_keep": [
-     "combat_hud.npz",
-     "simple_hud.npz",
-     "tutorial_hud.npz",
-     "combat_model.json",
-     "red_model.json"
-    ],
-    "v1_package_not_shipped": [
-     "combat.py",
-     "simple_combat.py",
-     "test_defense.py",
-     "CHANGELOG.md",
-     "README.md",
-     "使用说明.md"
-    ],
-    "repository_vendor": "keeps all 11 reference files"
-   },
-   "post_build_check": "After the v1 spec build, inventory the actual _internal/vendor tree, the total file count, and rerun the validator with --package-root. The 14 wheel distributions' runtime attribution, 22 CPython files and 14 MSVC DLL copies outside vendor are unaffected by this planned vendor trim."
+  "vendor_runtime_payload": {
+   "file_count": 16,
+   "bytes": 348934,
+   "vgamepad_file_count": 11,
+   "oksp_file_count": 5,
+   "vgamepad_files": [
+    {
+     "path": "vendor/vgamepad-0.2.0/LICENSE",
+     "bytes": 1093,
+     "sha256": "4210df3ca4cd1b85e84b1210dcb8c46e93dce722e5f9f448d428b246478b8aef"
+    },
+    {
+     "path": "vendor/vgamepad-0.2.0/vgamepad/__init__.py",
+     "bytes": 347,
+     "sha256": "4d9b92bd1d7808b800e6ac2270b4486242c04146ea56c2c56fbd03171d1122ae"
+    },
+    {
+     "path": "vendor/vgamepad-0.2.0/vgamepad/api.py",
+     "bytes": 28273,
+     "sha256": "73ebbab2569f0750523f508541264e7918895e1f8fe64c8e33b11447b2754051"
+    },
+    {
+     "path": "vendor/vgamepad-0.2.0/vgamepad/lin/__init__.py",
+     "bytes": 0,
+     "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+     "path": "vendor/vgamepad-0.2.0/vgamepad/lin/force_feedback.py",
+     "bytes": 6260,
+     "sha256": "4d633d831ce57feb17a855fc66b121401134f4d715304649630533b4b5f5493d"
+    },
+    {
+     "path": "vendor/vgamepad-0.2.0/vgamepad/lin/virtual_gamepad.py",
+     "bytes": 19878,
+     "sha256": "084a0645e0e3ac6a6d2f94751ba221e3b8d84b921a37e8b7497d3305607f3a56"
+    },
+    {
+     "path": "vendor/vgamepad-0.2.0/vgamepad/win/__init__.py",
+     "bytes": 0,
+     "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+     "path": "vendor/vgamepad-0.2.0/vgamepad/win/vigem/client/x64/ViGEmClient.dll",
+     "bytes": 130048,
+     "sha256": "2bf0cb1d809039573c922737d298a1653d4dbc61408060ff45a9bcfde82e97d2"
+    },
+    {
+     "path": "vendor/vgamepad-0.2.0/vgamepad/win/vigem/client/x86/ViGEmClient.dll",
+     "bytes": 98816,
+     "sha256": "f5b4bae1f9cf4cdcd746d12101f9c6cf4787f48014d936dc27962c0d82104080"
+    },
+    {
+     "path": "vendor/vgamepad-0.2.0/vgamepad/win/vigem_client.py",
+     "bytes": 10887,
+     "sha256": "d213ca715297cc36f896a989bc0374acfddf399a908ce6b105904a1fd9874c63"
+    },
+    {
+     "path": "vendor/vgamepad-0.2.0/vgamepad/win/virtual_gamepad.py",
+     "bytes": 4960,
+     "sha256": "0bde910088166efeeba45112d0a74168d442d8cdee2c6269016a316c301ac6bd"
+    }
+   ],
+   "oksp_files": [
+    {
+     "path": "vendor/oksp_ref/combat_hud.npz",
+     "bytes": 9705,
+     "sha256": "9a5b7c80e1262ce378b2320b24161c956025650b601b1e2f60ca81d343e98b8d"
+    },
+    {
+     "path": "vendor/oksp_ref/combat_model.json",
+     "bytes": 729,
+     "sha256": "cafbefe5f7fe20b5090a2b374638ad1cc23055280ffd7a4937effaa1b9ce986a"
+    },
+    {
+     "path": "vendor/oksp_ref/red_model.json",
+     "bytes": 732,
+     "sha256": "686bf4e96425be2d770762fe674bf72d1a7a17ba6eb7386abe67279e71fe83d8"
+    },
+    {
+     "path": "vendor/oksp_ref/simple_hud.npz",
+     "bytes": 35071,
+     "sha256": "cf366edb8d7ee9dcdc8262c75aee33a2951425703b3f3a06bf7414f1334b84cf"
+    },
+    {
+     "path": "vendor/oksp_ref/tutorial_hud.npz",
+     "bytes": 2135,
+     "sha256": "c50c90b0629149997737322db4fb245a2719b1abbfd657a3fd81cc38c3a85b42"
+    }
+   ],
+   "absent_from_final_v1_package": [
+    "*.msi driver installers",
+    "vgamepad setup.py/setup.cfg/pyproject.toml",
+    "vgamepad tests",
+    "vgamepad README.md/PKG-INFO/egg-info",
+    "vgamepad __pycache__",
+    "OK-SP combat.py/simple_combat.py/test_defense.py",
+    "OK-SP README.md/CHANGELOG.md/使用说明.md"
+   ],
+   "repository_vendor_reference": "The repository vendor/vgamepad-0.2.0 and vendor/oksp_ref trees retain full reference copies; they are not equivalent to the final package payload. This inventory asserts the 16 files actually present in the official v1.0.0 package."
   }
  },
  "pip_components": [
@@ -2294,12 +2052,12 @@
     "licenses/python/zlib-1.3.1-LICENSE.txt",
     "licenses/python/expat-2.7.1-COPYING.txt"
    ],
-   "notes": "python312.dll 与 D:\\Python312\\python312.dll SHA-256 相同；PE ProductVersion：python312.dll/OpenSSL 3.0.16/Qt 等见 manifest；候选未运行。归档 LICENSE.txt 与 D:\\Python312\\LICENSE.txt 一致。未逐符号枚举静态库。",
+   "notes": "python312.dll 与 D:\\Python312\\python312.dll SHA-256 相同；PE ProductVersion 显示 Python 3.12.10/OpenSSL 3.0.16。最终包未运行。归档 LICENSE.txt 与 D:\\Python312\\LICENSE.txt 一致。未逐符号枚举静态库。",
    "bundle_files": [
     {
      "path": "base_library.zip",
      "bytes": 1333717,
-     "sha256": "ecfa804fcb41f3256be77232433d393d83031f460a1b129529dcf94251680d8b"
+     "sha256": "85e9c6f4485cb9525dbeb27e539544753e85912c249f0fe5e5a3b702ed3a00db"
     },
     {
      "path": "libcrypto-3.dll",
@@ -2432,7 +2190,7 @@
    ],
    "license_index_summary": "Microsoft 再分发条款；仓库未附 Microsoft 许可全文，未核实每份再分发资格。",
    "license_texts": [],
-   "notes": "其中 11 份与 venv-clean wheel 中文件逐字节一致，根目录 3 份未匹配 D:\\Python312 或 venv-clean；不应由周围开源组件许可推定为已覆盖。",
+   "notes": "最终 v1.0.0 包实测 14 份；其中 11 份与 venv-clean wheel 中文件逐字节一致，根目录 3 份未匹配 D:\\Python312 或 venv-clean；不应由周围开源组件许可推定为已覆盖。",
    "bundle_files": [
     {
      "path": "PySide6/MSVCP140.dll",
@@ -2535,31 +2293,27 @@
   {
    "id": "vgamepad-vendored-source",
    "name": "vgamepad 0.2.0 vendored runtime package subset",
-   "version": "0.2.0 (PKG-INFO)",
-   "delivery_status": "planned_runtime_subset_not_yet_measured",
-   "role": "应用由 sc/gp.py 将 vendor/vgamepad-0.2.0 插入 sys.path 并导入。按 lead 的 v1 打包计划，v1 发布包仅保留运行时 vgamepad 包、ViGEmClient x64/x86 与 LICENSE；仓库 vendor 继续保留完整源码/测试/元数据供参考。只读检查的预裁候选仍含旧的整目录副本，v1 实际子集须在构建完成后实测。",
-   "evidence_count": 31,
+   "version": "0.2.0 (LICENSE/package metadata)",
+   "delivery_status": "bundled_in_v1_verified",
+   "role": "应用由 sc/gp.py 将 vendor/vgamepad-0.2.0 插入 sys.path 并导入。最终 v1.0.0 发布包实测只随运行时 vgamepad 包、ViGEmClient x64/x86 与 LICENSE；仓库 vendor 保留完整源码/测试/元数据供参考。",
+   "evidence_count": 11,
    "license_index_summary": "vgamepad MIT；vendor/vgamepad-0.2.0/LICENSE 与 vgamepad-0.2.0.dist-info/licenses/LICENSE 哈希一致。",
    "license_texts": [
     "licenses/python-packages/vgamepad-0.2.0/LICENSE"
    ],
-   "notes": "预裁候选目录 31 个文件；与仓库 vendor 目录相比仅多 5 个 __pycache__/*.pyc，其余逐字节一致。test/*.py 与 vigem/install/*.msi 不属于应用运行导入链；setup.py 的安装钩子才可能调用 msiexec，应用启动不调用 setup.py。v1 计划不随 setup/test/README/PKG-INFO/安装器等非运行文件，实际结果待复验。",
-   "v1_expected_keep": [
-    "vendor/vgamepad-0.2.0/vgamepad/（运行所需 Python 包）",
-    "vgamepad/win/vigem/client/x64/ViGEmClient.dll",
-    "vgamepad/win/vigem/client/x86/ViGEmClient.dll",
-    "LICENSE"
-   ],
-   "v1_expected_not_shipped": [
-    "setup.py",
-    "setup.cfg",
-    "pyproject.toml",
-    "PKG-INFO",
-    "README.md",
-    "test/",
-    "vgamepad.egg-info/",
-    "vgamepad/win/vigem/install/（MSI）",
-    "__pycache__/（不属必需运行时内容）"
+   "notes": "最终 v1.0.0 包实测 vendor/vgamepad-0.2.0 恰为 11 个文件：LICENSE、vgamepad/__init__.py、api.py、lin/{__init__,force_feedback,virtual_gamepad}.py、win/{__init__,vigem_client,virtual_gamepad}.py、win/vigem/client/{x64,x86}/ViGEmClient.dll。不含 setup、tests、README/PKG-INFO、安装器或 __pycache__；仓库参考副本仍含这些非运行文件。test/*.py 与 MSI 不属于应用运行导入链；只有 vgamepad setup.py 安装钩子才可能调用 msiexec，应用启动不调用。",
+   "v1_actual_bundled_package_files": [
+    "vendor/vgamepad-0.2.0/LICENSE",
+    "vendor/vgamepad-0.2.0/vgamepad/__init__.py",
+    "vendor/vgamepad-0.2.0/vgamepad/api.py",
+    "vendor/vgamepad-0.2.0/vgamepad/lin/__init__.py",
+    "vendor/vgamepad-0.2.0/vgamepad/lin/force_feedback.py",
+    "vendor/vgamepad-0.2.0/vgamepad/lin/virtual_gamepad.py",
+    "vendor/vgamepad-0.2.0/vgamepad/win/__init__.py",
+    "vendor/vgamepad-0.2.0/vgamepad/win/vigem/client/x64/ViGEmClient.dll",
+    "vendor/vgamepad-0.2.0/vgamepad/win/vigem/client/x86/ViGEmClient.dll",
+    "vendor/vgamepad-0.2.0/vgamepad/win/vigem_client.py",
+    "vendor/vgamepad-0.2.0/vgamepad/win/virtual_gamepad.py"
    ],
    "bundle_files": [
     {
@@ -2568,64 +2322,9 @@
      "sha256": "4210df3ca4cd1b85e84b1210dcb8c46e93dce722e5f9f448d428b246478b8aef"
     },
     {
-     "path": "vendor/vgamepad-0.2.0/PKG-INFO",
-     "bytes": 15794,
-     "sha256": "5f0d5e3fedfb55898a3cc3f30c612b1b55a8e909741a6c0d87c7019a1515ef86"
-    },
-    {
-     "path": "vendor/vgamepad-0.2.0/pyproject.toml",
-     "bytes": 91,
-     "sha256": "bd7eb7dcad02fe5e23000628341c8b5bd952b884ea85723a3c3c6d33a9447f6f"
-    },
-    {
-     "path": "vendor/vgamepad-0.2.0/README.md",
-     "bytes": 14633,
-     "sha256": "7f411ea4bc01ee75a8d75844da4b9c7f749a873f8a487e5db8b266f6113cccad"
-    },
-    {
-     "path": "vendor/vgamepad-0.2.0/setup.cfg",
-     "bytes": 42,
-     "sha256": "a29823dd9fbb34b0b00c45fe5823d7c25a3133805e072cad4920cf76dee85bfa"
-    },
-    {
-     "path": "vendor/vgamepad-0.2.0/setup.py",
-     "bytes": 4288,
-     "sha256": "e865949c78ca92957617332875be43904cc5140ac8a67ce36cac1841f4ead395"
-    },
-    {
-     "path": "vendor/vgamepad-0.2.0/test/test_VDS4Gamepad_pygame.py",
-     "bytes": 13466,
-     "sha256": "db8022ab9032caf54fe17f4804b3b616b99262fbcc47af3490a035ce1a287c08"
-    },
-    {
-     "path": "vendor/vgamepad-0.2.0/test/test_VDS4Gamepad_pysdl.py",
-     "bytes": 22023,
-     "sha256": "7d87aa50c383f753e5cf63d114023415de2e079f47c5249a06b5470078000709"
-    },
-    {
-     "path": "vendor/vgamepad-0.2.0/test/test_VX360Gamepad_pygame.py",
-     "bytes": 9988,
-     "sha256": "34ed3525bec622a2463b7f8ce1d4ada9b9bb2f1aed0f8cab147ac3a0feaa96b1"
-    },
-    {
-     "path": "vendor/vgamepad-0.2.0/test/test_VX360Gamepad_pysdl.py",
-     "bytes": 14047,
-     "sha256": "408902f3aa76e38529b9dc0d08de8cdd3818a20a22e46cb09e30c0f5eaae7985"
-    },
-    {
      "path": "vendor/vgamepad-0.2.0/vgamepad/__init__.py",
      "bytes": 347,
      "sha256": "4d9b92bd1d7808b800e6ac2270b4486242c04146ea56c2c56fbd03171d1122ae"
-    },
-    {
-     "path": "vendor/vgamepad-0.2.0/vgamepad/__pycache__/__init__.cpython-312.pyc",
-     "bytes": 598,
-     "sha256": "d91360f55f0298653db6205e511cae17d12e388d7bfa27d395ef0dafce4fdb86"
-    },
-    {
-     "path": "vendor/vgamepad-0.2.0/vgamepad/__pycache__/api.cpython-312.pyc",
-     "bytes": 32716,
-     "sha256": "1187fe82ccc72258ce71a389e48d1294972bb6db9e3ea51ffe1e901d8b6bfbc7"
     },
     {
      "path": "vendor/vgamepad-0.2.0/vgamepad/api.py",
@@ -2653,21 +2352,6 @@
      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     },
     {
-     "path": "vendor/vgamepad-0.2.0/vgamepad/win/__pycache__/__init__.cpython-312.pyc",
-     "bytes": 163,
-     "sha256": "ab86887ad1782e4e989804a8af847eb13a58c5823d9f10eb0be72bd149488b15"
-    },
-    {
-     "path": "vendor/vgamepad-0.2.0/vgamepad/win/__pycache__/vigem_client.cpython-312.pyc",
-     "bytes": 4008,
-     "sha256": "646de5fbb2d6b897c2f46b80da3f9b7b2a9a54d5753dd45229f017bbb603972b"
-    },
-    {
-     "path": "vendor/vgamepad-0.2.0/vgamepad/win/__pycache__/virtual_gamepad.cpython-312.pyc",
-     "bytes": 9669,
-     "sha256": "63fc754f36b29bd08b51f0334252e71a4b008a554325a37ef2dd2a1e4f5a2072"
-    },
-    {
      "path": "vendor/vgamepad-0.2.0/vgamepad/win/vigem/client/x64/ViGEmClient.dll",
      "bytes": 130048,
      "sha256": "2bf0cb1d809039573c922737d298a1653d4dbc61408060ff45a9bcfde82e97d2"
@@ -2678,16 +2362,6 @@
      "sha256": "f5b4bae1f9cf4cdcd746d12101f9c6cf4787f48014d936dc27962c0d82104080"
     },
     {
-     "path": "vendor/vgamepad-0.2.0/vgamepad/win/vigem/install/x64/ViGEmBusSetup_x64.msi",
-     "bytes": 876544,
-     "sha256": "5abbba8a4a07aaaeb50b4666183b2f243e0e5ad288026d2a9f3595ed237c4b28"
-    },
-    {
-     "path": "vendor/vgamepad-0.2.0/vgamepad/win/vigem/install/x86/ViGEmBusSetup_x86.msi",
-     "bytes": 819200,
-     "sha256": "e383c1660036fd98719add71aea43fa81818da1a6c7ab9431b4940520a12d1f2"
-    },
-    {
      "path": "vendor/vgamepad-0.2.0/vgamepad/win/vigem_client.py",
      "bytes": 10887,
      "sha256": "d213ca715297cc36f896a989bc0374acfddf399a908ce6b105904a1fd9874c63"
@@ -2696,26 +2370,6 @@
      "path": "vendor/vgamepad-0.2.0/vgamepad/win/virtual_gamepad.py",
      "bytes": 4960,
      "sha256": "0bde910088166efeeba45112d0a74168d442d8cdee2c6269016a316c301ac6bd"
-    },
-    {
-     "path": "vendor/vgamepad-0.2.0/vgamepad.egg-info/dependency_links.txt",
-     "bytes": 1,
-     "sha256": "01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b"
-    },
-    {
-     "path": "vendor/vgamepad-0.2.0/vgamepad.egg-info/PKG-INFO",
-     "bytes": 15794,
-     "sha256": "5f0d5e3fedfb55898a3cc3f30c612b1b55a8e909741a6c0d87c7019a1515ef86"
-    },
-    {
-     "path": "vendor/vgamepad-0.2.0/vgamepad.egg-info/SOURCES.txt",
-     "bytes": 706,
-     "sha256": "0c8bc2c6f3bf4d6a4b40df3322538da9cccf21938286b74abba74279e700865a"
-    },
-    {
-     "path": "vendor/vgamepad-0.2.0/vgamepad.egg-info/top_level.txt",
-     "bytes": 9,
-     "sha256": "fdda43443dac397a82cfda6c7153f998d5e9da698c07fc15cd58e9bd0b3b6603"
     }
    ]
   },
@@ -2748,35 +2402,6 @@
    ]
   },
   {
-   "id": "vigem-bus-installers",
-   "name": "ViGEmBus driver installers x64/x86 (MSI) — reference / expected absent from v1",
-   "version": "filename/PKG README v1.17.333; binary EULA/internal component audit not performed",
-   "delivery_status": "planned_absent_from_v1_package_not_yet_measured",
-   "role": "预裁候选的整目录副本曾带入这两个 MSI；lead 的 v1 计划不随安装器，仓库 vendor 仅供参考。应用导入链不调用，仅 vgamepad setup.py 安装钩子可能调用 msiexec。",
-   "evidence_count": 2,
-   "evidence_files": [
-    "vendor/vgamepad-0.2.0/vgamepad/win/vigem/install/x64/ViGEmBusSetup_x64.msi",
-    "vendor/vgamepad-0.2.0/vgamepad/win/vigem/install/x86/ViGEmBusSetup_x86.msi"
-   ],
-   "license_index_summary": "上游 ViGEmBus tag v1.17.333.0 LICENSE 为 BSD-3-Clause；MSI 自带 EULA 与内嵌组件未审。",
-   "license_texts": [
-    "licenses/vendor/ViGEmBus-v1.17.333.0-LICENSE.txt"
-   ],
-   "notes": "该上游原文为归档参考；如果重新构建后的 v1 实际仍带 MSI，则 EULA/内嵌组件/分发授权风险继续适用。本轮仅做预裁候选哈希/存在性盘点，未执行安装器；未改 spec。",
-   "bundle_files": [
-    {
-     "path": "vendor/vgamepad-0.2.0/vgamepad/win/vigem/install/x64/ViGEmBusSetup_x64.msi",
-     "bytes": 876544,
-     "sha256": "5abbba8a4a07aaaeb50b4666183b2f243e0e5ad288026d2a9f3595ed237c4b28"
-    },
-    {
-     "path": "vendor/vgamepad-0.2.0/vgamepad/win/vigem/install/x86/ViGEmBusSetup_x86.msi",
-     "bytes": 819200,
-     "sha256": "e383c1660036fd98719add71aea43fa81818da1a6c7ab9431b4940520a12d1f2"
-    }
-   ]
-  },
-  {
    "id": "opengl32sw",
    "name": "opengl32sw.dll (Qt software OpenGL fallback)",
    "version": "not identified in wheel metadata/SBOM",
@@ -2800,51 +2425,27 @@
    "id": "oksp-ref",
    "name": "OK-SP runtime HUD templates/model data subset",
    "version": "unknown; local snapshot, no release or license file",
-   "delivery_status": "planned_runtime_subset_not_yet_measured",
-   "role": "按 lead 的 v1 计划，发布包仅保留运行所需 5 个数据文件：combat_hud.npz、simple_hud.npz、tutorial_hud.npz、combat_model.json、red_model.json；仓库 vendor 仍保留完整 11 文件参考副本。预裁候选仍含 11 个文件。",
-   "evidence_count": 11,
+   "delivery_status": "bundled_in_v1_verified",
+   "role": "最终 v1.0.0 发布包实测只随运行所需 5 个数据文件：combat_hud.npz、combat_model.json、red_model.json、simple_hud.npz、tutorial_hud.npz；仓库 vendor 仍保留完整 11 文件参考副本。",
+   "evidence_count": 5,
    "evidence_files": [
-    "vendor/oksp_ref/CHANGELOG.md",
-    "vendor/oksp_ref/combat.py",
     "vendor/oksp_ref/combat_hud.npz",
     "vendor/oksp_ref/combat_model.json",
-    "vendor/oksp_ref/README.md",
     "vendor/oksp_ref/red_model.json",
-    "vendor/oksp_ref/simple_combat.py",
     "vendor/oksp_ref/simple_hud.npz",
-    "vendor/oksp_ref/test_defense.py",
-    "vendor/oksp_ref/tutorial_hud.npz",
-    "vendor/oksp_ref/使用说明.md"
+    "vendor/oksp_ref/tutorial_hud.npz"
    ],
    "license_index_summary": "无许可授予证据；上游未发现明确许可；即使只随 5 个运行时数据/权重文件，权利仍未清。",
    "license_texts": [],
-   "v1_expected_keep": [
+   "v1_actual_bundled_package_files": [
     "vendor/oksp_ref/combat_hud.npz",
-    "vendor/oksp_ref/simple_hud.npz",
-    "vendor/oksp_ref/tutorial_hud.npz",
     "vendor/oksp_ref/combat_model.json",
-    "vendor/oksp_ref/red_model.json"
+    "vendor/oksp_ref/red_model.json",
+    "vendor/oksp_ref/simple_hud.npz",
+    "vendor/oksp_ref/tutorial_hud.npz"
    ],
-   "v1_expected_not_shipped": [
-    "vendor/oksp_ref/combat.py",
-    "vendor/oksp_ref/simple_combat.py",
-    "vendor/oksp_ref/test_defense.py",
-    "vendor/oksp_ref/CHANGELOG.md",
-    "vendor/oksp_ref/README.md",
-    "vendor/oksp_ref/使用说明.md"
-   ],
-   "notes": "五份计划随包的运行时数据/权重仍需作者书面许可或移除；不能标为 MIT/Apache/开源可用。v1 实际子集须在构建完成后复验。",
+   "notes": "最终 v1 包已确认不含 OK-SP 的 combat.py、simple_combat.py、test_defense.py、README.md、CHANGELOG.md、使用说明.md；但随包的 5 个运行时数据/权重仍需作者书面许可或移除，不能标为 MIT/Apache/开源可用。",
    "bundle_files": [
-    {
-     "path": "vendor/oksp_ref/CHANGELOG.md",
-     "bytes": 16241,
-     "sha256": "a2dbf0831c0522660816ebf40a8bc0d71e61ac14a21930ff6d781cf1b7f81e0f"
-    },
-    {
-     "path": "vendor/oksp_ref/combat.py",
-     "bytes": 9354,
-     "sha256": "a0b5c71b5addbca52b230176a73e28d93e85cfc1e940292c02f4da9ff08f0114"
-    },
     {
      "path": "vendor/oksp_ref/combat_hud.npz",
      "bytes": 9705,
@@ -2856,19 +2457,9 @@
      "sha256": "cafbefe5f7fe20b5090a2b374638ad1cc23055280ffd7a4937effaa1b9ce986a"
     },
     {
-     "path": "vendor/oksp_ref/README.md",
-     "bytes": 12056,
-     "sha256": "15fc98dd86c381e74a02c5c82e0c945d3444cb6495b80c19b93ca573973a8e5b"
-    },
-    {
      "path": "vendor/oksp_ref/red_model.json",
      "bytes": 732,
      "sha256": "686bf4e96425be2d770762fe674bf72d1a7a17ba6eb7386abe67279e71fe83d8"
-    },
-    {
-     "path": "vendor/oksp_ref/simple_combat.py",
-     "bytes": 9944,
-     "sha256": "b790895c4bfa8665ce7f8a63186e7516be1b2e94cb6e8b2c4bb75080dc18c7db"
     },
     {
      "path": "vendor/oksp_ref/simple_hud.npz",
@@ -2876,21 +2467,24 @@
      "sha256": "cf366edb8d7ee9dcdc8262c75aee33a2951425703b3f3a06bf7414f1334b84cf"
     },
     {
-     "path": "vendor/oksp_ref/test_defense.py",
-     "bytes": 9250,
-     "sha256": "b738ed6e2c1fb26373c0dbfe397881087634e9ab9f8c5019c31d0685d89b0b8b"
-    },
-    {
      "path": "vendor/oksp_ref/tutorial_hud.npz",
      "bytes": 2135,
      "sha256": "c50c90b0629149997737322db4fb245a2719b1abbfd657a3fd81cc38c3a85b42"
-    },
-    {
-     "path": "vendor/oksp_ref/使用说明.md",
-     "bytes": 33062,
-     "sha256": "29dacfe98164425f8ae54988f697538b0ac6c42b1681b342f2a006438e0bc728"
     }
    ]
+  }
+ ],
+ "reference_only_materials_not_bundled": [
+  {
+   "id": "vigem-bus-installers-reference-only",
+   "name": "ViGEmBus driver installers upstream license text — reference only, not bundled",
+   "version": "upstream tag v1.17.333.0 license text",
+   "bundled_in_v1": false,
+   "role": "归档参考原文；最终 v1.0.0 实测无 MSI、无安装器。仓库 vendor 参考副本可能保留安装器，用于来源核对，不表示随包分发。",
+   "license_texts": [
+    "licenses/vendor/ViGEmBus-v1.17.333.0-LICENSE.txt"
+   ],
+   "notes": "如果未来版本重新带入 MSI，须另审其自带 EULA、内嵌组件与分发授权；最终 v1 包当前不含安装器。"
   }
  ],
  "license_texts": [
@@ -4655,13 +4249,13 @@
   {
    "id": "qt-gpl-only-removed-but-residual",
    "priority": "中（历史高危已降）",
-   "issue": "旧样本/干净基线中的 21 个仅 GPLv3/商业候选 DLL 在最终候选均未命中（无 Qt6Graphs*、Qt6Quick3D*、Qt6VirtualKeyboard*、Qt6QuickTimeline*）。实际仍有 PySide6_Addons 9 个文件与 Qt Essentials/WebEngine 运行库；保留模块是否全部属于 LGPL 兼容范围、插件依赖闭包是否完整仍须法务/官方确认。",
+   "issue": "旧样本/干净基线中的 21 个仅 GPLv3/商业候选 DLL 在最终 v1.0.0 包均未命中（无 Qt6Graphs*、Qt6Quick3D*、Qt6VirtualKeyboard*、Qt6QuickTimeline*）。实际仍有 PySide6_Addons 9 个文件与 Qt Essentials/WebEngine 运行库；保留模块是否全部属于 LGPL 兼容范围、插件依赖闭包是否完整仍须法务/官方确认。",
    "direction": "保留对最终 _internal/PySide6 的实际文件清单回归；后续新增 Qt 功能时重验白名单和许可。"
   },
   {
    "id": "qtwebengine-chromium",
    "priority": "高",
-   "issue": "126 个 Qt 官方 WebEngine 第三方页面为先前取得的在线快照，标题 6.140.1，候选二进制 PE ProductVersion 6.140.0.0，未证明补丁级逐字对应；官方索引快照不等于完整 Chromium 生成式 notices/源码包。",
+   "issue": "126 个 Qt 官方 WebEngine 第三方页面为先前取得的在线快照，标题 6.140.1，包内二进制 PE ProductVersion 6.140.0.0，未证明补丁级逐字对应；官方索引快照不等于完整 Chromium 生成式 notices/源码包。",
    "direction": "法务/发布确认所需 notices、版本映射、呈现与 Chromium 源码/书面要约义务；保留构建产物生成声明。"
   },
   {
@@ -4679,7 +4273,7 @@
   {
    "id": "oksp-reference",
    "priority": "高",
-   "issue": "预裁候选的 vendor/oksp_ref 有 11 个文件；按 lead 的 v1 计划，发布包仅随运行所需 combat_hud.npz、simple_hud.npz、tutorial_hud.npz、combat_model.json、red_model.json 五份数据/权重，源码与 README/说明等不随包，仓库 vendor 保留完整参考副本。全部 11 份均无许可证或授权证据，拟随包的五份也未清权；v1 构建后实际子集待实测。",
+   "issue": "最终 v1.0.0 包的 vendor/oksp_ref 实测只有 5 个文件：combat_hud.npz、simple_hud.npz、tutorial_hud.npz、combat_model.json、red_model.json；上游 Python 源码、测试、README/CHANGELOG/使用说明不随包，仓库 vendor 仍保留完整 11 文件参考副本。全部 11 份均无许可证或授权证据，实际随包的这五份数据/权重也未清权。",
    "direction": "取得作者对这五份运行时数据/权重的书面许可/澄清，或移除相应运行功能后重打包并重跑盘点；不得自称开源可用。"
   },
   {
@@ -4691,13 +4285,13 @@
   {
    "id": "microsoft-vc-runtime",
    "priority": "中高",
-   "issue": "最终候选有 14 份 MSVC 运行库 DLL 副本；仓库无 Microsoft 再分发条款全文，未核对每份的再分发资格与所需声明。",
+   "issue": "最终 v1.0.0 包有 14 份 MSVC 运行库 DLL 副本；仓库无 Microsoft 再分发条款全文，未核对每份的再分发资格与所需声明。",
    "direction": "按 Microsoft 适用再分发条款核对版本来源、附必要通知或减少副本；不得以 Qt/MIT/BSD 文本推定覆盖。"
   },
   {
    "id": "pyz-unproven-runtime",
    "priority": "中",
-   "issue": "9 个 venv-clean 运行时依赖候选（colorama、comtypes、flatbuffers、packaging、protobuf、pywinauto、six、tqdm、vgamepad 安装副本）在候选 _internal 无独立文件；可能被冻结进 exe 的 PYZ，也可能未收集。本次未解包 exe，因此既不计为已证明随包，也不声称未随包。",
+   "issue": "9 个 venv-clean 运行时依赖候选（colorama、comtypes、flatbuffers、packaging、protobuf、pywinauto、six、tqdm、vgamepad 安装副本）在最终包 _internal 无独立文件；可能被冻结进 exe 的 PYZ，也可能未收集。盘点未解包 exe，因此既不计为已证明随包，也不声称未随包。",
    "direction": "若需逐模块证明，需对 exe 的 CArchive/PYZ 做只读解包盘点或产出构建 TOC；若其中代码随包，其许可与通知适用。对应版本许可证已归档备查。"
   },
   {
@@ -4709,8 +4303,8 @@
   {
    "id": "vgamepad-vigem",
    "priority": "中",
-   "issue": "按 lead 的 v1 计划，发布包仅保留运行时 vgamepad 包、ViGEmClient x64/x86 与 LICENSE；仓库 vendor 保留完整参考副本。ViGEmClient x64/x86 仍实际随包（PE 1.0.0.1），上游 master MIT 与旧二进制的提交对应未证明。预裁候选仍含整目录、测试与 ViGEmBus MSI；v1 构建后实际子集须实测。测试/安装器不在应用运行导入链，只在 vgamepad setup.py 安装钩子中可能调用 MSI。",
-   "direction": "v1 构建后复验实际 vendor 子集没有安装器/测试等非运行文件；确认保留的 ViGEmClient 二进制版本/许可；若 MSI 仍被带入则另审 EULA/内嵌组件，或移除。本轮未改 spec。"
+   "issue": "最终 v1.0.0 包实测 vendor/vgamepad-0.2.0 仅 11 个文件：运行时 vgamepad 包、ViGEmClient x64/x86 与 LICENSE；不含 setup、tests、README/PKG-INFO、安装器或缓存。仓库 vendor 保留完整参考副本。ViGEmClient x64/x86 仍实际随包（PE 1.0.0.1），上游 master MIT 与旧二进制的提交对应未证明。测试/安装器不在应用运行导入链，只在 vgamepad setup.py 安装钩子中可能调用 MSI（最终包未带该钩子）。",
+   "direction": "确认保留的 ViGEmClient 二进制版本/许可与上游来源对应；如未来重新带入安装器，另审 EULA/内嵌组件。"
   },
   {
    "id": "cpython-static-deps",
@@ -4723,12 +4317,6 @@
    "priority": "低（证据）",
    "issue": "RapidOCR 的归档许可证原文来自先前官方 tag v1.4.4 抓取；本轮外网不可达，未重新下载，但版本未变且 dist-info/文件哈希确认 1.4.4。",
    "direction": "在可联网环境可按 manifest URL 复验 SHA-256；不影响当前随包版本判定。"
-  },
-  {
-   "id": "candidate-stale-docs",
-   "priority": "发布动作（非法律）",
-   "issue": "只读最终候选当前仍包含基线 76fbc43 的旧通知/CREDITS/licenses（哈希见 manifest.final_candidate_inventory.candidate_license_material_observed），且 vendor 仍是裁剪前整目录。lead 已计划 v1 spec 缩小 vendor，本轮提交只更新 release/v1-license 的发布材料，未改只读候选或 spec。",
-   "direction": "按 v1 spec 重建后，将刷新后的 THIRD_PARTY_NOTICES.md、docs/CREDITS.md、licenses/ 放入发布产物，实测 vendor 子集与文件总数并重跑校验；否则实际分发物仍会带旧说明/旧 vendor 内容。"
   }
  ]
 }

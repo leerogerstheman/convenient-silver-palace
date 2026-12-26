@@ -8,15 +8,15 @@ CSP 自有代码**没有项目级 `LICENSE` 文件，也未声明开源许可证
 
 ## 1. 盘点依据与三种状态
 
-版本与随包文件依据最终候选 `ConvenientSilverPalace`（启动 exe 加 `_internal`）的实际字节，以及干净构建环境 `venv-clean` 的 30 个 `dist-info`（`METADATA`、`RECORD`、随 wheel 的许可文件）。只读检查未导入或执行候选程序、未安装任何包。启动 exe 为 `ConvenientSilverPalace`，SHA-256 为 `2fa3ca2fd2e2a4d5408c90907a69925e2e397fb40b25274614802d22c6baf6de`；其内可见 PyInstaller 归档标记，但未解包其内嵌 PYZ。
+版本与随包文件依据正式 **v1.0.0 管理员构建** `ConvenientSilverPalace`（启动 exe 加 `_internal`）的实际字节，以及干净构建环境 `venv-clean` 的 30 个 `dist-info`（`METADATA`、`RECORD`、随 wheel 的许可文件）。只读检查未导入或执行发布程序、未安装任何包。启动 exe 存在且其内可见 PyInstaller 归档标记，但未解包内嵌 PYZ。本通知、manifest 等材料本身会随包嵌入 exe；重建说明文档会改变 exe 字节和整包文件数/哈希，因此随包材料**不写死整包摘要、整包计数或 exe 哈希**，只记录重建不会改变的组件版本、196 个已逐字节匹配的运行时文件与精确 vendor 集合。
 
 | 状态 | 数量 | 含义 |
 |---|---:|---|
 | **A. 实际随包且逐文件证明** | 14 个 pip 发行版 | `_internal` 中共 **196 个文件、526,953,365 字节**，与 `venv-clean` 安装文件按 `RECORD` 归属和 SHA-256 逐字节一致。其中含 wheel 自带的 11 份 MSVC 运行库 DLL。 |
-| **B. 仅环境确认的运行时依赖候选** | 9 个 pip 发行版 | 安装在干净运行时环境，但在 `_internal` 没有独立的对应文件；代码可能嵌在 exe 的 PYZ 中，也可能未被收集。**不能由磁盘文件单独证明已随包，也不计入 A 的 196 个文件。** |
+| **B. 仅环境确认的运行时依赖观察项** | 9 个 pip 发行版 | 安装在干净运行时环境，但在 `_internal` 没有独立的对应文件；代码可能嵌在 exe 的 PYZ 中，也可能未被收集。**不能由磁盘文件单独证明已随包，也不计入 A 的 196 个文件。** |
 | **C. 仅环境确认的构建/安装工具** | 7 个 pip 发行版 | 用于构建、冻结或安装环境依赖；未作为普通运行时库随 `_internal` 分发。PyInstaller 的 bootloader/运行时钩子机制已进入 exe，但其具体版本与钩子清单不由 `_internal` 单独证明。 |
 
-除 pip 发行版外，最终候选还实际包含 CPython 3.12.10 运行时文件、根目录 3 份额外的 Microsoft VC 运行库副本、Qt WebChannel JavaScript、vgamepad vendored 运行时包与 ViGEmClient DLL、`opengl32sw.dll`；按 v1 发布范围，`vendor/oksp_ref` 仅随运行时 HUD 模板/权重子集（详见 §4、§5）。**本包不使用 `opencv-python-headless 4.10.0.84` 或 `opencv-contrib-python 4.11.0.86`，它们也不在本归档的当前清单中。**
+除 pip 发行版外，正式 v1.0.0 发布包还实际包含 CPython 3.12.10 运行时文件、根目录 3 份额外的 Microsoft VC 运行库副本、Qt WebChannel JavaScript、vgamepad vendored 运行时包与 ViGEmClient DLL、`opengl32sw.dll`；`vendor/oksp_ref` 实际仅随 5 个运行时 HUD 数据/权重文件（详见 §4、§5）。**本包不使用 `opencv-python-headless 4.10.0.84` 或 `opencv-contrib-python 4.11.0.86`，它们也不在本归档的当前清单中。**
 
 ## 2. 实际随包的 pip 发行版（A 类：14 个）
 
@@ -41,9 +41,9 @@ CSP 自有代码**没有项目级 `LICENSE` 文件，也未声明开源许可证
 
 ## 3. 仅环境确认的依赖与构建工具（B、C 类）
 
-### 3.1 运行时依赖候选（B 类：9 个，PYZ 状态未证明）
+### 3.1 运行时依赖观察项（B 类：9 个，PYZ 状态未证明）
 
-以下发行版存在于 `venv-clean` 运行时安装集，但最终候选 `_internal` 没有可单独归属的文件。它们可能是纯 Python 模块并被冻结进 exe 内嵌 PYZ，也可能未进入最终包；盘点未解包 exe，故保持“未证明”而不把它们算作已随包。对应版本的许可证原文已归档，若其代码实际嵌入发布物，则该等许可适用于相应代码。
+以下发行版存在于 `venv-clean` 运行时安装集，但正式 v1.0.0 包的 `_internal` 没有可单独归属的文件。它们可能是纯 Python 模块并被冻结进 exe 内嵌 PYZ，也可能未进入最终包；盘点未解包 exe，故保持“未证明”而不把它们算作已随包。对应版本的许可证原文已归档，若其代码实际嵌入发布物，则该等许可适用于相应代码。
 
 | 发行版 | 环境版本 | 关系/用途线索 | 归档原文（venv-clean 当前版本） |
 |---|---:|---|---|
@@ -75,17 +75,17 @@ PyInstaller 的 [COPYING.txt](licenses/python-packages/pyinstaller-6.22.3/COPYIN
 
 ### 4.1 CPython 3.12.10 运行时
 
-最终候选 `_internal` 有 **22 个**顶层运行时文件：`python312.dll`、`python3.dll`、16 个 `.pyd`（`_asyncio`、`_bz2`、`_ctypes`、`_decimal`、`_elementtree`、`_hashlib`、`_lzma`、`_multiprocessing`、`_overlapped`、`_queue`、`_socket`、`_ssl`、`_wmi`、`pyexpat`、`select`、`unicodedata`）、`libcrypto-3.dll`、`libssl-3.dll`、`libffi-8.dll`，以及 PyInstaller 生成的 `base_library.zip`。候选的 `python312.dll` 与构建基础安装的 `python312.dll` 字节一致；候选 PE ProductVersion 显示 Python 3.12.10，OpenSSL DLL 为 3.0.16。
+正式 v1.0.0 包的 `_internal` 有 **22 个**顶层运行时文件：`python312.dll`、`python3.dll`、16 个 `.pyd`（`_asyncio`、`_bz2`、`_ctypes`、`_decimal`、`_elementtree`、`_hashlib`、`_lzma`、`_multiprocessing`、`_overlapped`、`_queue`、`_socket`、`_ssl`、`_wmi`、`pyexpat`、`select`、`unicodedata`）、`libcrypto-3.dll`、`libssl-3.dll`、`libffi-8.dll`，以及 PyInstaller 生成的 `base_library.zip`。包内 `python312.dll` 与构建基础安装的 `python312.dll` 字节一致；PE ProductVersion 显示 Python 3.12.10，OpenSSL DLL 为 3.0.16。
 
 - [Python LICENSE.txt](licenses/python/LICENSE.txt)：PSF License Version 2 及该安装文件所载历史许可、bzip2 1.0.8、libffi 等声明。
 - [OpenSSL 3.0.16 LICENSE](licenses/python/OpenSSL-3.0.16-LICENSE.txt)：Apache-2.0，补充原文。
-- [zlib 1.3.1 LICENSE](licenses/python/zlib-1.3.1-LICENSE.txt)、[Expat 2.7.1 COPYING](licenses/python/expat-2.7.1-COPYING.txt)：保留自先前运行时版本证据；候选 DLL 的版本/来源与盘点未执行的静态依赖复核限制见 §6。
+- [zlib 1.3.1 LICENSE](licenses/python/zlib-1.3.1-LICENSE.txt)、[Expat 2.7.1 COPYING](licenses/python/expat-2.7.1-COPYING.txt)：保留自先前运行时版本证据；包内 DLL 的版本/来源与盘点未执行的静态依赖复核限制见 §6。
 
 **限制**：没有逐符号枚举 `python312.dll` 和每个 `.pyd` 的全部静态第三方库（如 XZ Utils 等），不能把上述文本当作 CPython 全部内嵌代码的穷尽 notices。
 
 ### 4.2 Microsoft Visual C++ 运行库（14 份副本）
 
-最终候选实际包含 **14 份** Microsoft VC 运行库副本：`_internal/` 根的 `msvcp140.dll`、`vcruntime140.dll`、`vcruntime140_1.dll` 3 份；`PySide6/` 的 MSVCP140、MSVCP140_1、MSVCP140_2、VCRUNTIME140、VCRUNTIME140_1 5 份；`shiboken6/` 的 MSVCP140、MSVCP140_1、VCRUNTIME140、VCRUNTIME140_1 4 份；`numpy.libs/` 与 `Shapely.libs/` 各 1 份带哈希名的 MSVC DLL。其中 11 份与安装 wheel 中文件完全一致，根目录 3 份不在已核对的 wheel 归属中。
+正式 v1.0.0 包实际包含 **14 份** Microsoft VC 运行库副本：`_internal/` 根的 `msvcp140.dll`、`vcruntime140.dll`、`vcruntime140_1.dll` 3 份；`PySide6/` 的 MSVCP140、MSVCP140_1、MSVCP140_2、VCRUNTIME140、VCRUNTIME140_1 5 份；`shiboken6/` 的 MSVCP140、MSVCP140_1、VCRUNTIME140、VCRUNTIME140_1 4 份；`numpy.libs/` 与 `Shapely.libs/` 各 1 份带哈希名的 MSVC DLL。其中 11 份与安装 wheel 中文件完全一致，根目录 3 份不在已核对的 wheel 归属中。
 
 这些是 Microsoft 的再分发运行库，不因周围 NumPy/Shapely/PySide 的 BSD、MIT 或 LGPL 文本而自动获得授权。本归档**没有 Microsoft 许可条款全文，也未核实每份副本的再分发资格**；需要按 Microsoft 适用条款核对、附必要声明或减少副本。
 
@@ -93,16 +93,16 @@ PyInstaller 的 [COPYING.txt](licenses/python-packages/pyinstaller-6.22.3/COPYIN
 
 [`web/qwebchannel.js`](web/qwebchannel.js) 实际随包并保留原文件头：The Qt Company 与 Klarälvdalens Datakonsult AB（KDAB）版权，`SPDX-License-Identifier: LicenseRef-Qt-Commercial OR LGPL-3.0-only OR GPL-2.0-only OR GPL-3.0-only`。它不是 pip 组件，适用 §5 的 Qt 文本与风险说明。
 
-### 4.4 vgamepad、ViGEm 与 v1 打包范围
+### 4.4 vgamepad、ViGEm 与最终包实际范围
 
-- **v1 发布包仅按运行需要保留 Vendored 运行时子集**：`vendor/vgamepad-0.2.0/vgamepad/` 运行时包、`vgamepad/win/vigem/client/x64/ViGEmClient.dll`、`.../x86/ViGEmClient.dll` 和 `LICENSE`。仓库的 `vendor/` 保留完整参考副本供来源核对，**不表示参考副本中的全部文件随 v1 发布**。按 v1 打包计划，`setup.py`、`setup.cfg`、`pyproject.toml`、`PKG-INFO`、`README.md`、`test/`、`vgamepad.egg-info/`、`vgamepad/win/vigem/install/` 的 ViGEmBus MSI 安装器及非运行必需缓存不随 v1 包；预裁候选仍是完整目录，**v1 构建完成后应对实际 `_internal/vendor` 子集复验并据此修订清单**。
+- **最终 v1.0.0 包实测仅随 Vendored 运行时子集（11 个文件）**：`vendor/vgamepad-0.2.0/LICENSE`、`vgamepad/__init__.py`、`api.py`、`lin/{__init__,force_feedback,virtual_gamepad}.py`、`win/{__init__,vigem_client,virtual_gamepad}.py`、`win/vigem/client/{x64,x86}/ViGEmClient.dll`。仓库的 `vendor/` 保留完整参考副本供来源核对，**不表示参考副本中的全部文件随包**。最终包**已实测不含** `setup.py`、`setup.cfg`、`pyproject.toml`、`PKG-INFO`、`README.md`、`test/`、`vgamepad.egg-info/`、`vgamepad/win/vigem/install/` 的 ViGEmBus MSI 安装器及 `__pycache__`。
 - vgamepad 0.2.0 自身为 MIT（[vendor LICENSE](vendor/vgamepad-0.2.0/LICENSE) 与安装 wheel 原文逐字节一致）。应用在 `sc/gp.py` 把 vendored 目录加入 `sys.path`，实际导入链为 `vgamepad.__init__` → `vgamepad.win.virtual_gamepad` → `vgamepad.win.vigem_client` → 按进程架构加载 `ViGEmClient.dll`；它不导入 `test/`、`setup.py` 或 MSI。安装器只有运行 vgamepad 的 `setup.py` 安装钩子时才可能调用 `msiexec`，应用导入/启动不会执行该钩子。因此测试和 MSI 对运行不是必需；许可材料整改不修改打包 spec。
 - ViGEmClient x64/x86 的 PE `FileVersion/ProductVersion` 为 `1.0.0.1`，Company 为 Nefarius Software Solutions e.U.，版权 `(C) 2017-2020`。归档的 [ViGEmClient master MIT 原文](licenses/vendor/ViGEmClient-master-LICENSE.txt) 是该上游仓库 master 的文本，**未证明它与较旧 1.0.0.1 二进制精确对应**；vgamepad 的 MIT 不自动覆盖该独立 DLL。
-- 仓库仍保留 [ViGEmBus v1.17.333.0 上游 BSD-3-Clause 原文](licenses/vendor/ViGEmBus-v1.17.333.0-LICENSE.txt) 供预裁候选/仓库参考对照。v1 计划不随 MSI；如果重新构建后的实际包仍带入 MSI，则其自带 EULA、内嵌组件与授权链仍未审，不能以 vgamepad 或 BSD-3 上游文本替代。
+- 归档仍保留 [ViGEmBus v1.17.333.0 上游 BSD-3-Clause 原文](licenses/vendor/ViGEmBus-v1.17.333.0-LICENSE.txt) 作为仓库/上游参考文字，**不是最终包随带 MSI 的声明**。最终 v1.0.0 包没有安装器；如未来版本重新带入 MSI，须另审其自带 EULA、内嵌组件与授权链，不能以 vgamepad 或 BSD-3 上游文本替代。
 
 ### 4.5 OK-SP 运行时数据/权重（高优先级缺口）
 
-按 lead 的 v1 计划，发布包只保留运行所需 **5 个文件**：`vendor/oksp_ref/combat_hud.npz`、`simple_hud.npz`、`tutorial_hud.npz`、`combat_model.json`、`red_model.json`。仓库 `vendor/oksp_ref/` 保留全部 **11 个文件**的参考副本（另含 `combat.py`、`simple_combat.py`、`test_defense.py`、`README.md`、`CHANGELOG.md`、`使用说明.md`），这些源码/说明按 v1 计划不随包；预裁候选仍含全部 11 个文件，须在 v1 构建后实测。上游为 [Els00Qan/ok-sp](https://github.com/Els00Qan/ok-sp)。
+最终 v1.0.0 发布包实测 `vendor/oksp_ref/` 只含运行所需 **5 个文件**：`combat_hud.npz`、`simple_hud.npz`、`tutorial_hud.npz`、`combat_model.json`、`red_model.json`。仓库 `vendor/oksp_ref/` 保留全部 **11 个文件**的参考副本（另含 `combat.py`、`simple_combat.py`、`test_defense.py`、`README.md`、`CHANGELOG.md`、`使用说明.md`），这些源码/说明**已确认不随最终包**。上游为 [Els00Qan/ok-sp](https://github.com/Els00Qan/ok-sp)。
 
 本地副本与上游 README/常见 LICENSE 路径未发现明确许可授予或书面授权证据。**即使只随 5 个数据/权重文件，它们也不是已清权资产，不能标为 MIT/Apache 或“开源可用”。**必须取得作者对该运行时子集的书面许可/澄清，或移除相应数据与功能后重新打包；这是公开发布前的高优先级阻断项之一。
 
@@ -114,9 +114,9 @@ PyInstaller 的 [COPYING.txt](licenses/python-packages/pyinstaller-6.22.3/COPYIN
 
 ### 5.1 实际保留内容与已降低的工程风险
 
-最终候选 `_internal/PySide6/` 共 **78 个文件**（77 个与 PySide6_Essentials 54 + PySide6_Addons 9 + PySide6_WebEngine 14 的 wheel 文件逐字节一致，另有打包生成的 `qt.conf`）；`shiboken6/` 另有 6 个文件。实际顶层 Qt 运行库为：Qt6Core、Qt6Gui、Qt6Network、Qt6OpenGL、Qt6Positioning、Qt6PrintSupport、Qt6Qml、Qt6QmlMeta、Qt6QmlModels、Qt6QmlWorkerScript、Qt6Quick、Qt6QuickWidgets、Qt6SerialPort、Qt6Svg、Qt6WebChannel、Qt6WebEngineCore、Qt6WebEngineWidgets、Qt6Widgets，以及 `opengl32sw.dll` 和平台/图像/样式/网络/定位/TLS 等插件、3 种 WebEngine locale 包、ICU 数据与中英翻译。候选 PE 版本：`Qt6Core.dll` 为 6.12.1.0，`Qt6WebEngineCore.dll` 与 `QtWebEngineProcess.exe` 为 6.140.0.0。
+最终 v1.0.0 包的 `_internal/PySide6/` 共 **78 个文件**（77 个与 PySide6_Essentials 54 + PySide6_Addons 9 + PySide6_WebEngine 14 的 wheel 文件逐字节一致，另有打包生成的 `qt.conf`）；`shiboken6/` 另有 6 个文件。实际顶层 Qt 运行库为：Qt6Core、Qt6Gui、Qt6Network、Qt6OpenGL、Qt6Positioning、Qt6PrintSupport、Qt6Qml、Qt6QmlMeta、Qt6QmlModels、Qt6QmlWorkerScript、Qt6Quick、Qt6QuickWidgets、Qt6SerialPort、Qt6Svg、Qt6WebChannel、Qt6WebEngineCore、Qt6WebEngineWidgets、Qt6Widgets，以及 `opengl32sw.dll` 和平台/图像/样式/网络/定位/TLS 等插件、3 种 WebEngine locale 包、ICU 数据与中英翻译。包内 PE 版本：`Qt6Core.dll` 为 6.12.1.0，`Qt6WebEngineCore.dll` 与 `QtWebEngineProcess.exe` 为 6.140.0.0。
 
-相对历史样本，最终候选**不再包含** Qt Graphs、QuickTimeline、VirtualKeyboard、Quick3D 等与 Qt 官方 GPL-only/商业模块清单同名的 21 个候选 DLL；实际 Addons 只有 §2 所列 9 个文件。这是工程上的降风险结果，**不是法律清权**：保留的 Addons/WebEngine/插件及其传递依赖是否全部可按 LGPL 等路径分发，仍依赖 Qt 官方/法务确认。
+相对历史样本，最终 v1.0.0 包**不再包含** Qt Graphs、QuickTimeline、VirtualKeyboard、Quick3D 等与 Qt 官方 GPL-only/商业模块清单同名的 21 个 DLL；实际 Addons 只有 §2 所列 9 个文件。这是工程上的降风险结果，**不是法律清权**：保留的 Addons/WebEngine/插件及其传递依赖是否全部可按 LGPL 等路径分发，仍依赖 Qt 官方/法务确认。
 
 ### 5.2 许可文本与冲突风险
 
@@ -134,7 +134,7 @@ PyInstaller 的 [COPYING.txt](licenses/python-packages/pyinstaller-6.22.3/COPYIN
 
 Qt WebEngine 在构建时合并 Chromium；分发时除 Qt 条款外还须遵守 Chromium 所带各项第三方许可。归档保存了 Qt 官方在线文档的原始索引 [`qtwebengine-3rdparty-index.html`](licenses/qt/qtwebengine-3rdparty-index.html) 及 **126 个**官方第三方条目页面，放在 [`licenses/qt/qte3p/`](licenses/qt/qte3p/)，并提供[本地导航索引](licenses/qt/qte3p/INDEX.md)（项目自编，不是 Qt 官方原文）。官方索引内部相对链接保持原样，manifest 保存原文件名→短路径、官方标题与原始 URL 的映射。
 
-**版本保留**：这些官方网页快照标题为 `Qt WebEngine 6.140.1` 系列，而候选二进制 PE 版本为 `6.140.0.0`、wheel 为 `6.12.1.140`；未证明补丁级逐字对应。126 页是官方权威清单快照，不等同于完整 Chromium 生成式 notices、源码包，也不证明实际二进制仅含这些组件。除 WebEngine 外，Qt Core/Gui/Network/Quick 等内嵌的 FreeType、HarfBuzz、PCRE2、zlib 等第三方代码未逐模块归档；`opengl32sw.dll` 许可亦未单独确认。
+**版本保留**：这些官方网页快照标题为 `Qt WebEngine 6.140.1` 系列，而包内二进制 PE 版本为 `6.140.0.0`、wheel 为 `6.12.1.140`；未证明补丁级逐字对应。126 页是官方权威清单快照，不等同于完整 Chromium 生成式 notices、源码包，也不证明实际二进制仅含这些组件。除 WebEngine 外，Qt Core/Gui/Network/Quick 等内嵌的 FreeType、HarfBuzz、PCRE2、zlib 等第三方代码未逐模块归档；`opengl32sw.dll` 许可亦未单独确认。
 
 ## 6. 仍存在的风险与人工复核清单
 
@@ -146,23 +146,23 @@ Qt WebEngine 在构建时合并 Chromium；分发时除 Qt 条款外还须遵守
 | 高 | **LGPLv3/GPL 源代码与可重新链接义务未闭合**：无对应源码快照/要约/修改记录/替换验证。 | 按确定路径准备源码、要约、通知及构建对应证明，验证可替换性；保留法务意见。 |
 | 高 | **QtWebEngine/Chromium notices 与版本对应**：126 页为官方在线快照，非完整生成式 notices；`opengl32sw.dll` 与非 WebEngine 第三方未逐模块覆盖。 | 确认最终 notices、补丁级版本映射、源码/要约义务；补取 Qt 其他第三方及 `opengl32sw.dll` 的许可或按许可路径替换。 |
 | 高 | **RapidOCR 三个 ONNX 模型权重**：`ch_PP-OCRv4_det_infer.onnx`、`ch_PP-OCRv4_rec_infer.onnx`、`ch_ppocr_mobile_v2.0_cls_infer.onnx` 实际随包；工程代码 Apache-2.0 不证明权重许可。 | 向 RapidOCR/PaddleOCR 权利方确认模型权重版权与再分发条件，或移除/替换权重；保留实际权重哈希与通知。 |
-| 高 | **OK-SP 运行时子集无授权证据**：v1 计划随包的 5 个数据/权重文件未取得作者许可；仓库仍保留 11 文件参考副本。 | 取得作者书面许可/澄清或移除对应功能；构建后确认实际仅随 5 个文件且未把它们误称为开源可用。 |
+| 高 | **OK-SP 运行时子集无授权证据**：最终包实际随包的 5 个数据/权重文件未取得作者许可；仓库仍保留 11 文件参考副本，但源码/说明已确认不在最终包。 | 取得作者书面许可/澄清或移除对应功能；不得把这 5 个文件误称为开源可用。 |
 | 高 | **游戏素材与 AI 生成图标权利未清**：地图底图、25 个抽卡缩略图、界面识别模板、游戏名称/文本，以及 Anima Turbo/社区角色 LoRA 生成的应用图标；开源软件许可不覆盖。 | 见 [`docs/CREDITS.md`](docs/CREDITS.md)；逐项确认/替换/移除，保留来源线索，不宣称官方授权或完整版权。 |
 | 中高 | **14 份 MSVC 运行库无 Microsoft 条款/再分发资格核对**。 | 按 Microsoft 适用再分发条款确认来源、附所需通知或减少副本；不得以 Qt/MIT/BSD 文本推定覆盖。 |
-| 中 | **9 个运行时依赖候选的 PYZ 状态未证明**：`_internal` 无独立文件，可能冻结进 exe。另有 7 个构建/安装工具不计为运行时库。 | 若需逐模块证明，只读解包 exe 的 CArchive/PYZ 或审阅构建 TOC；实际纳入者适用其许可证。保留 PyInstaller Bootloader Exception 与 hooks 许可原文。 |
-| 中 | **ViGEmClient 版本对应与（条件性的）MSI 条款**：Client PE 1.0.0.1 与上游 master MIT 精确对应未证；v1 计划不随 MSI，预裁候选仍含完整目录。 | v1 构建后复验 vendor 子集不含安装器/测试等；确认保留的 Client DLL 许可与版本；若任何 MSI 仍随包，另审 EULA/内嵌组件。 |
-| 中低 | **CPython 静态依赖未穷尽**：已核对 Python 3.12.10/OpenSSL 3.0.16；zlib/Expat 补充文本沿用先前运行时证据，盘点未执行候选；`_lzma`/XZ 等未逐符号枚举。 | 如需穷尽，依据实际 Windows Python 构建的官方 SBOM/notices 补齐。 |
+| 中 | **9 个运行时依赖观察项的 PYZ 状态未证明**：`_internal` 无独立文件，可能冻结进 exe。另有 7 个构建/安装工具不计为运行时库。 | 若需逐模块证明，只读解包 exe 的 CArchive/PYZ 或审阅构建 TOC；实际纳入者适用其许可证。保留 PyInstaller Bootloader Exception 与 hooks 许可原文。 |
+| 中 | **ViGEmClient 版本对应**：Client PE 1.0.0.1 与上游 master MIT 精确对应未证。最终包已确认无 MSI、setup、tests 等非运行文件；仓库参考副本仍可能含安装器。 | 确认实际随包两个 Client DLL 的许可与上游版本对应；如未来版本重新带入安装器，另审其 EULA/内嵌组件。 |
+| 中低 | **CPython 静态依赖未穷尽**：已核对 Python 3.12.10/OpenSSL 3.0.16；zlib/Expat 补充文本沿用先前运行时证据，盘点未执行发布包；`_lzma`/XZ 等未逐符号枚举。 | 如需穷尽，依据实际 Windows Python 构建的官方 SBOM/notices 补齐。 |
 | 证据说明 | RapidOCR 的归档许可原文来自先前官方 tag v1.4.4 抓取，盘点环境外网不可达未重新下载；版本未变且 31 个文件哈希确认 1.4.4。 | 可在可联网环境按 manifest URL 复核原文 SHA-256；不把旧版本原文用于新版本。 |
 
 **没有任何一项材料可被解释为**：已获得商业许可、已提供对应源码或书面要约、已获得 OK-SP 或游戏权利人的授权、已有律师合规意见、或已把所有 AI 模型/生成内容/游戏素材变为开源资产。权利人如希望某内容不再分发，请通过仓库维护者渠道联系。
 
 ## 7. 校验与归档导航
 
-- [`licenses/SOURCES.md`](licenses/SOURCES.md)：盘点方法、版本与文件归属、每份许可原文的来源（dist-info/安装包根目录/官方上游 URL）、字节数与 SHA-256、证据限制与发布衔接事项。
-- [`licenses/manifest.json`](licenses/manifest.json)：机器可读的最终候选文件归属、30 个环境发行版分类、192 条许可文本/官方页面、路径缩短映射与 16 项风险/缺口。
-- [`licenses/verify_third_party_licenses.py`](licenses/verify_third_party_licenses.py)：仅用 Python 标准库、只读、离线。仓库根运行 `python licenses/verify_third_party_licenses.py --root .`；解包后的发布目录从 `_internal` 根运行 `python licenses/verify_third_party_licenses.py --root .`。可选 `--package-root <候选根>` 逐字节复核 manifest 记录的候选树；`--check-installed --site-packages <site-packages>` 只读比对 30 个发行版元数据与安装原件。
-- **校验通过只证明归档字节/哈希、路径与链接、版本归属和记录之间一致**，不证明实际分发已履行全部法律义务，也不解决 §6 的权利缺口。v1 按计划裁剪 vendor 并重建成最终发布物后，应更新实测文件数/归属并重跑校验。
+- [`licenses/SOURCES.md`](licenses/SOURCES.md)：盘点方法、版本与文件归属、每份许可原文的来源（dist-info/安装包根目录/官方上游 URL）、字节数与 SHA-256、最终 vendor 16 文件实测、证据限制与外部发布证据边界。
+- [`licenses/manifest.json`](licenses/manifest.json)：机器可读的稳定运行时文件归属（196 个 wheel 匹配文件、22 个 CPython 文件、14 份 MSVC 副本、16 个 vendor 文件）、30 个环境发行版分类、192 条许可文本/官方页面、路径缩短映射与 15 项风险/缺口；不记录会随文档重建变化的整包摘要/计数或 exe 固定哈希。
+- [`licenses/verify_third_party_licenses.py`](licenses/verify_third_party_licenses.py)：仅用 Python 标准库、只读、离线。仓库根运行 `python licenses/verify_third_party_licenses.py --root .`；解包后的发布物从 `_internal` 根运行 `python licenses/verify_third_party_licenses.py --root .`。可选 `--package-root <发布包根>` **只复核稳定的运行时事实**：重新哈希 196 个归属 wheel 文件、其他列出的非 pip 运行时文件，并核对 vendor 恰为 16 个文件（11 vgamepad + 5 OK-SP）；对 exe 只检查存在，不要求整树摘要或固定 exe 哈希，因此说明文档重建后仍可通过。`--check-installed --site-packages <site-packages>` 只读比对 30 个发行版元数据与安装原件。
+- **校验通过只证明归档字节/哈希、路径与链接、版本归属、稳定运行时集合和记录之间一致**，不证明实际分发已履行全部法律义务，也不解决 §6 的权利缺口。整包文件数/字节、整树摘要与某一构建的 exe SHA-256 只作为外部 release 证据，不写进随包 manifest。
 - 归档布局：`licenses/qt/` 为 Qt 许可原文与 WebEngine 官方页面；`licenses/python/` 为 CPython 及补充原文；`licenses/python-packages/` 为 30 个环境发行版中可取得的原文（当前版本优先，部分 B/C 类仅备查）；`licenses/vendor/` 为 ViGEm 上游参考原文。每个文件的当前身份以 manifest 的 `license_texts` 注册项为准。
 - [`docs/CREDITS.md`](docs/CREDITS.md)：游戏数据、抽卡图标、地图、识别模板、AI 生成应用图标等非代码资产的来源/权利说明与 v1 发布范围；第三方软件许可不覆盖这些素材，自有代码无许可证。
 
-整理日期：2026-12-26（UTC）。版本、原文与文件哈希见 manifest；文档可能随 v1 实际构建产物和权利人反馈更新。
+整理日期：2026-12-26（UTC）。版本、原文与文件哈希见 manifest；随包说明重建时 exe 与整包字节会变化，而上述稳定运行时事实不变。文档可随 v1 构建产物和权利人反馈更新。
