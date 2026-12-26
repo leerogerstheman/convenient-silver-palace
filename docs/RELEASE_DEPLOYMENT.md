@@ -169,6 +169,8 @@ $env:SP_EXE_ADMIN = "1"        # 按现有发布约定；控制台调试可设 S
 & "$repo\.venv-build\Scripts\python.exe" -m PyInstaller --noconfirm --clean ConvenientSilverPalace.spec
 ```
 
+> **v1.0.0 发布规则**：spec 默认 `SP_EXE_ADMIN=1`，正式 exe 的 PE 清单必须是 `requireAdministrator`；只有需要在不弹 UAC 的会话里自动测试时，才为**独立测试孪生包**显式设置 `SP_EXE_ADMIN=0`。自动验收使用 `tools/test_packaged_acceptance.py` 在新建的私有 Windows 桌面上运行隔离副本，不再在用户桌面抢前台或发真实键鼠。spec 只按运行时白名单收集 `vendor`：vgamepad 运行时与 ViGEmClient DLL、OK-SP 的 5 个 HUD 模型数据；MSI 安装器、上游测试和源码副本留在源码树，不进发布包。`licenses/verify_third_party_licenses.py` 的随包清单与哈希在最终构建后核对。
+
 产物仍在 `dist\ConvenientSilverPalace\`（`ConvenientSilverPalace.exe` + `_internal\`）。打包后至少核对：
 
 - `_internal\PySide6\` 存在 `QtWebEngineProcess.exe`、`Qt6WebEngineCore.dll`、`Qt6WebEngineWidgets.dll`、`Qt6WebChannel.dll`、`resources\icudtl.dat`、`qtwebengine_resources*.pak`、`v8_context_snapshot.bin` 及所需 `translations\qtwebengine_locales`；
