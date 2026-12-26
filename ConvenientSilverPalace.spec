@@ -30,6 +30,12 @@ datas = [
     (os.path.join(DATAS_ROOT, "templates"), "templates"),
     (os.path.join(DATAS_ROOT, "vendor"), "vendor"),
     (os.path.join(DATAS_ROOT, "gui", "assets"), os.path.join("gui", "assets")),
+    # Third-party notices and the archived licence texts/verification manifest
+    # shipped with the release.  Read-only reference material; no developer
+    # research, build logs or credentials are collected here.
+    (os.path.join(ROOT, "THIRD_PARTY_NOTICES.md"), "."),
+    (os.path.join(ROOT, "docs", "CREDITS.md"), "docs"),
+    (os.path.join(ROOT, "licenses"), "licenses"),
     # Local HTML front end (optional SP_WEB_UI/CSP_WEB_UI): package ONLY the
     # exact per-page whitelisted assets that the six HTML pages actually load
     # (read-only via csp://).  No stray/unintegrated files, screen captures or
@@ -152,7 +158,7 @@ a.datas = [entry for entry in a.datas if _keep_data(entry)]
 # ---------------------------------------------------------------------------
 # Measured on an isolated one-folder build produced by the clean release venv
 # (Python 3.12.10, PyInstaller 6.22.3, PySide6/PySide6-Addons 6.12.1,
-# PySide6-WebEngine 6.12.1.140, opencv-python-headless 4.14.0.94).  The
+# PySide6-WebEngine 6.12.1.140, opencv-python 4.14.0.94).  The
 # upstream PySide6 hook sweeps almost the whole wheel into the bundle: Qt
 # modules the app never imports (Designer, Quick3D, Charts, Multimedia,
 # VirtualKeyboard, ...), QML demo/control assets, QML debugger plugins and
