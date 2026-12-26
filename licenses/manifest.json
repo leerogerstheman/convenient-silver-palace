@@ -7,9 +7,9 @@
  "audit_scope": {
   "release_branch": "release/v1-license",
   "release_version": "v1.0.0",
-  "final_package_observed": "F:\\bsp\\_research\\v1-release\\build-final\\dist\\ConvenientSilverPalace",
+  "final_package_observed": "<release-staging>/dist/ConvenientSilverPalace (v1.0.0 administrator one-folder)",
   "observed_build": "official administrator build (requireAdministrator)",
-  "clean_env_site_packages": "F:\\bsp\\_research\\release-five\\deps\\venv-clean\\Lib\\site-packages",
+  "clean_env_site_packages": "<clean-build-venv>\\Lib\\site-packages",
   "final_package_read_only": true,
   "final_package_executed": false,
   "packages_installed": false,

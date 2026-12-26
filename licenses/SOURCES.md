@@ -5,7 +5,7 @@
 ## 1. 最终发布物盘点范围、方法与稳定口径
 
 - 清单生成时间（UTC）：`2026-12-26T19:17:29Z`；分支 `release/v1-license`；发布版本 **v1.0.0**。
-- 观测对象：正式 v1.0.0 管理员构建（`requireAdministrator`）的只读发布物目录 `F:\bsp\_research\v1-release\build-final\dist\ConvenientSilverPalace`，以及干净环境 `venv-clean\Lib\site-packages` 的 30 个 `dist-info`。
+- 观测对象：正式 v1.0.0 管理员构建（`requireAdministrator`）的只读发布物目录 `<release-staging>\dist\ConvenientSilverPalace`，以及干净构建虚拟环境的 `Lib\site-packages` 的 30 个 `dist-info`。本台账只记录相对布局，不嵌入维护者本机路径。
 - 只读盘点：未运行/导入发布物或第三方二进制，未安装包/驱动，未修改 spec，未推送 GitHub。
 - **自引用安全规则**：发布包会把本通知、manifest、SOURCES 与校验器重新嵌入 exe 归档；说明文档大小一变，exe/整包字节数、整树摘要、exe SHA-256 以及 PyInstaller 每次生成的 `base_library.zip` 字节都会改变。因此本随包台账**不记录整包文件总数/总字节、整树摘要、启动 exe 的固定哈希或 `base_library.zip` 的固定字节/哈希**，只记录重建不会改变的稳定事实：
   - **14 个运行时 pip 发行版、196 个实际随包文件、526,953,365 字节**与 venv-clean 逐字节一致（含 wheel 自带 MSVC DLL）。
@@ -828,8 +828,8 @@ PyYAML 与 comtypes 的正文与旧版本相同，但归档路径/来源已按�
 
 ```powershell
 python licenses/verify_third_party_licenses.py --root .
-python licenses/verify_third_party_licenses.py --root . --check-installed --site-packages F:\bsp\_research\release-five\deps\venv-clean\Lib\site-packages
-python licenses/verify_third_party_licenses.py --root . --package-root F:\bsp\_research\v1-release\build-final\dist\ConvenientSilverPalace
+python licenses/verify_third_party_licenses.py --root . --check-installed --site-packages "<clean-build-venv>\Lib\site-packages"
+python licenses/verify_third_party_licenses.py --root . --package-root "<release-staging>\dist\ConvenientSilverPalace"
 ```
 
 - `--root .`：默认只检查 root 内的许可归档、192 条原文与本地链接；也可将整个 `_internal` 作为 root 在解包发布物内运行。30 个发行版分类为 A=14/B=9/C=7；126 个 Qt 官方索引 href 全部映射至哈希一致的本地短名页面。
