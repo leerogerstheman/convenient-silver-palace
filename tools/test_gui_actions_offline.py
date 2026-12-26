@@ -26,7 +26,7 @@ os.chdir(ROOT)
 
 import numpy as np  # noqa: E402
 from PySide6.QtCore import QTime  # noqa: E402
-from PySide6.QtWidgets import QApplication, QPushButton  # noqa: E402
+from PySide6.QtWidgets import QApplication, QLabel, QPushButton  # noqa: E402
 
 from sc import config, i18n  # noqa: E402
 
@@ -381,6 +381,34 @@ def test_independent_gather_and_tools():
 
 
 # ------------------------------------------------------------------ gacha
+def _gacha_label_texts(layout):
+    """Recursively collect QLabel texts owned by widgets in a gacha layout."""
+    out = []
+    for i in range(layout.count()):
+        item = layout.itemAt(i)
+        wd = item.widget() if item is not None else None
+        if wd is None:
+            continue
+        if isinstance(wd, QLabel):
+            out.append(wd.text())
+        else:
+            out.extend(lbl.text() for lbl in wd.findChildren(QLabel))
+    return out
+
+
+def _gacha_table_sig(table):
+    """Rows as ('HEAD', text) for spanned group rows or (name, banner, rarity, since)."""
+    rows = []
+    for r in range(table.rowCount()):
+        cells = [table.item(r, c).text() if table.item(r, c) is not None else None
+                 for c in range(table.columnCount())]
+        if cells[1] is None:
+            rows.append(("HEAD", cells[0]))
+        else:
+            rows.append((cells[1], cells[2], cells[3], cells[4]))
+    return rows
+
+
 def test_gacha_filters_import_export():
     w = new_window()
     with ExitStack() as stack:
@@ -389,66 +417,250 @@ def test_gacha_filters_import_export():
         def rec(name, typ, ban, color, hours, n):
             return {"name": name, "type": typ, "banner": ban, "color": color, "n": n,
                     "time": (now - timedelta(hours=hours)).strftime("%Y-%m-%d %H:%M:%S")}
-        store = {"hist": {"uid": "TESTUID", "updated": "2026-12-23 01:00:00", "records": [
+        # 9 records in the full save. Five are inside the last 180 days.
+        # 限时独白 / 固定剧目 each have an old gold followed by pulls that are now
+        # outside the window, so full-history pity must not shrink under 近 180 天.
+        store = {"hist": {"uid": "TESTUID", "updated": "2026-12-26 01:02:03", "records": [
             rec("测试角色甲", "角色", "限时剧目", "gold", 1, 1),
-            rec("测试动机乙", "动机", "固定剧目", "purple", 2, 2),
-            rec("旧动机丙", "动机", "固定独白", "blue", 24 * 40, 3),
-            rec("超旧动机丁", "动机", "限时独白", "purple", 24 * 200, 4)]}}
+            rec("同池新动机", "动机", "限时剧目", "blue", 2, 1),
+            rec("旧日角色乙", "角色", "限时独白", "gold", 24 * 250, 1),
+            rec("旧日动机丙", "动机", "限时独白", "blue", 24 * 200, 2),
+            rec("新辉动机丁", "动机", "限时独白", "purple", 3, 1),
+            rec("远古角色戊", "角色", "固定剧目", "gold", 24 * 230, 1),
+            rec("远古动机辛", "动机", "固定剧目", "blue", 24 * 220, 2),
+            rec("测试动机己", "动机", "固定剧目", "purple", 4, 1),
+            rec("常驻动机庚", "动机", "固定独白", "blue", 24 * 40, 2),
+        ]}}
 
         def fake_load(path=None):
             return copy.deepcopy(store["hist"])
 
         def fake_save(hist, path=None):
             store["hist"] = copy.deepcopy(hist)
-            with open(os.path.join(TMPDIR, "saved_history.json"), "w", encoding="utf-8") as f:
-                json.dump(hist, f, ensure_ascii=False)
+            with open(os.path.join(TMPDIR, "saved_history.json"), "w", encoding="utf-8") as fh:
+                json.dump(hist, fh, ensure_ascii=False)
         from tasks import gacha
         stack.enter_context(mock.patch.object(gacha, "load_history", fake_load))
         stack.enter_context(mock.patch.object(gacha, "save_history", fake_save))
         w.refresh_gacha()
-        # 默认近 180 天：三条在范围内，200 天前的一条只存档不展示。
-        assert w.g_total.val.text() == "3" and w.g_five.val.text() == "1"
-        assert w.g_four.val.text() == "1"
-        assert w._gacha_visible_rows == 3
-        assert w._gacha_visible_sections == ["限时剧目", "固定剧目", "固定独白"], \
-            w._gacha_visible_sections
+
+        # 时间下拉只有两项：默认近 180 天，第二项至今(data=all)。
+        opts = [(w.g_range.itemText(i), w.g_range.itemData(i)) for i in range(w.g_range.count())]
+        assert opts == [("近 180 天", "180"), ("至今", "all")], opts
+        assert w.g_range.currentData() == "180" and w.g_range.currentText() == "近 180 天"
+        assert w.g_range.findData("7") == -1 and w.g_range.findData("30") == -1
+
+        def check_all_time_flag():
+            return w._gacha_records()[2]
+
+        # 默认：全部卡池 + 近 180 天。
         assert w.g_pool == "all" and w.g_pool_btns["all"].isChecked()
+        assert all(not w.g_pool_btns[p].isChecked() for p in gacha.BANNERS)
+        assert w.g_table_title.text() == "全部记录（按卡池分区）", w.g_table_title.text()
+        assert check_all_time_flag() == 180
+        assert w.g_total.val.text() == "5" and w.g_total.sub.text() == "存档共 9 条 · 近 180 天"
+        assert w.g_five.val.text() == "1" and w.g_four.val.text() == "2"
+        assert w.g_avg.val.text() == "5.0" and w.g_avg.sub.text() == "抽 / 金"
+        assert w.g_pity.val.text() == "分池" and w.g_chars.val.text() == "1"
+        assert w.g_lbl_info.text() == "更新 2026-12-26 01:02 · 5 条", w.g_lbl_info.text()
+        assert w._gacha_visible_rows == 5
+        assert w._gacha_visible_sections == list(gacha.BANNERS)
         assert w.g_table.columnCount() == 5
         heads = [w.g_table.horizontalHeaderItem(c).text() for c in range(5)]
-        assert "类型" not in heads and "名称" in heads, heads
-        # 全部卡池：每个卡池一条分区标题行 + 该池记录，不混成一张流水表。
-        assert w.g_table.rowCount() == 6, w.g_table.rowCount()
-        assert w.g_table.columnSpan(0, 0) == 5
-        assert "限时剧目" in w.g_table.item(0, 0).text(), w.g_table.item(0, 0).text()
-        assert w.g_table.item(1, 1).text() == "测试角色甲"
-        assert "固定剧目" in w.g_table.item(2, 0).text(), w.g_table.item(2, 0).text()
-        assert w.g_table.item(3, 1).text() == "测试动机乙"
-        assert len(w.g_gold_charts) == 3, len(w.g_gold_charts)
-        assert [len(c.items) for c in w.g_gold_charts] == [1, 0, 0]
-        assert w.g_gold_charts[0].items[0].get("time"), "出金图应带日期/时间"
-        assert w.g_pity.val.text() == "分池", w.g_pity.val.text()
+        assert heads == ["时间", "名称", "卡池", "稀有度", "距上次五星"], heads
+        assert "类型" not in heads
 
-        # 卡池页签：选中具体卡池时不显示分区标题，仅显示该池记录与表格行。
-        w.g_pool_btns["限时剧目"].click()
-        assert w.g_pool == "限时剧目" and w.g_pool_btns["限时剧目"].isChecked()
-        assert not w.g_pool_btns["all"].isChecked()
-        assert w.g_total.val.text() == "1" and w.g_table.rowCount() == 1
-        assert w._gacha_visible_sections == ["限时剧目"]
-        assert w.g_pity.val.text() == "0", w.g_pity.val.text()
-        assert len(w.g_gold_charts) == 1 and len(w.g_gold_charts[0].items) == 1
+        def head(label, n, g, p):
+            return f"{label}  ·  {n} 条  ·  5★ {g}  ·  4★ {p}"
 
-        w.g_pool_btns["all"].click()
-        assert w.g_table.rowCount() == 6 and w.g_total.val.text() == "3"
+        expected_180_all = [
+            ("HEAD", head("限时剧目", 2, 1, 0)),
+            ("测试角色甲", "限时剧目", "5★", "抽 2"),
+            ("同池新动机", "限时剧目", "3★", "垫 1"),
+            ("HEAD", head("限时独白", 1, 0, 1)),
+            ("新辉动机丁", "限时独白", "4★", "垫 2"),
+            ("HEAD", head("固定剧目", 1, 0, 1)),
+            ("测试动机己", "固定剧目", "4★", "垫 2"),
+            ("HEAD", head("固定独白", 1, 0, 0)),
+            ("常驻动机庚", "固定独白", "3★", "垫 1"),
+        ]
+        assert w.g_table.rowCount() == 9, w.g_table.rowCount()
+        assert _gacha_table_sig(w.g_table) == expected_180_all, _gacha_table_sig(w.g_table)
+        for r in range(w.g_table.rowCount()):
+            if w.g_table.item(r, 1) is not None:
+                assert w.g_table.item(r, 0).text(), ("missing time", r)
+        for r in (0, 3, 5, 7):
+            assert w.g_table.columnSpan(r, 0) == 5
+            assert w.g_table.item(r, 1) is None
+        assert [len(c.items) for c in w.g_gold_charts] == [1, 0, 0, 0]
+        assert w.g_gold_charts[0].items[0]["name"] == "测试角色甲"
+        assert w.g_gold_charts[0].items[0]["since"] == 2
+        assert _gacha_label_texts(w.g_gold_sections) == [
+            "限时剧目", "2 条 · 5★ 1 · 4★ 0 · 均 2.0 抽 · 垫 0",
+            "限时独白", "1 条 · 5★ 0 · 4★ 1 · 均 — 抽 · 垫 2",
+            "固定剧目", "1 条 · 5★ 0 · 4★ 1 · 均 — 抽 · 垫 2",
+            "固定独白", "1 条 · 5★ 0 · 4★ 0 · 均 — 抽 · 垫 1",
+        ], _gacha_label_texts(w.g_gold_sections)
 
-        w.g_range.setCurrentIndex(w.g_range.findData("7"))
-        assert w.g_range.currentData() == "7"
-        assert w.g_total.val.text() == "2" and w.g_table.rowCount() == 4
-        assert w._gacha_visible_sections == ["限时剧目", "固定剧目"]
-        w.g_range.setCurrentIndex(w.g_range.findData("30"))
-        assert w.g_total.val.text() == "2" and w.g_table.rowCount() == 4
+        # 每个卡池页签单独点击：明细表、分区标题行、统计卡、出金段全部即时变化。
+        exp_180 = {
+            "限时剧目": dict(total=2, five=1, four=0, avg="2.0", avg_sub="抽 / 金", pity="0",
+                            chars=1, charts=[1], high_empty=False, rows=[
+                ("测试角色甲", "限时剧目", "5★", "抽 2"),
+                ("同池新动机", "限时剧目", "3★", "垫 1"),
+            ], summary=["限时剧目", "2 条 · 5★ 1 · 4★ 0 · 均 2.0 抽 · 垫 0"]),
+            "限时独白": dict(total=1, five=0, four=1, avg="—", avg_sub="范围内暂无金色记录", pity="2",
+                            chars=0, charts=[0], high_empty=False, rows=[
+                ("新辉动机丁", "限时独白", "4★", "垫 2"),
+            ], summary=["限时独白", "1 条 · 5★ 0 · 4★ 1 · 均 — 抽 · 垫 2"]),
+            "固定剧目": dict(total=1, five=0, four=1, avg="—", avg_sub="范围内暂无金色记录", pity="2",
+                            chars=0, charts=[0], high_empty=False, rows=[
+                ("测试动机己", "固定剧目", "4★", "垫 2"),
+            ], summary=["固定剧目", "1 条 · 5★ 0 · 4★ 1 · 均 — 抽 · 垫 2"]),
+            "固定独白": dict(total=1, five=0, four=0, avg="—", avg_sub="范围内暂无金色记录", pity="1",
+                            chars=0, charts=[0], high_empty=True, rows=[
+                ("常驻动机庚", "固定独白", "3★", "垫 1"),
+            ], summary=["固定独白", "1 条 · 5★ 0 · 4★ 0 · 均 — 抽 · 垫 1"]),
+        }
+
+        def check_single_pool(p, exp, all_time):
+            assert w.g_pool == p and w.g_pool_btns[p].isChecked()
+            for key, btn in w.g_pool_btns.items():
+                assert btn.isChecked() == (key == p), (key, p)
+            assert w.g_table_title.text() == f"「{p}」记录", w.g_table_title.text()
+            assert w._gacha_visible_rows == exp["total"]
+            assert w._gacha_visible_sections == [p]
+            assert w.g_total.val.text() == str(exp["total"])
+            expected_sub = ("存档共 9 条 · 至今（全部历史）" if all_time
+                            else "存档共 9 条 · 近 180 天")
+            assert w.g_total.sub.text() == expected_sub, w.g_total.sub.text()
+            assert w.g_five.val.text() == str(exp["five"])
+            assert w.g_four.val.text() == str(exp["four"])
+            assert w.g_avg.val.text() == exp["avg"], (p, w.g_avg.val.text())
+            assert w.g_avg.sub.text() == exp["avg_sub"], (p, w.g_avg.sub.text())
+            assert w.g_pity.val.text() == exp["pity"], (p, all_time, w.g_pity.val.text())
+            assert w.g_chars.val.text() == str(exp["chars"])
+            assert w.g_lbl_info.text() == f"更新 2026-12-26 01:02 · {exp['total']} 条"
+            assert w.g_table.rowCount() == len(exp["rows"]), (p, w.g_table.rowCount())
+            # 单池无分区标题行，只列该池记录，卡池列全部是所选池。
+            assert _gacha_table_sig(w.g_table) == exp["rows"], (p, _gacha_table_sig(w.g_table))
+            for r in range(w.g_table.rowCount()):
+                assert w.g_table.item(r, 0).text(), (p, r)
+            assert w.g_table.columnSpan(0, 0) == 1
+            assert [len(c.items) for c in w.g_gold_charts] == exp["charts"], p
+            assert _gacha_label_texts(w.g_gold_sections) == exp["summary"], (
+                p, _gacha_label_texts(w.g_gold_sections))
+            high_texts = _gacha_label_texts(w.g_high_box)
+            has_empty = any("当前范围内还没有四/五星记录" in t for t in high_texts)
+            assert has_empty == exp["high_empty"], (p, high_texts)
+
+        for p, exp in exp_180.items():
+            w.g_pool_btns[p].click()
+            APP.processEvents()
+            check_single_pool(p, exp, all_time=False)
+
+        # 回到具体池后切换时间：上下所有区域一起变为完整历史，垫抽数值不因窗口变化。
+        w.g_pool_btns["限时独白"].click()
+        w.g_range.setCurrentIndex(w.g_range.findData("all"))
+        APP.processEvents()
+        assert w.g_range.currentData() == "all" and w.g_range.currentText() == "至今"
+        assert check_all_time_flag() is None
+        check_single_pool("限时独白", dict(
+            total=3, five=1, four=1, avg="3.0", avg_sub="抽 / 金", pity="2", chars=1,
+            charts=[1], high_empty=False, rows=[
+                ("新辉动机丁", "限时独白", "4★", "垫 2"),
+                ("旧日动机丙", "限时独白", "3★", "垫 1"),
+                ("旧日角色乙", "限时独白", "5★", "抽 1"),
+            ], summary=["限时独白", "3 条 · 5★ 1 · 4★ 1 · 均 3.0 抽 · 垫 2"],
+        ), all_time=True)
+        assert "近" not in w.g_total.sub.text() and "None" not in w.g_total.sub.text()
+        assert "近" not in w.g_lbl_info.text() and "None" not in w.g_lbl_info.text()
+
+        # 切回近 180 天：具体池只保留范围内记录，但统计期垫抽仍为完整历史的 2。
         w.g_range.setCurrentIndex(w.g_range.findData("180"))
-        assert w.g_total.val.text() == "3" and w.g_table.rowCount() == 6
-        assert w.g_table.item(4, 0).text().startswith("固定独白"), w.g_table.item(4, 0).text()
+        APP.processEvents()
+        check_single_pool("限时独白", exp_180["限时独白"], all_time=False)
+
+        # 至今：逐个卡池页签点击，均即时显示完整历史中的该池记录。
+        exp_all = {
+            "限时剧目": exp_180["限时剧目"],
+            "限时独白": dict(total=3, five=1, four=1, avg="3.0", avg_sub="抽 / 金", pity="2",
+                            chars=1, charts=[1], high_empty=False, rows=[
+                ("新辉动机丁", "限时独白", "4★", "垫 2"),
+                ("旧日动机丙", "限时独白", "3★", "垫 1"),
+                ("旧日角色乙", "限时独白", "5★", "抽 1"),
+            ], summary=["限时独白", "3 条 · 5★ 1 · 4★ 1 · 均 3.0 抽 · 垫 2"]),
+            "固定剧目": dict(total=3, five=1, four=1, avg="3.0", avg_sub="抽 / 金", pity="2",
+                            chars=1, charts=[1], high_empty=False, rows=[
+                ("测试动机己", "固定剧目", "4★", "垫 2"),
+                ("远古动机辛", "固定剧目", "3★", "垫 1"),
+                ("远古角色戊", "固定剧目", "5★", "抽 1"),
+            ], summary=["固定剧目", "3 条 · 5★ 1 · 4★ 1 · 均 3.0 抽 · 垫 2"]),
+            "固定独白": exp_180["固定独白"],
+        }
+        w.g_range.setCurrentIndex(w.g_range.findData("all"))
+        for p, exp in exp_all.items():
+            w.g_pool_btns[p].click()
+            APP.processEvents()
+            check_single_pool(p, exp, all_time=True)
+
+        # 全部卡池 + 至今：明细表 9 条记录 + 4 个分区标题，按池分段。
+        w.g_pool_btns["all"].click()
+        APP.processEvents()
+        assert w.g_pool == "all" and w.g_pool_btns["all"].isChecked()
+        assert w.g_table_title.text() == "全部记录（按卡池分区）"
+        assert w._gacha_visible_rows == 9 and w._gacha_visible_sections == list(gacha.BANNERS)
+        assert w.g_total.val.text() == "9" and w.g_total.sub.text() == "存档共 9 条 · 至今（全部历史）"
+        assert w.g_five.val.text() == "3" and w.g_four.val.text() == "2"
+        assert w.g_avg.val.text() == "3.0" and w.g_avg.sub.text() == "抽 / 金"
+        assert w.g_pity.val.text() == "分池" and w.g_chars.val.text() == "3"
+        assert w.g_lbl_info.text() == "更新 2026-12-26 01:02 · 9 条"
+        assert w.g_table.rowCount() == 13, w.g_table.rowCount()
+        expected_all_time = [
+            ("HEAD", head("限时剧目", 2, 1, 0)),
+            ("测试角色甲", "限时剧目", "5★", "抽 2"),
+            ("同池新动机", "限时剧目", "3★", "垫 1"),
+            ("HEAD", head("限时独白", 3, 1, 1)),
+            ("新辉动机丁", "限时独白", "4★", "垫 2"),
+            ("旧日动机丙", "限时独白", "3★", "垫 1"),
+            ("旧日角色乙", "限时独白", "5★", "抽 1"),
+            ("HEAD", head("固定剧目", 3, 1, 1)),
+            ("测试动机己", "固定剧目", "4★", "垫 2"),
+            ("远古动机辛", "固定剧目", "3★", "垫 1"),
+            ("远古角色戊", "固定剧目", "5★", "抽 1"),
+            ("HEAD", head("固定独白", 1, 0, 0)),
+            ("常驻动机庚", "固定独白", "3★", "垫 1"),
+        ]
+        assert _gacha_table_sig(w.g_table) == expected_all_time, _gacha_table_sig(w.g_table)
+        for r in (0, 3, 7, 11):
+            assert w.g_table.columnSpan(r, 0) == 5
+            assert w.g_table.item(r, 1) is None
+        assert [len(c.items) for c in w.g_gold_charts] == [1, 1, 1, 0]
+        assert _gacha_label_texts(w.g_gold_sections) == [
+            "限时剧目", "2 条 · 5★ 1 · 4★ 0 · 均 2.0 抽 · 垫 0",
+            "限时独白", "3 条 · 5★ 1 · 4★ 1 · 均 3.0 抽 · 垫 2",
+            "固定剧目", "3 条 · 5★ 1 · 4★ 1 · 均 3.0 抽 · 垫 2",
+            "固定独白", "1 条 · 5★ 0 · 4★ 0 · 均 — 抽 · 垫 1",
+        ], _gacha_label_texts(w.g_gold_sections)
+
+        # 导出始终使用完整存档，不受当前页签/时间筛选影响。
+        w.g_pool_btns["固定独白"].click()
+        w.g_range.setCurrentIndex(w.g_range.findData("180"))
+        assert w.g_total.val.text() == "1" and w.g_table.rowCount() == 1
+        out_json = os.path.join(TMPDIR, "export.json")
+        out_csv = os.path.join(TMPDIR, "export.csv")
+        stack.enter_context(mock.patch.object(
+            qt_app.QFileDialog, "getSaveFileName",
+            side_effect=[(out_json, "JSON"), (out_csv, "CSV")]))
+        w.btn_g_json.click()
+        w.btn_g_csv.click()
+        assert os.path.exists(out_json) and os.path.exists(out_csv)
+        exported = json.load(open(out_json, encoding="utf-8"))
+        assert len(exported["records"]) == 9
+        assert {r["name"] for r in exported["records"]} >= {
+            "测试角色甲", "旧日角色乙", "远古角色戊", "常驻动机庚"}
+        csv_text = open(out_csv, encoding="utf-8-sig").read()
+        assert "测试角色甲" in csv_text and "旧日角色乙" in csv_text
 
         w._gacha_last_result = {
             "new_mode": "pulls", "new_count": 11,
@@ -465,30 +677,242 @@ def test_gacha_filters_import_export():
         assert "单抽" in new_text and "十连" in new_text and "测试角色甲" in new_text, new_text
         assert "11 条 / 2 组" in new_text, new_text
 
-        out_json = os.path.join(TMPDIR, "export.json")
-        out_csv = os.path.join(TMPDIR, "export.csv")
-        stack.enter_context(mock.patch.object(
-            qt_app.QFileDialog, "getSaveFileName",
-            side_effect=[(out_json, "JSON"), (out_csv, "CSV")]))
-        w.btn_g_json.click()
-        w.btn_g_csv.click()
-        assert os.path.exists(out_json) and os.path.exists(out_csv)
-        assert len(json.load(open(out_json, encoding="utf-8"))["records"]) == 4
-        assert "测试角色甲" in open(out_csv, encoding="utf-8-sig").read()
-
+        # 导入后沿用当前页签/时间筛选刷新；存档总数与可见统计同步更新。
+        w.g_pool_btns["all"].click()
+        assert w.g_range.currentData() == "180" and w.g_total.val.text() == "5"
         imp = os.path.join(TMPDIR, "import.json")
         new_rec = rec("导入角色丁", "角色", "限时独白", "purple", 0, 4)
-        with open(imp, "w", encoding="utf-8") as f:
-            json.dump({"uid": "TESTUID", "records": [new_rec]}, f, ensure_ascii=False)
+        with open(imp, "w", encoding="utf-8") as fh:
+            json.dump({"uid": "TESTUID", "records": [new_rec]}, fh, ensure_ascii=False)
         stack.enter_context(mock.patch.object(
             qt_app.QFileDialog, "getOpenFileName", return_value=(imp, "JSON")))
         w.btn_g_import.click()
-        assert len(store["hist"]["records"]) == 5
-        assert w.g_total.val.text() == "4"
-        assert w._gacha_visible_sections == ["限时剧目", "限时独白", "固定剧目", "固定独白"]
-        assert w.g_table.rowCount() == 8, w.g_table.rowCount()
+        assert len(store["hist"]["records"]) == 10
+        assert w.g_pool == "all" and w.g_range.currentData() == "180"
+        assert w.g_total.val.text() == "6"
+        assert w.g_total.sub.text() == "存档共 10 条 · 近 180 天"
+        assert w.g_four.val.text() == "3" and w.g_chars.val.text() == "2"
+        assert w._gacha_visible_sections == list(gacha.BANNERS)
+        assert w.g_table.rowCount() == 10, w.g_table.rowCount()
+        assert any(w.g_table.item(r, 1) is not None
+                   and w.g_table.item(r, 1).text() == "导入角色丁"
+                   for r in range(w.g_table.rowCount()))
+        # merge_records 会把存档 updated 改成导入时刻，信息栏显示新的更新时间与当前筛选条数。
+        assert w.g_lbl_info.text() == f"更新 {store['hist']['updated'][:16]} · 6 条", w.g_lbl_info.text()
     w.close()
     print("PASS gacha banners/time/grouping/export/import")
+
+
+def test_gacha_empty_states():
+    w = new_window()
+    with ExitStack() as stack:
+        from tasks import gacha
+        store = {"hist": {"uid": "", "updated": "", "records": []}}
+
+        def fake_load(path=None):
+            return copy.deepcopy(store["hist"])
+        stack.enter_context(mock.patch.object(gacha, "load_history", fake_load))
+        w.refresh_gacha()
+
+        # 空存档 + 默认近 180 天 + 全部卡池。
+        assert w.g_pool == "all" and w.g_range.currentData() == "180"
+        assert w.g_table_title.text() == "全部记录（按卡池分区）"
+        assert w.g_total.val.text() == "0" and w.g_total.sub.text() == "存档共 0 条 · 近 180 天"
+        assert w.g_five.val.text() == "0" and w.g_four.val.text() == "0"
+        assert w.g_avg.val.text() == "—" and w.g_avg.sub.text() == "范围内暂无金色记录"
+        assert w.g_pity.val.text() == "分池" and w.g_chars.val.text() == "0"
+        assert w.g_lbl_info.text() == "更新 — · 0 条"
+        assert w.g_table.rowCount() == 0
+        assert w._gacha_visible_rows == 0 and w._gacha_visible_sections == []
+        assert w.g_gold_charts == []
+        assert _gacha_label_texts(w.g_gold_sections) == ["近 180 天没有抽卡记录。"]
+        high = _gacha_label_texts(w.g_high_box)
+        assert any(t.startswith("当前范围内还没有四/五星记录。") for t in high), high
+        for bad in ("近 0 天", "None", "近 all 天", "近 None 天"):
+            assert bad not in _gacha_label_texts(w.g_gold_sections)[0]
+            assert bad not in w.g_total.sub.text() and bad not in w.g_lbl_info.text()
+
+        # 空数据显示每个单池页签：0 统计、0 行、0 垫抽，文案带具体池名。
+        for p in gacha.BANNERS:
+            w.g_pool_btns[p].click()
+            APP.processEvents()
+            assert w.g_pool == p and w.g_pool_btns[p].isChecked()
+            assert w.g_table_title.text() == f"「{p}」记录"
+            assert w.g_total.val.text() == "0"
+            assert w.g_total.sub.text() == "存档共 0 条 · 近 180 天"
+            assert w.g_lbl_info.text() == "更新 — · 0 条"
+            assert w.g_five.val.text() == "0" and w.g_four.val.text() == "0"
+            assert w.g_avg.val.text() == "—" and w.g_avg.sub.text() == "范围内暂无金色记录"
+            assert w.g_pity.val.text() == "0" and w.g_chars.val.text() == "0"
+            assert w.g_table.rowCount() == 0 and w._gacha_visible_rows == 0
+            assert w._gacha_visible_sections == []
+            assert w.g_gold_charts == []
+            assert _gacha_label_texts(w.g_gold_sections) == [
+                f"近 180 天内「{p}」没有抽卡记录。"]
+
+        # 空存档 + 单池 + 至今。
+        w.g_range.setCurrentIndex(w.g_range.findData("all"))
+        APP.processEvents()
+        p = gacha.BANNERS[-1]
+        assert w.g_range.currentText() == "至今" and w.g_pool == p
+        assert w.g_total.val.text() == "0"
+        assert w.g_total.sub.text() == "存档共 0 条 · 至今（全部历史）"
+        assert w.g_table.rowCount() == 0 and w.g_pity.val.text() == "0"
+        assert _gacha_label_texts(w.g_gold_sections) == [
+            f"「{p}」在全部历史中没有抽卡记录。"]
+        assert "近" not in w.g_total.sub.text() and "None" not in w.g_total.sub.text()
+
+        # 空存档 + 全部卡池 + 至今。
+        w.g_pool_btns["all"].click()
+        APP.processEvents()
+        assert w.g_pool == "all" and w.g_table_title.text() == "全部记录（按卡池分区）"
+        assert w.g_total.val.text() == "0"
+        assert w.g_total.sub.text() == "存档共 0 条 · 至今（全部历史）"
+        assert w.g_pity.val.text() == "分池" and w.g_table.rowCount() == 0
+        assert w._gacha_visible_sections == [] and w.g_gold_charts == []
+        assert _gacha_label_texts(w.g_gold_sections) == ["全部历史中还没有抽卡记录。"]
+        high = _gacha_label_texts(w.g_high_box)
+        assert any(t.startswith("当前范围内还没有四/五星记录。") for t in high), high
+
+        # 只有 180 天前的旧记录：近 180 天页面为空但存档数保留；至今能显示。
+        now = datetime.now()
+        old_time = (now - timedelta(days=200)).strftime("%Y-%m-%d %H:%M:%S")
+        store["hist"] = {"uid": "TESTUID", "updated": "2026-12-26 02:00:00", "records": [
+            {"name": "远古记录甲", "type": "角色", "banner": "限时独白", "color": "purple",
+             "n": 1, "time": old_time}]}
+        w.g_range.setCurrentIndex(w.g_range.findData("180"))
+        APP.processEvents()
+        assert w.g_pool == "all" and w.g_range.currentData() == "180"
+        assert w.g_total.val.text() == "0"
+        assert w.g_total.sub.text() == "存档共 1 条 · 近 180 天"
+        assert w.g_lbl_info.text() == "更新 2026-12-26 02:00 · 0 条"
+        assert w.g_table.rowCount() == 0 and w.g_pity.val.text() == "分池"
+        assert _gacha_label_texts(w.g_gold_sections) == ["近 180 天没有抽卡记录。"]
+
+        w.g_pool_btns["限时独白"].click()
+        APP.processEvents()
+        assert w.g_table_title.text() == "「限时独白」记录"
+        assert w.g_total.val.text() == "0" and w.g_table.rowCount() == 0
+        # 当前垫抽仍按完整历史算：该池只有一条旧的非五星记录 -> 垫 1。
+        assert w.g_pity.val.text() == "1"
+        assert w.g_avg.sub.text() == "范围内暂无金色记录"
+        assert _gacha_label_texts(w.g_gold_sections) == ["近 180 天内「限时独白」没有抽卡记录。"]
+        assert w._gacha_visible_sections == []
+
+        w.g_range.setCurrentIndex(w.g_range.findData("all"))
+        APP.processEvents()
+        assert w.g_total.val.text() == "1" and w.g_total.sub.text() == "存档共 1 条 · 至今（全部历史）"
+        assert w.g_lbl_info.text() == "更新 2026-12-26 02:00 · 1 条"
+        assert w.g_table.rowCount() == 1
+        assert _gacha_table_sig(w.g_table) == [("远古记录甲", "限时独白", "4★", "垫 1")]
+        assert w.g_five.val.text() == "0" and w.g_four.val.text() == "1"
+        assert w.g_pity.val.text() == "1"
+        assert _gacha_label_texts(w.g_gold_sections) == [
+            "限时独白", "1 条 · 5★ 0 · 4★ 1 · 均 — 抽 · 垫 1"]
+        assert w._gacha_visible_sections == ["限时独白"]
+    w.close()
+    print("PASS gacha empty states and all-time copy")
+
+
+def test_gacha_english_copy():
+    i18n.set_language("en")
+    w = None
+    try:
+        w = new_window()
+        with ExitStack() as stack:
+            from tasks import gacha
+            now = datetime.now()
+
+            def rec(name, typ, ban, color, hours, n):
+                return {"name": name, "type": typ, "banner": ban, "color": color, "n": n,
+                        "time": (now - timedelta(hours=hours)).strftime("%Y-%m-%d %H:%M:%S")}
+            store = {"hist": {"uid": "TESTUID", "updated": "2026-12-26 03:04:05", "records": [
+                rec("Old Gold", "Character", "限时独白", "gold", 24 * 250, 1),
+                rec("Old Blue", "Motif", "限时独白", "blue", 24 * 200, 2),
+                rec("New Purple", "Motif", "限时独白", "purple", 1, 1),
+                rec("Other Blue", "Motif", "固定独白", "blue", 2, 1),
+            ]}}
+
+            def fake_load(path=None):
+                return copy.deepcopy(store["hist"])
+            stack.enter_context(mock.patch.object(gacha, "load_history", fake_load))
+            w.refresh_gacha()
+
+            opts = [(w.g_range.itemText(i), w.g_range.itemData(i))
+                    for i in range(w.g_range.count())]
+            assert opts == [("Last 180 days", "180"), ("All time", "all")], opts
+            assert w.g_range.currentText() == "Last 180 days"
+            assert w.g_table_title.text() == "All records (grouped by banner)"
+            assert w.g_total.val.text() == "2"
+            assert w.g_total.sub.text() == "4 records in save · last 180 days"
+            static_texts = [lbl.text() for lbl in w.findChildren(QLabel)]
+            assert any(t.startswith("Time range can be Last 180 days or All time;")
+                       for t in static_texts)
+            assert not any("最多显示近 180 天" in t for t in static_texts)
+
+            w.g_pool_btns["限时独白"].click()
+            APP.processEvents()
+            assert w.g_pool == "限时独白" and w.g_table_title.text() == "Limited Monologue records"
+            assert w.g_total.val.text() == "1" and w.g_table.rowCount() == 1
+            assert w.g_pity.val.text() == "2", w.g_pity.val.text()
+            assert _gacha_label_texts(w.g_gold_sections) == [
+                "Limited Monologue",
+                "1 records · 5★ 0 · 4★ 1 · avg — pulls · pity 2"]
+            assert w.g_avg.val.text() == "—"
+            assert w.g_avg.sub.text() == "No 5★ records in range"
+            assert w.g_table.item(0, 2).text() == "Limited Monologue"
+            assert w.g_table.item(0, 4).text() == "pity 2"
+
+            w.g_range.setCurrentIndex(w.g_range.findData("all"))
+            APP.processEvents()
+            assert w.g_range.currentText() == "All time"
+            assert w.g_table_title.text() == "Limited Monologue records"
+            assert w.g_total.val.text() == "3"
+            assert w.g_total.sub.text() == "4 records in save · all time (full history)"
+            assert w.g_lbl_info.text() == i18n.tr("更新 {t} · {n} 条",
+                                                  t="2026-12-26 03:04", n=3)
+            assert w.g_lbl_info.text() == "Updated 2026-12-26 03:04 · 3 records"
+            assert w.g_table.rowCount() == 3
+            assert [w.g_table.item(r, 4).text() for r in range(3)] == [
+                "pity 2", "pity 1", "1 pulls"]
+            assert _gacha_label_texts(w.g_gold_sections) == [
+                "Limited Monologue",
+                "3 records · 5★ 1 · 4★ 1 · avg 3.0 pulls · pity 2"]
+            for t in [w.g_total.sub.text(), w.g_lbl_info.text(), w.g_table_title.text()]:
+                assert t and "None" not in t and "near " not in t.lower()
+
+            # 英文空状态：不残留中文，不出现 None/all 天。
+            store["hist"] = {"uid": "", "updated": "", "records": []}
+            w.refresh_gacha()
+            assert w.g_total.val.text() == "0"
+            assert w.g_total.sub.text() == "0 records in save · all time (full history)"
+            assert _gacha_label_texts(w.g_gold_sections) == [
+                "No pull records for \"Limited Monologue\" in the full history."]
+            assert any(t.startswith("No 4★/5★ records in the current range.")
+                       for t in _gacha_label_texts(w.g_high_box))
+            w.g_range.setCurrentIndex(w.g_range.findData("180"))
+            APP.processEvents()
+            assert w.g_total.sub.text() == "0 records in save · last 180 days"
+            assert _gacha_label_texts(w.g_gold_sections) == [
+                "No pull records for \"Limited Monologue\" in the last 180 days."]
+            w.g_range.setCurrentIndex(w.g_range.findData("all"))
+            APP.processEvents()
+            assert _gacha_label_texts(w.g_gold_sections) == [
+                "No pull records for \"Limited Monologue\" in the full history."]
+            w.g_pool_btns["all"].click()
+            APP.processEvents()
+            assert w.g_table_title.text() == "All records (grouped by banner)"
+            assert w.g_pity.val.text() == "Per banner"
+            assert w.g_total.val.text() == "0" and w.g_table.rowCount() == 0
+            assert _gacha_label_texts(w.g_gold_sections) == [
+                "No pull records in the full history yet."]
+            for bad in ("None", "all days", "last None", "near 0"):
+                assert bad not in w.g_total.sub.text()
+    finally:
+        if w is not None:
+            w.close()
+        i18n.set_language("zh")
+    print("PASS gacha English dynamic copy")
 
 
 # ------------------------------------------------------------------ settings
@@ -558,6 +982,8 @@ def main():
     test_status_events_red_and_clear()
     test_independent_gather_and_tools()
     test_gacha_filters_import_export()
+    test_gacha_empty_states()
+    test_gacha_english_copy()
     test_settings_controls()
     APP.quit()
     print("test_gui_actions_offline OK")

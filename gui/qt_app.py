@@ -1546,9 +1546,8 @@ class MainWindow(QMainWindow):
         tabs.addStretch(1)
         tabs.addWidget(QLabel(T("时间")))
         self.g_range = QComboBox()
-        self.g_range.addItem(T("近 7 天"), "7")
-        self.g_range.addItem(T("近 30 天"), "30")
         self.g_range.addItem(T("近 180 天"), "180")
+        self.g_range.addItem(T("至今"), "all")
         self.g_range.setCurrentIndex(self.g_range.findData("180"))
         tabs.addWidget(self.g_range)
         self.g_lbl_info = QLabel("")
@@ -1590,7 +1589,10 @@ class MainWindow(QMainWindow):
         mid.addWidget(side_card, 2)
         v.addLayout(mid)
 
-        tbl_card, tl = self._card(T("全部记录"))
+        tbl_card, tl = self._card()
+        self.g_table_title = QLabel(T("全部记录（按卡池分区）"))
+        self.g_table_title.setObjectName("H2")
+        tl.addWidget(self.g_table_title)
         self.g_table = self._table(["时间", "名称", "卡池", "稀有度", "距上次五星"], stretch_col=1)
         self.g_table.setIconSize(QSize(30, 30))
         self.g_table.verticalHeader().setDefaultSectionSize(36)
@@ -1599,7 +1601,7 @@ class MainWindow(QMainWindow):
             " border: none; padding: 6px 8px; font-size: 12px; font-weight: 600; }")
         self.g_table.setFixedHeight(330)
         tl.addWidget(self.g_table)
-        foot = QLabel(T("最多显示近 180 天；可按 7 / 30 / 180 天切换。星级按游戏内名字颜色推断（金 5★ / 紫 4★ / 蓝 3★ / 普通）；「垫 N」= 该卡池内距上一次五星已抽 N 发。来源：游戏内「破幕记录」OCR，约 1 小时延迟。四/五星图标为官方立绘/官方卡面（来源见 data/gacha_icons.json），仅本地展示，版权归 Elementa/乐元素 所有。"))
+        foot = QLabel(T("时间范围可选「近 180 天」或「至今」；「至今」显示本地存档中的全部历史记录，不设时间下限。星级按游戏内名字颜色推断（金 5★ / 紫 4★ / 蓝 3★ / 普通）；「垫 N」= 该卡池内距上一次五星已抽 N 发，按各池完整历史计算，不受时间筛选影响。来源：游戏内「破幕记录」OCR，约 1 小时延迟。四/五星图标为官方立绘/官方卡面（来源见 data/gacha_icons.json），仅本地展示，版权归 Elementa/乐元素 所有。"))
         foot.setObjectName("Muted")
         foot.setWordWrap(True)
         tl.addWidget(foot)
@@ -1634,23 +1636,34 @@ class MainWindow(QMainWindow):
         return t
 
     def _gacha_records(self):
-        """按当前卡池页签 + 时间范围取记录；since 始终按完整历史、分卡池计算。"""
+        """按当前卡池页签 + 时间范围取记录；since 始终按完整历史、分卡池计算。
+
+        返回 (hist, recs, days)：days 为 None 表示「至今」（不设时间下限，返回全部历史），
+        否则为近 N 天。时间筛选只截取展示/统计用的 recs，不修改存档，也不影响各池垫抽。
+        """
         from datetime import datetime, timedelta
         from tasks import gacha
         hist = gacha.load_history()
         recs = gacha.enrich(hist.get("records", []))
         pool = self.g_pool or "all"
-        days = int(self.g_range.currentData() or "180")
-        cutoff = (datetime.now() - timedelta(days=days)).strftime("%Y-%m-%d %H:%M:%S")
-        recs = [r for r in recs if (r.get("time") or "") >= cutoff]
+        rng = str(self.g_range.currentData() or "180")
+        days = None if rng == "all" else int(rng)
+        if days is not None:
+            cutoff = (datetime.now() - timedelta(days=days)).strftime("%Y-%m-%d %H:%M:%S")
+            recs = [r for r in recs if (r.get("time") or "") >= cutoff]
         if pool != "all":
             recs = [r for r in recs if r.get("banner") == pool]
         return hist, recs, days
 
     @staticmethod
     def _gacha_pool_pity(rows):
-        """单卡池垫抽：范围内该池距最后一次五星之后的记录数。"""
-        asc = sorted(rows, key=lambda r: (r.get("time", ""), r.get("n", 0)))
+        """单卡池当前垫抽：必须传入该池的完整历史，不能传时间筛选后的记录。
+
+        返回该池距最后一次五星之后已抽的记录数；从未出金则为该池全部记录数，
+        最新一条为五星则为 0。
+        """
+        asc = sorted((r for r in rows if r.get("time")),
+                     key=lambda r: (r.get("time", ""), r.get("n", 0)))
         last = -1
         for i, r in enumerate(asc):
             if r.get("color") == "gold":
@@ -1760,26 +1773,40 @@ class MainWindow(QMainWindow):
             self.log(f"读取抽卡记录失败：{e}", "err")
             return
         pool = self.g_pool or "all"
+        save_records = hist.get("records", [])
+        save_count = len(save_records)
+        all_time = days is None
+        # 当前垫抽始终按该池完整历史算，不随时间窗截断（统计卡与出金段头共用）。
+        full_pity = {
+            b: self._gacha_pool_pity([r for r in save_records if r.get("banner") == b])
+            for b in GACHA_POOLS
+        }
         by_pool = {b: [r for r in recs if r.get("banner") == b] for b in GACHA_POOLS}
-        active = [b for b in GACHA_POOLS if by_pool[b]] if pool == "all" else [pool]
+        active = ([b for b in GACHA_POOLS if by_pool[b]] if pool == "all"
+                  else ([pool] if by_pool.get(pool) else []))
         total = len(recs)
         self._gacha_visible_rows = total
         self._gacha_visible_sections = active
+        self.g_table_title.setText(
+            T("全部记录（按卡池分区）") if pool == "all"
+            else T("「{pool}」记录", pool=T(pool)))
         gold = [r for r in recs if r.get("color") == "gold"]
         purple = [r for r in recs if r.get("color") == "purple"]
         chars = [r for r in recs if r.get("type") == "角色"]
-        self.g_total.set(str(total), T("存档共 {n} 条 · 近 {d} 天",
-                                      n=len(hist.get("records", [])), d=days))
+        self.g_total.set(
+            str(total),
+            T("存档共 {n} 条 · 至今（全部历史）", n=save_count) if all_time
+            else T("存档共 {n} 条 · 近 {d} 天", n=save_count, d=days))
         self.g_five.set(str(len(gold)), T("按名字颜色推断"))
         self.g_four.set(str(len(purple)), T("按名字颜色推断"))
         if gold:
             self.g_avg.set(f"{total / len(gold):.1f}", T("抽 / 金"))
         else:
-            self.g_avg.set("—", T("暂无金色记录"))
+            self.g_avg.set("—", T("范围内暂无金色记录"))
         if pool == "all":
             self.g_pity.set(T("分池"), T("各池独立计算，见出金记录"))
         else:
-            self.g_pity.set(str(self._gacha_pool_pity(by_pool[pool])), T("本卡池距上次五星"))
+            self.g_pity.set(str(full_pity.get(pool, 0)), T("本卡池距上次五星"))
         self.g_chars.set(str(len(chars)), T("角色记录数"))
         self.g_lbl_info.setText(T("更新 {t} · {n} 条",
                                   t=(hist.get("updated") or "—")[:16], n=total))
@@ -1792,7 +1819,13 @@ class MainWindow(QMainWindow):
         self._clear_gacha_layout(self.g_gold_sections)
         charts = []
         if not recs:
-            lab = QLabel(T("近 {d} 天没有抽卡记录。", d=days))
+            if pool == "all":
+                msg = (T("全部历史中还没有抽卡记录。") if all_time
+                       else T("近 {d} 天没有抽卡记录。", d=days))
+            else:
+                msg = (T("「{pool}」在全部历史中没有抽卡记录。", pool=T(pool)) if all_time
+                       else T("近 {d} 天内「{pool}」没有抽卡记录。", pool=T(pool), d=days))
+            lab = QLabel(msg)
             lab.setObjectName("Muted")
             lab.setWordWrap(True)
             self.g_gold_sections.addWidget(lab)
@@ -1805,7 +1838,7 @@ class MainWindow(QMainWindow):
                 summary = T("{n} 条 · 5★ {g} · 4★ {p} · 均 {avg} 抽 · 垫 {pity}",
                             n=len(rows), g=len(golds), p=len(purples),
                             avg=(f"{avg:.1f}" if golds else "—"),
-                            pity=self._gacha_pool_pity(rows))
+                            pity=full_pity.get(b, 0))
                 self.g_gold_sections.addWidget(self._gacha_group_head(b, summary))
                 chart = GachaChart()
                 chart.set_data(golds, avg)
@@ -1816,7 +1849,7 @@ class MainWindow(QMainWindow):
         # 高星记录：同样按卡池分段，避免不同池的五星/四星混排。
         self._clear_gacha_layout(self.g_high_box)
         if not gold and not purple:
-            lab = QLabel(T("还没有四/五星记录。\n金色/紫色按游戏内名字颜色推断。"))
+            lab = QLabel(T("当前范围内还没有四/五星记录。\n金色/紫色按游戏内名字颜色推断。"))
             lab.setObjectName("Muted")
             lab.setWordWrap(True)
             self.g_high_box.addWidget(lab)

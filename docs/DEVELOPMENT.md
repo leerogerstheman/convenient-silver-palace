@@ -2,6 +2,18 @@
 
 面向想从源码运行、修改或构建 CSP 的用户。普通使用者请看 [README](../README.md) 和 [USER_GUIDE](USER_GUIDE.md)。
 
+## 2026-12-26：抽卡记录页时间筛选（近 180 天 / 至今）与页签联动验证
+
+- `gui/qt_app.py`
+  - `g_range` 只保留两项：`近 180 天`（data `"180"`，默认）与 `至今`（data `"all"`）。`_gacha_records()` 仍返回 `(hist, recs, days)`：`days is None` 表示至今、不设时间下限，其余为近 N 天；仍先对完整历史调用 `gacha.enrich()` 再按时间/卡池过滤，所以表内 `since` 不被时间窗截断。
+  - `refresh_gacha()` 新增 `full_pity`：直接用 `hist["records"]` 中该池完整历史调用 `_gacha_pool_pity()`（原实现把时间筛选后的行传进去，会把窗口外的垫抽吃掉），用于统计卡 `g_pity` 与各池出金段头。至今时总抽数卡副标题为「存档共 {n} 条 · 至今（全部历史）」，近 180 天保持原格式；无记录提示区分全部/具体卡池 × 近 180 天/完整历史；无金色与无四/五星的占位文案也改为「当前范围内」。
+  - 明细表标题由 `_card()` 的静态标题改为 `self.g_table_title`：全部卡池为「全部记录（按卡池分区）」，具体池为 `「{pool}」记录`；`_gacha_visible_sections` 在单池无记录时为空。`_set_gacha_pool()` 继续同步 `self.g_pool`、按钮 checked 后直接调用 `refresh_gacha()`；出金/高星布局清理重建和 `g_table` 行集都在同一同步刷新中完成。页脚改为说明「近 180 天 / 至今」及完整历史垫抽。
+  - 链接结论：在 e36be84 工作区干净的隔离副本上，先用离屏 Qt 实际 `click()` 全部 5 个卡池页签，`g_pool`、checked 状态、`g_total`、`g_pity` 与 `g_table` 行数/名称/分区标题均即时变化；当前源码不存在联动断点。`clicked -> _set_gacha_pool -> refresh_gacha -> g_table` 是同步直连，无延迟信号或缓存。用户所见「下方不变」只可能来自改动前启动的旧进程/旧打包版本，或静态标题「全部记录」造成的误读（数据其实已变）；现已把标题随页签改为可区分的文本。源码运行需重启 GUI 才加载新代码，打包版需重新打包（本轮未改 `dist/`、未重启任何进程）。
+- `sc/i18n_catalog.py`：补 `至今 / 存档共 {n} 条 · 至今（全部历史）/「{pool}」记录 / 三种无记录文案 / 范围内暂无金色记录 / 当前范围内还没有四/五星记录…` 及新页脚中英词条，移除不再出现的 7/30 天等旧词条。
+- 测试：`tools/test_gui_actions_offline.py` 的抽卡用例覆盖两项下拉及 data、默认近 180 天、至今包含 200/250 天前旧记录、近 180 天只含窗口内记录、逐个页签点击后的 g_table 行/内容/分区标题/统计卡/出金段头/高星占位、完整历史垫抽不随窗口缩小、空存档、仅旧记录、每个空池的无记录文案、英文动态文案、导入按当前筛选刷新，以及选中单池/近 180 天时 JSON/CSV 导出仍为完整存档。
+- 离线验证（2026-12-26，Windows 隔离副本，`PYTHONPATH=副本根`、`QT_QPA_PLATFORM=offscreen`、`D:\Python312\python.exe -X utf8 -B`）：`test_gui_actions_offline.py`（含新增/重写的 3 个抽卡用例）、`test_gui_i18n_offline.py`、`test_i18n_offline.py`、`test_gui_responsive_offline.py`、`test_gacha.py`、`test_gacha_icons.py`、`test_p0_offline.py`、`test_runner_offline.py`、`test_stamina_plan_offline.py`、`test_hotel_offline.py`、`test_vine_offline.py` 全部 exit 0（vine 的实机截图用例按脚本自身条件 SKIP）。
+- 边界：时间筛选只影响抽卡页显示与统计，不改 `data/gacha_history.json`、导入导出与其它页面；测试全部用内存/临时目录假存档与临时 config，未触碰真实存档或用户配置。未做实机验证。
+
 ## 2026-12-26：历练多副本精力计划与按精力自动次数
 
 - `tasks/stamina_plan.py`（新增，纯函数）：`normalize_entry` / `normalize_plan` / `plan_from_config` / `legacy_mirror` / `effective_stamina` / `auto_runs` / `allocate` / `stats`。`allocate` 预算规则：固定次数条目按顺序先占预算（整条够才排），自动条目只花 `max(0, 可用 - 固定总需求)` 的额度，按顺序 `min(runs 上限, 额度 // cost)`，余数保留；`effective_stamina = max(0, min(读数, 240) - reserve)`；读不到读数时固定条目保留旧次数、自动条目计划 0（`stamina_unknown`）。

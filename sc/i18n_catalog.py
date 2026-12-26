@@ -232,8 +232,7 @@ EN: dict[str, str] = {
     "全部卡池": "All banners", "限时剧目": "Limited Play", "限时独白": "Limited Monologue",
     "固定剧目": "Standard Play", "固定独白": "Standard Monologue",
     "全部类型": "All types", "角色": "Character", "动机": "Motif",
-    "全部时间": "All time", "近 7 天": "Last 7 days", "近 30 天": "Last 30 days",
-    "近 180 天": "Last 180 days",
+    "近 180 天": "Last 180 days", "至今": "All time",
     "抽卡记录仅保存在本机 data/gacha_history.json；布局参考 Starward（统计卡片 / 按卡池分区的出金记录 / 高星记录 / 明细表）。":
         "Pull history is stored only in local data/gacha_history.json; layout follows Starward "
         "(stat cards / 5★ history grouped by banner / high-rarity records / table).",
@@ -246,6 +245,7 @@ EN: dict[str, str] = {
         "This banner shows its latest 2 5★ and 3 latest 4★; all high-rarity records are in the table below.",
     "全部记录（按卡池分区）": "All records (grouped by banner)",
     "存档共 {n} 条 · 近 {d} 天": "{n} records in save · last {d} days",
+    "存档共 {n} 条 · 至今（全部历史）": "{n} records in save · all time (full history)",
     "更新 {t} · {n} 条": "Updated {t} · {n} records",
     "分池": "Per banner",
     "各池独立计算，见出金记录": "Calculated separately per banner; see 5★ history",
@@ -253,36 +253,45 @@ EN: dict[str, str] = {
     "存档更新：{t} · 显示 {n} 条 · 近 {d} 天":
         "Save updated: {t} · Showing {n} · last {d} days",
     "近 {d} 天没有抽卡记录。": "No pull records in the last {d} days.",
+    "全部历史中还没有抽卡记录。": "No pull records in the full history yet.",
+    "近 {d} 天内「{pool}」没有抽卡记录。":
+        "No pull records for \"{pool}\" in the last {d} days.",
+    "「{pool}」在全部历史中没有抽卡记录。":
+        "No pull records for \"{pool}\" in the full history.",
     "{n} 条 · 5★ {g} · 4★ {p} · 均 {avg} 抽 · 垫 {pity}":
         "{n} records · 5★ {g} · 4★ {p} · avg {avg} pulls · pity {pity}",
     "{n} 条": "{n} records",
     "本卡池范围内还没有金色记录（名字颜色为金色才算 5★）":
         "No 5★ records in this banner for this period (only gold names count as 5★)",
-    "最多显示近 180 天；可按 7 / 30 / 180 天切换。星级按游戏内名字颜色推断（金 5★ / 紫 4★ / 蓝 3★ / 普通）；"
-    "「垫 N」= 该卡池内距上一次五星已抽 N 发。来源：游戏内「破幕记录」OCR，约 1 小时延迟。"
-    "四/五星图标为官方立绘/官方卡面（来源见 data/gacha_icons.json），仅本地展示，版权归 Elementa/乐元素 所有。":
-        "At most the last 180 days are shown; switch between 7 / 30 / 180 days. "
+    "时间范围可选「近 180 天」或「至今」；「至今」显示本地存档中的全部历史记录，不设时间下限。"
+    "星级按游戏内名字颜色推断（金 5★ / 紫 4★ / 蓝 3★ / 普通）；"
+    "「垫 N」= 该卡池内距上一次五星已抽 N 发，按各池完整历史计算，不受时间筛选影响。"
+    "来源：游戏内「破幕记录」OCR，约 1 小时延迟。四/五星图标为官方立绘/官方卡面（来源见 data/gacha_icons.json），"
+    "仅本地展示，版权归 Elementa/乐元素 所有。":
+        "Time range can be Last 180 days or All time; All time shows the complete local history with no lower date bound. "
         "Rarity is inferred from the in-game name color (gold 5★ / purple 4★ / blue 3★ / normal). "
-        "\"Pity N\" = pulls since the last 5★ on that banner. Source: in-game Revelation records OCR, about 1 hour delayed. "
+        "\"Pity N\" = pulls since the last 5★ on that banner, calculated from each banner's full history and unaffected by the time filter. "
+        "Source: in-game Revelation records OCR, about 1 hour delayed. "
         "4★/5★ icons are official art (see data/gacha_icons.json), shown locally only; copyright Elementa / 乐元素.",
     "总抽数": "Total pulls", "五星（金）": "5★ (gold)", "四星（紫）": "4★ (purple)",
     "平均出金": "Avg. pulls per 5★", "当前垫抽": "Current pity", "角色数量": "Characters",
     "出金记录（每根条 = 距上次五星的抽数）": "5★ history (each bar = pulls since the previous 5★)",
     "高星记录（5★ / 4★）": "High-rarity records (5★ / 4★)",
     "全部记录": "All records",
+    "「{pool}」记录": "{pool} records",
     "稀有度": "Rarity", "距上次五星": "Since last 5★",
     "名称": "Name",
     "存档共 {n} 条": "{n} records in save",
     "按名字颜色推断": "Inferred from name color",
     "抽 / 金": "pulls / 5★",
-    "暂无金色记录": "No gold records yet",
+    "范围内暂无金色记录": "No 5★ records in range",
     "筛选范围内距上次金": "Pulls since last 5★ in filter",
     "角色记录数": "Character records",
     "存档更新：{t} · 显示 {n} 条": "Save updated: {t} · Showing {n}",
     "抽": "pulls", "抽 {n}": "{n} pulls", "垫 {n}": "pity {n}",
     "普通": "Normal",
-    "还没有四/五星记录。\n金色/紫色按游戏内名字颜色推断。":
-        "No 4★/5★ records yet.\nGold/purple rarity is inferred from the in-game name color.",
+    "当前范围内还没有四/五星记录。\n金色/紫色按游戏内名字颜色推断。":
+        "No 4★/5★ records in the current range.\nGold/purple rarity is inferred from the in-game name color.",
     "暂无五星记录": "No 5★ records yet",
     "最近四星（共 {n} 条）": "Recent 4★ ({n})",
     "其余 {n} 条见图标表格 ↓": "Other {n} in the table below ↓",
