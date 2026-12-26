@@ -4,6 +4,151 @@
   "generated_utc": "2026-12-26T14:34:27Z",
   "disclaimer": "Engineering compilation only; not a legal opinion and not a statement of full compliance.",
   "project_license_status": "CSP itself has no declared open-source license in this baseline; this material does not choose one for the author.",
+  "archive_path_shortening": {
+    "status": "已为 Windows 打包缩短归档路径；原始文本字节未改",
+    "revision_utc": "2026-12-26T16:12:34Z",
+    "summary": "For Windows PyInstaller one-folder packaging, archive file names under _internal/licenses/ were shortened. Only archive paths/names, local navigation links and scope wording changed; every archived license text is byte-for-byte identical to commit 38a708f (bytes and SHA-256 unchanged).",
+    "reason": "PyInstaller copying datas into dist\\ConvenientSilverPalace\\_internal\\licenses failed with FileNotFoundError under Windows MAX_PATH on official Qt HTML basenames up to 165 characters; the longest _internal/licenses/... relative path was 208 characters. Package-relative archive paths are shortened so the build and end-user extraction no longer depend on a short destination directory prefix.",
+    "scope": "126 official Qt WebEngine third-party HTML snapshots moved from licenses/qt/qtwebengine-3rdparty/ to licenses/qt/qte3p/ and renamed qte3p-<short>.html; 5 overlong plain-text license files moved into a short/ subdirectory inside their own existing package archive directory. The other 54 registered texts keep their original archive paths. No license text content was edited, added, removed or re-collected.",
+    "renamed_count": 131,
+    "renamed_count_qt_html": 126,
+    "renamed_count_other_plain_text": 5,
+    "qt_webengine_snapshots": {
+      "count": 126,
+      "original_directory": "licenses/qt/qtwebengine-3rdparty/",
+      "new_directory": "licenses/qt/qte3p/",
+      "new_basename_pattern": "qte3p-<short>.html",
+      "slug_rule": "<short> is the original Qt slug (old basename without the leading 'qtwebengine-3rdparty-' and trailing '.html'). Slugs of at most 51 characters are kept verbatim; longer slugs are truncated to the longest prefix ending at a hyphen boundary with length <= 51 characters. No new words or abbreviations are invented; the mapping is deterministic and recorded per entry. No collisions occurred.",
+      "max_slug_length": 51,
+      "slugs_truncated_count": 8,
+      "slugs_truncated": [
+        {
+          "original_slug": "acorn-a-tiny-fast-javascript-parser-written-in-javascript",
+          "short_slug": "acorn-a-tiny-fast-javascript-parser-written-in",
+          "original_path": "licenses/qt/qtwebengine-3rdparty/qtwebengine-3rdparty-acorn-a-tiny-fast-javascript-parser-written-in-javascript.html",
+          "path": "licenses/qt/qte3p/qte3p-acorn-a-tiny-fast-javascript-parser-written-in.html"
+        },
+        {
+          "original_slug": "csp-evaluator-core-library-a-tool-that-allows-developers-to-check-if-a-content-security-policy-csp-serves-as-mitigation-against-xss-attacks",
+          "short_slug": "csp-evaluator-core-library-a-tool-that-allows",
+          "original_path": "licenses/qt/qtwebengine-3rdparty/qtwebengine-3rdparty-csp-evaluator-core-library-a-tool-that-allows-developers-to-check-if-a-content-security-policy-csp-serves-as-mitigation-against-xss-attacks.html",
+          "path": "licenses/qt/qte3p/qte3p-csp-evaluator-core-library-a-tool-that-allows.html"
+        },
+        {
+          "original_slug": "fiat-crypto-synthesizing-correct-by-construction-code-for-cryptographic-primitives",
+          "short_slug": "fiat-crypto-synthesizing-correct-by-construction",
+          "original_path": "licenses/qt/qtwebengine-3rdparty/qtwebengine-3rdparty-fiat-crypto-synthesizing-correct-by-construction-code-for-cryptographic-primitives.html",
+          "path": "licenses/qt/qte3p/qte3p-fiat-crypto-synthesizing-correct-by-construction.html"
+        },
+        {
+          "original_slug": "general-purpose-fft-fast-fourier-cosine-sine-transform-package",
+          "short_slug": "general-purpose-fft-fast-fourier-cosine-sine",
+          "original_path": "licenses/qt/qtwebengine-3rdparty/qtwebengine-3rdparty-general-purpose-fft-fast-fourier-cosine-sine-transform-package.html",
+          "path": "licenses/qt/qte3p/qte3p-general-purpose-fft-fast-fourier-cosine-sine.html"
+        },
+        {
+          "original_slug": "headers-for-the-windows-10-webauthn-api-webauthn-dll",
+          "short_slug": "headers-for-the-windows-10-webauthn-api-webauthn",
+          "original_path": "licenses/qt/qtwebengine-3rdparty/qtwebengine-3rdparty-headers-for-the-windows-10-webauthn-api-webauthn-dll.html",
+          "path": "licenses/qt/qte3p/qte3p-headers-for-the-windows-10-webauthn-api-webauthn.html"
+        },
+        {
+          "original_slug": "libavif---library-for-encoding-and-decoding-avif-files",
+          "short_slug": "libavif---library-for-encoding-and-decoding-avif",
+          "original_path": "licenses/qt/qtwebengine-3rdparty/qtwebengine-3rdparty-libavif---library-for-encoding-and-decoding-avif-files.html",
+          "path": "licenses/qt/qte3p/qte3p-libavif---library-for-encoding-and-decoding-avif.html"
+        },
+        {
+          "original_slug": "re2---an-efficient-principled-regular-expression-library",
+          "short_slug": "re2---an-efficient-principled-regular-expression",
+          "original_path": "licenses/qt/qtwebengine-3rdparty/qtwebengine-3rdparty-re2---an-efficient-principled-regular-expression-library.html",
+          "path": "licenses/qt/qte3p/qte3p-re2---an-efficient-principled-regular-expression.html"
+        },
+        {
+          "original_slug": "the-diff-match-and-patch-libraries-offer-robust-algorithms-to-perform-the-operations-required-for-synchronizing-plain-text",
+          "short_slug": "the-diff-match-and-patch-libraries-offer-robust",
+          "original_path": "licenses/qt/qtwebengine-3rdparty/qtwebengine-3rdparty-the-diff-match-and-patch-libraries-offer-robust-algorithms-to-perform-the-operations-required-for-synchronizing-plain-text.html",
+          "path": "licenses/qt/qte3p/qte3p-the-diff-match-and-patch-libraries-offer-robust.html"
+        }
+      ],
+      "original_directory_removed": true,
+      "manifest_traceability_fields": [
+        "path: new short archive path",
+        "original_path: old archive path before this rework",
+        "original_filename: old Qt basename (original upstream-relative name)",
+        "official_title: decoded text of the official snapshot's HTML <title> (includes the site suffix ' | Qt WebEngine 6.140.1')",
+        "url: original official source URL, unchanged",
+        "bytes / sha256: original values, unchanged"
+      ]
+    },
+    "other_relocations": {
+      "count": 5,
+      "rule": "Non-Qt plain-text license files that would still exceed the 89-character target after the Qt relocation were moved into a short/ subdirectory inside their own distribution's archive directory; their project-derived basenames were kept or given a descriptive prefix. installed_relative still records the original wheel/install path for byte comparison; original_path/original_filename record the prior archive path/name.",
+      "entries": [
+        {
+          "original_path": "licenses/python-packages/numpy-2.5.5/numpy/_core/include/numpy/libdivide/LICENSE.txt",
+          "original_filename": "LICENSE.txt",
+          "path": "licenses/python-packages/numpy-2.5.5/short/libdivide-LICENSE.txt"
+        },
+        {
+          "original_path": "licenses/python-packages/numpy-2.5.5/numpy/_core/src/common/pythoncapi-compat/COPYING",
+          "original_filename": "COPYING",
+          "path": "licenses/python-packages/numpy-2.5.5/short/pythoncapi-compat-COPYING"
+        },
+        {
+          "original_path": "licenses/python-packages/numpy-2.5.5/numpy/_core/src/multiarray/dragon4_LICENSE.txt",
+          "original_filename": "dragon4_LICENSE.txt",
+          "path": "licenses/python-packages/numpy-2.5.5/short/dragon4_LICENSE.txt"
+        },
+        {
+          "original_path": "licenses/python-packages/numpy-2.5.5/numpy/_core/src/npysort/x86-simd-sort/LICENSE.md",
+          "original_filename": "LICENSE.md",
+          "path": "licenses/python-packages/numpy-2.5.5/short/x86-simd-sort-LICENSE.md"
+        },
+        {
+          "original_path": "licenses/python-packages/pywin32-312/com/win32comext/mapi/src/MAPIStubLibrary/LICENSE",
+          "original_filename": "LICENSE",
+          "path": "licenses/python-packages/pywin32-312/short/MAPIStubLibrary-LICENSE"
+        }
+      ]
+    },
+    "official_index_snapshot": {
+      "path": "licenses/qt/qtwebengine-3rdparty-index.html",
+      "renamed": false,
+      "content_modified": false,
+      "sha256": "8f2f8cd6cb88bec41577fba15fcb9203d8c3477a2c30d0aee82e11026dc65801",
+      "handling": "Official Qt HTML index bytes are preserved verbatim. Its relative hrefs still name the original upstream qtwebengine-3rdparty-*.html files and were not rewritten. All 126 distinct third-party page hrefs map through license_texts[*].original_filename -> license_texts[*].path to the renamed on-disk snapshots; validator checks the complete mapping. For local click-through use the authored navigation index."
+    },
+    "local_navigation_index": {
+      "path": "licenses/qt/qte3p/INDEX.md",
+      "authored_by_project": true,
+      "official_qt_text": false,
+      "purpose": "Locally authored navigation and old-name reference linking all 126 official snapshots at their shortened paths; linked from THIRD_PARTY_NOTICES.md and allowed as an auxiliary file by the validator."
+    },
+    "path_length_report": {
+      "measurement": "len('_internal/' + archive path with forward slashes); basename = final path component",
+      "before": {
+        "registered_texts": 185,
+        "max_internal_relative": 208,
+        "min_internal_relative": 37,
+        "max_basename": 165,
+        "over_80": 86,
+        "over_90": 44,
+        "over_100": 20
+      },
+      "after": {
+        "registered_texts": 185,
+        "max_internal_relative": 89,
+        "min_internal_relative": 37,
+        "max_basename": 61,
+        "over_80": 20,
+        "over_90": 0,
+        "over_100": 0
+      },
+      "target": "all registered _internal/licenses/... paths <= 100 characters, preferably longest < 90; achieved max 89"
+    },
+    "scope_and_caveat": "This path-only rework does not turn the evidence into a final-package audit or legal clearance. The inventory remains the historical integration-final/isolated-build reference sample. Main has adopted the item-2 trimmed spec and the lead added THIRD_PARTY_NOTICES.md, docs/CREDITS.md and licenses/ to ConvenientSilverPalace.spec datas to prepare the final one-folder build, but this worktree did not run that build, did not inventory the final optimized package, and did not re-collect license texts for newer clean-env versions. Older-version texts are not marked as covering newer versions. The GPL-only/commercial Qt conflict, LGPLv3/GPL source-and-relink obligations, Chromium notice gaps, OCR model-weight and OK-SP items, game-asset/AI rights and every other known_gaps_and_manual_review item remain open."
+  },
   "reviewed_snapshot": {
     "git_baseline": "c3057e8415984ad69563586e3f819cf1b768c076",
     "label": "prior-round integration-final/isolated-build one-folder sample; not a post-integration rebuild",
@@ -101,11 +246,11 @@
       "matched_build_entries": 177,
       "license_texts": [
         "licenses/python-packages/numpy-2.5.5/LICENSE.txt",
-        "licenses/python-packages/numpy-2.5.5/numpy/_core/include/numpy/libdivide/LICENSE.txt",
-        "licenses/python-packages/numpy-2.5.5/numpy/_core/src/common/pythoncapi-compat/COPYING",
+        "licenses/python-packages/numpy-2.5.5/short/libdivide-LICENSE.txt",
+        "licenses/python-packages/numpy-2.5.5/short/pythoncapi-compat-COPYING",
         "licenses/python-packages/numpy-2.5.5/numpy/_core/src/highway/LICENSE",
-        "licenses/python-packages/numpy-2.5.5/numpy/_core/src/multiarray/dragon4_LICENSE.txt",
-        "licenses/python-packages/numpy-2.5.5/numpy/_core/src/npysort/x86-simd-sort/LICENSE.md",
+        "licenses/python-packages/numpy-2.5.5/short/dragon4_LICENSE.txt",
+        "licenses/python-packages/numpy-2.5.5/short/x86-simd-sort-LICENSE.md",
         "licenses/python-packages/numpy-2.5.5/numpy/_core/src/umath/svml/LICENSE",
         "licenses/python-packages/numpy-2.5.5/numpy/fft/pocketfft/LICENSE.md",
         "licenses/python-packages/numpy-2.5.5/numpy/linalg/lapack_lite/LICENSE.txt",
@@ -370,7 +515,7 @@
       "license_texts": [
         "licenses/python-packages/pywin32-312/adodbapi/license.txt",
         "licenses/python-packages/pywin32-312/com/License.txt",
-        "licenses/python-packages/pywin32-312/com/win32comext/mapi/src/MAPIStubLibrary/LICENSE",
+        "licenses/python-packages/pywin32-312/short/MAPIStubLibrary-LICENSE",
         "licenses/python-packages/pywin32-312/isapi/README.txt",
         "licenses/python-packages/pywin32-312/pythonwin/License.txt",
         "licenses/python-packages/pywin32-312/pythonwin/pywin/idle/LICENSE.txt",
@@ -714,14 +859,18 @@
       "installed_relative": "numpy-2.5.5.dist-info/licenses/LICENSE.txt"
     },
     {
-      "path": "licenses/python-packages/numpy-2.5.5/numpy/_core/include/numpy/libdivide/LICENSE.txt",
+      "path": "licenses/python-packages/numpy-2.5.5/short/libdivide-LICENSE.txt",
+      "original_path": "licenses/python-packages/numpy-2.5.5/numpy/_core/include/numpy/libdivide/LICENSE.txt",
+      "original_filename": "LICENSE.txt",
       "bytes": 1039,
       "sha256": "d544761558b510866c21f7e8a2d5716fca76e0b98117e3b6b86314db7244d150",
       "origin": "installed distribution file copied byte-for-byte",
       "installed_relative": "numpy-2.5.5.dist-info/licenses/numpy/_core/include/numpy/libdivide/LICENSE.txt"
     },
     {
-      "path": "licenses/python-packages/numpy-2.5.5/numpy/_core/src/common/pythoncapi-compat/COPYING",
+      "path": "licenses/python-packages/numpy-2.5.5/short/pythoncapi-compat-COPYING",
+      "original_path": "licenses/python-packages/numpy-2.5.5/numpy/_core/src/common/pythoncapi-compat/COPYING",
+      "original_filename": "COPYING",
       "bytes": 704,
       "sha256": "aea41976c720f91bd19725c16916a1ace40eb1ea42620d340e587a5de4bbcea0",
       "origin": "installed distribution file copied byte-for-byte",
@@ -735,14 +884,18 @@
       "installed_relative": "numpy-2.5.5.dist-info/licenses/numpy/_core/src/highway/LICENSE"
     },
     {
-      "path": "licenses/python-packages/numpy-2.5.5/numpy/_core/src/multiarray/dragon4_LICENSE.txt",
+      "path": "licenses/python-packages/numpy-2.5.5/short/dragon4_LICENSE.txt",
+      "original_path": "licenses/python-packages/numpy-2.5.5/numpy/_core/src/multiarray/dragon4_LICENSE.txt",
+      "original_filename": "dragon4_LICENSE.txt",
       "bytes": 1441,
       "sha256": "b0fd592d4ead563148e3977e7b589169d46a5ef2ff133c755a81af880a3fc919",
       "origin": "installed distribution file copied byte-for-byte",
       "installed_relative": "numpy-2.5.5.dist-info/licenses/numpy/_core/src/multiarray/dragon4_LICENSE.txt"
     },
     {
-      "path": "licenses/python-packages/numpy-2.5.5/numpy/_core/src/npysort/x86-simd-sort/LICENSE.md",
+      "path": "licenses/python-packages/numpy-2.5.5/short/x86-simd-sort-LICENSE.md",
+      "original_path": "licenses/python-packages/numpy-2.5.5/numpy/_core/src/npysort/x86-simd-sort/LICENSE.md",
+      "original_filename": "LICENSE.md",
       "bytes": 1542,
       "sha256": "a732977853530066790c42817087f4829b518dd98d340c916acbfd227e39d3cb",
       "origin": "installed distribution file copied byte-for-byte",
@@ -917,7 +1070,9 @@
       "installed_relative": "pywin32-312.dist-info/licenses/com/License.txt"
     },
     {
-      "path": "licenses/python-packages/pywin32-312/com/win32comext/mapi/src/MAPIStubLibrary/LICENSE",
+      "path": "licenses/python-packages/pywin32-312/short/MAPIStubLibrary-LICENSE",
+      "original_path": "licenses/python-packages/pywin32-312/com/win32comext/mapi/src/MAPIStubLibrary/LICENSE",
+      "original_filename": "LICENSE",
       "bytes": 1087,
       "sha256": "1c4cf44d2fb8bf2d10214d6da80cc9e05502824cc4460f35be4c7bcb4cde53da",
       "origin": "installed distribution file copied byte-for-byte",
@@ -1091,886 +1246,1264 @@
       "url": "https://doc.qt.io/qtwebengine/qtwebengine-licensing.html"
     },
     {
-      "path": "licenses/qt/qtwebengine-3rdparty/qtwebengine-3rdparty-abseil.html",
+      "path": "licenses/qt/qte3p/qte3p-abseil.html",
+      "original_path": "licenses/qt/qtwebengine-3rdparty/qtwebengine-3rdparty-abseil.html",
+      "original_filename": "qtwebengine-3rdparty-abseil.html",
       "bytes": 27934,
       "sha256": "02eebeb58e56a960639078706041795e468564f39ee652f6159340b666705cef",
       "origin": "official Qt online documentation snapshot for each third-party entry linked by the index; title reports Qt WebEngine 6.140.1",
-      "url": "https://doc.qt.io/qtwebengine/qtwebengine-3rdparty-abseil.html"
+      "url": "https://doc.qt.io/qtwebengine/qtwebengine-3rdparty-abseil.html",
+      "official_title": "Abseil | Qt WebEngine 6.140.1"
     },
     {
-      "path": "licenses/qt/qtwebengine-3rdparty/qtwebengine-3rdparty-acorn-a-tiny-fast-javascript-parser-written-in-javascript.html",
+      "path": "licenses/qt/qte3p/qte3p-acorn-a-tiny-fast-javascript-parser-written-in.html",
+      "original_path": "licenses/qt/qtwebengine-3rdparty/qtwebengine-3rdparty-acorn-a-tiny-fast-javascript-parser-written-in-javascript.html",
+      "original_filename": "qtwebengine-3rdparty-acorn-a-tiny-fast-javascript-parser-written-in-javascript.html",
       "bytes": 18158,
       "sha256": "babee5167a8d05f12af7c28808af2a9b9652e0c31a8c03bfb85efc5edd701bf9",
       "origin": "official Qt online documentation snapshot for each third-party entry linked by the index; title reports Qt WebEngine 6.140.1",
-      "url": "https://doc.qt.io/qtwebengine/qtwebengine-3rdparty-acorn-a-tiny-fast-javascript-parser-written-in-javascript.html"
+      "url": "https://doc.qt.io/qtwebengine/qtwebengine-3rdparty-acorn-a-tiny-fast-javascript-parser-written-in-javascript.html",
+      "official_title": "Acorn, a tiny, fast JavaScript parser written in JavaScript. | Qt WebEngine 6.140.1"
     },
     {
-      "path": "licenses/qt/qtwebengine-3rdparty/qtwebengine-3rdparty-alliance-for-open-media-video-codec.html",
+      "path": "licenses/qt/qte3p/qte3p-alliance-for-open-media-video-codec.html",
+      "original_path": "licenses/qt/qtwebengine-3rdparty/qtwebengine-3rdparty-alliance-for-open-media-video-codec.html",
+      "original_filename": "qtwebengine-3rdparty-alliance-for-open-media-video-codec.html",
       "bytes": 24192,
       "sha256": "8e6e51f1296c8a238b5e4ee547a3e351f463111bd530f5a7ed6b6ddb3cd8116f",
       "origin": "official Qt online documentation snapshot for each third-party entry linked by the index; title reports Qt WebEngine 6.140.1",
-      "url": "https://doc.qt.io/qtwebengine/qtwebengine-3rdparty-alliance-for-open-media-video-codec.html"
+      "url": "https://doc.qt.io/qtwebengine/qtwebengine-3rdparty-alliance-for-open-media-video-codec.html",
+      "official_title": "Alliance for Open Media Video Codec | Qt WebEngine 6.140.1"
     },
     {
-      "path": "licenses/qt/qtwebengine-3rdparty/qtwebengine-3rdparty-almost-native-graphics-layer-engine.html",
+      "path": "licenses/qt/qte3p/qte3p-almost-native-graphics-layer-engine.html",
+      "original_path": "licenses/qt/qtwebengine-3rdparty/qtwebengine-3rdparty-almost-native-graphics-layer-engine.html",
+      "original_filename": "qtwebengine-3rdparty-almost-native-graphics-layer-engine.html",
       "bytes": 18551,
       "sha256": "c6ca26f790054bbe686ae0d862bb1c053a214ced79833c55635c32260cb43b6e",
       "origin": "official Qt online documentation snapshot for each third-party entry linked by the index; title reports Qt WebEngine 6.140.1",
-      "url": "https://doc.qt.io/qtwebengine/qtwebengine-3rdparty-almost-native-graphics-layer-engine.html"
+      "url": "https://doc.qt.io/qtwebengine/qtwebengine-3rdparty-almost-native-graphics-layer-engine.html",
+      "official_title": "Almost Native Graphics Layer Engine | Qt WebEngine 6.140.1"
     },
     {
-      "path": "licenses/qt/qtwebengine-3rdparty/qtwebengine-3rdparty-android-explicit-synchronization.html",
+      "path": "licenses/qt/qte3p/qte3p-android-explicit-synchronization.html",
+      "original_path": "licenses/qt/qtwebengine-3rdparty/qtwebengine-3rdparty-android-explicit-synchronization.html",
+      "original_filename": "qtwebengine-3rdparty-android-explicit-synchronization.html",
       "bytes": 28077,
       "sha256": "da7e7345895c810aeb046db0863c2ef74e399dde951049be633409bd1c4beb73",
       "origin": "official Qt online documentation snapshot for each third-party entry linked by the index; title reports Qt WebEngine 6.140.1",
-      "url": "https://doc.qt.io/qtwebengine/qtwebengine-3rdparty-android-explicit-synchronization.html"
+      "url": "https://doc.qt.io/qtwebengine/qtwebengine-3rdparty-android-explicit-synchronization.html",
+      "official_title": "Android Explicit Synchronization | Qt WebEngine 6.140.1"
     },
     {
-      "path": "licenses/qt/qtwebengine-3rdparty/qtwebengine-3rdparty-anti-grain-geometry.html",
+      "path": "licenses/qt/qte3p/qte3p-anti-grain-geometry.html",
+      "original_path": "licenses/qt/qtwebengine-3rdparty/qtwebengine-3rdparty-anti-grain-geometry.html",
+      "original_filename": "qtwebengine-3rdparty-anti-grain-geometry.html",
       "bytes": 17242,
       "sha256": "7cc2edf65e513b3f8b268e5b34b5ea5987cc79b310b2e2d2a6361fc088702aa3",
       "origin": "official Qt online documentation snapshot for each third-party entry linked by the index; title reports Qt WebEngine 6.140.1",
-      "url": "https://doc.qt.io/qtwebengine/qtwebengine-3rdparty-anti-grain-geometry.html"
+      "url": "https://doc.qt.io/qtwebengine/qtwebengine-3rdparty-anti-grain-geometry.html",
+      "official_title": "Anti-Grain Geometry | Qt WebEngine 6.140.1"
     },
     {
-      "path": "licenses/qt/qtwebengine-3rdparty/qtwebengine-3rdparty-boringssl.html",
+      "path": "licenses/qt/qte3p/qte3p-boringssl.html",
+      "original_path": "licenses/qt/qtwebengine-3rdparty/qtwebengine-3rdparty-boringssl.html",
+      "original_filename": "qtwebengine-3rdparty-boringssl.html",
       "bytes": 30269,
       "sha256": "74c946ea4af928fc5ed7f62f9d83b8c27d06267ae13f256df3406f57aa8b8c2f",
       "origin": "official Qt online documentation snapshot for each third-party entry linked by the index; title reports Qt WebEngine 6.140.1",
-      "url": "https://doc.qt.io/qtwebengine/qtwebengine-3rdparty-boringssl.html"
+      "url": "https://doc.qt.io/qtwebengine/qtwebengine-3rdparty-boringssl.html",
+      "official_title": "BoringSSL | Qt WebEngine 6.140.1"
     },
     {
-      "path": "licenses/qt/qtwebengine-3rdparty/qtwebengine-3rdparty-brotli.html",
+      "path": "licenses/qt/qte3p/qte3p-brotli.html",
+      "original_path": "licenses/qt/qtwebengine-3rdparty/qtwebengine-3rdparty-brotli.html",
+      "original_filename": "qtwebengine-3rdparty-brotli.html",
       "bytes": 17822,
       "sha256": "a75ff87af2c187be0528b46daaa6a8c7abc37452441667cbc5e017712d430934",
       "origin": "official Qt online documentation snapshot for each third-party entry linked by the index; title reports Qt WebEngine 6.140.1",
-      "url": "https://doc.qt.io/qtwebengine/qtwebengine-3rdparty-brotli.html"
+      "url": "https://doc.qt.io/qtwebengine/qtwebengine-3rdparty-brotli.html",
+      "official_title": "Brotli | Qt WebEngine 6.140.1"
     },
     {
-      "path": "licenses/qt/qtwebengine-3rdparty/qtwebengine-3rdparty-c-big-interger-library.html",
+      "path": "licenses/qt/qte3p/qte3p-c-big-interger-library.html",
+      "original_path": "licenses/qt/qtwebengine-3rdparty/qtwebengine-3rdparty-c-big-interger-library.html",
+      "original_filename": "qtwebengine-3rdparty-c-big-interger-library.html",
       "bytes": 20322,
       "sha256": "11698c1fa972f8ebc56b2cc3a88e4c907db99052b007efcbcde358eafe3a2215",
       "origin": "official Qt online documentation snapshot for each third-party entry linked by the index; title reports Qt WebEngine 6.140.1",
-      "url": "https://doc.qt.io/qtwebengine/qtwebengine-3rdparty-c-big-interger-library.html"
+      "url": "https://doc.qt.io/qtwebengine/qtwebengine-3rdparty-c-big-interger-library.html",
+      "official_title": "C++ Big Interger Library | Qt WebEngine 6.140.1"
     },
     {
-      "path": "licenses/qt/qtwebengine-3rdparty/qtwebengine-3rdparty-c-signal-slot-library.html",
+      "path": "licenses/qt/qte3p/qte3p-c-signal-slot-library.html",
+      "original_path": "licenses/qt/qtwebengine-3rdparty/qtwebengine-3rdparty-c-signal-slot-library.html",
+      "original_filename": "qtwebengine-3rdparty-c-signal-slot-library.html",
       "bytes": 17069,
       "sha256": "ceff91bded51b35cc4daf472d1903363e36182576b1667b908ec8ca3c638a212",
       "origin": "official Qt online documentation snapshot for each third-party entry linked by the index; title reports Qt WebEngine 6.140.1",
-      "url": "https://doc.qt.io/qtwebengine/qtwebengine-3rdparty-c-signal-slot-library.html"
+      "url": "https://doc.qt.io/qtwebengine/qtwebengine-3rdparty-c-signal-slot-library.html",
+      "official_title": "C++ Signal/Slot Library | Qt WebEngine 6.140.1"
     },
     {
-      "path": "licenses/qt/qtwebengine-3rdparty/qtwebengine-3rdparty-chromium-global.html",
+      "path": "licenses/qt/qte3p/qte3p-chromium-global.html",
+      "original_path": "licenses/qt/qtwebengine-3rdparty/qtwebengine-3rdparty-chromium-global.html",
+      "original_filename": "qtwebengine-3rdparty-chromium-global.html",
       "bytes": 19228,
       "sha256": "05109d0b9fc88b8478a360024340ed4a770a09d13090c8134009558342206dd6",
       "origin": "official Qt online documentation snapshot for each third-party entry linked by the index; title reports Qt WebEngine 6.140.1",
-      "url": "https://doc.qt.io/qtwebengine/qtwebengine-3rdparty-chromium-global.html"
+      "url": "https://doc.qt.io/qtwebengine/qtwebengine-3rdparty-chromium-global.html",
+      "official_title": "Chromium License | Qt WebEngine 6.140.1"
     },
     {
-      "path": "licenses/qt/qtwebengine-3rdparty/qtwebengine-3rdparty-cityhash.html",
+      "path": "licenses/qt/qte3p/qte3p-cityhash.html",
+      "original_path": "licenses/qt/qtwebengine-3rdparty/qtwebengine-3rdparty-cityhash.html",
+      "original_filename": "qtwebengine-3rdparty-cityhash.html",
       "bytes": 17862,
       "sha256": "a9e91d86887337c713bf05ee99ef691825df79a490b9e05b5affcf10823703fc",
       "origin": "official Qt online documentation snapshot for each third-party entry linked by the index; title reports Qt WebEngine 6.140.1",
-      "url": "https://doc.qt.io/qtwebengine/qtwebengine-3rdparty-cityhash.html"
+      "url": "https://doc.qt.io/qtwebengine/qtwebengine-3rdparty-cityhash.html",
+      "official_title": "CityHash | Qt WebEngine 6.140.1"
     },
     {
-      "path": "licenses/qt/qtwebengine-3rdparty/qtwebengine-3rdparty-codemirror-5.html",
+      "path": "licenses/qt/qte3p/qte3p-codemirror-5.html",
+      "original_path": "licenses/qt/qtwebengine-3rdparty/qtwebengine-3rdparty-codemirror-5.html",
+      "original_filename": "qtwebengine-3rdparty-codemirror-5.html",
       "bytes": 17904,
       "sha256": "87c30482a79fb1afce6431bceead0b5b69564034dafca019868116f9fe866cbe",
       "origin": "official Qt online documentation snapshot for each third-party entry linked by the index; title reports Qt WebEngine 6.140.1",
-      "url": "https://doc.qt.io/qtwebengine/qtwebengine-3rdparty-codemirror-5.html"
+      "url": "https://doc.qt.io/qtwebengine/qtwebengine-3rdparty-codemirror-5.html",
+      "official_title": "CodeMirror 5 | Qt WebEngine 6.140.1"
     },
     {
-      "path": "licenses/qt/qtwebengine-3rdparty/qtwebengine-3rdparty-codemirror-6.html",
+      "path": "licenses/qt/qte3p/qte3p-codemirror-6.html",
+      "original_path": "licenses/qt/qtwebengine-3rdparty/qtwebengine-3rdparty-codemirror-6.html",
+      "original_filename": "qtwebengine-3rdparty-codemirror-6.html",
       "bytes": 17914,
       "sha256": "81e6e0cbdae9ed5b7b9ecd1486ce48a0c77c74b18cba3e0966e5738a13b24558",
       "origin": "official Qt online documentation snapshot for each third-party entry linked by the index; title reports Qt WebEngine 6.140.1",
-      "url": "https://doc.qt.io/qtwebengine/qtwebengine-3rdparty-codemirror-6.html"
+      "url": "https://doc.qt.io/qtwebengine/qtwebengine-3rdparty-codemirror-6.html",
+      "official_title": "CodeMirror 6 | Qt WebEngine 6.140.1"
     },
     {
-      "path": "licenses/qt/qtwebengine-3rdparty/qtwebengine-3rdparty-compact-encoding-detection.html",
+      "path": "licenses/qt/qte3p/qte3p-compact-encoding-detection.html",
+      "original_path": "licenses/qt/qtwebengine-3rdparty/qtwebengine-3rdparty-compact-encoding-detection.html",
+      "original_filename": "qtwebengine-3rdparty-compact-encoding-detection.html",
       "bytes": 28057,
       "sha256": "e0db039b21680da5254e36b23cf35111da9650d46e5fa063cf58817593d8698a",
       "origin": "official Qt online documentation snapshot for each third-party entry linked by the index; title reports Qt WebEngine 6.140.1",
-      "url": "https://doc.qt.io/qtwebengine/qtwebengine-3rdparty-compact-encoding-detection.html"
+      "url": "https://doc.qt.io/qtwebengine/qtwebengine-3rdparty-compact-encoding-detection.html",
+      "official_title": "Compact Encoding Detection | Qt WebEngine 6.140.1"
     },
     {
-      "path": "licenses/qt/qtwebengine-3rdparty/qtwebengine-3rdparty-compact-language-detector-v3.html",
+      "path": "licenses/qt/qte3p/qte3p-compact-language-detector-v3.html",
+      "original_path": "licenses/qt/qtwebengine-3rdparty/qtwebengine-3rdparty-compact-language-detector-v3.html",
+      "original_filename": "qtwebengine-3rdparty-compact-language-detector-v3.html",
       "bytes": 28600,
       "sha256": "6ba0ba3e4777d997d1c3ef0418bfa2e771dad225c032a21750ac1f27747a410f",
       "origin": "official Qt online documentation snapshot for each third-party entry linked by the index; title reports Qt WebEngine 6.140.1",
-      "url": "https://doc.qt.io/qtwebengine/qtwebengine-3rdparty-compact-language-detector-v3.html"
+      "url": "https://doc.qt.io/qtwebengine/qtwebengine-3rdparty-compact-language-detector-v3.html",
+      "official_title": "Compact Language Detector v3 | Qt WebEngine 6.140.1"
     },
     {
-      "path": "licenses/qt/qtwebengine-3rdparty/qtwebengine-3rdparty-cpuinfo.html",
+      "path": "licenses/qt/qte3p/qte3p-cpuinfo.html",
+      "original_path": "licenses/qt/qtwebengine-3rdparty/qtwebengine-3rdparty-cpuinfo.html",
+      "original_filename": "qtwebengine-3rdparty-cpuinfo.html",
       "bytes": 18161,
       "sha256": "01c12ab8cae47e532d3b00d3a2f7997296c8812ff0325a023559de3d0ea00dd6",
       "origin": "official Qt online documentation snapshot for each third-party entry linked by the index; title reports Qt WebEngine 6.140.1",
-      "url": "https://doc.qt.io/qtwebengine/qtwebengine-3rdparty-cpuinfo.html"
+      "url": "https://doc.qt.io/qtwebengine/qtwebengine-3rdparty-cpuinfo.html",
+      "official_title": "cpuinfo | Qt WebEngine 6.140.1"
     },
     {
-      "path": "licenses/qt/qtwebengine-3rdparty/qtwebengine-3rdparty-crashpad.html",
+      "path": "licenses/qt/qte3p/qte3p-crashpad.html",
+      "original_path": "licenses/qt/qtwebengine-3rdparty/qtwebengine-3rdparty-crashpad.html",
+      "original_filename": "qtwebengine-3rdparty-crashpad.html",
       "bytes": 27938,
       "sha256": "710892cdf8cdd5aa978c3eaed49781e37aee82c7d23cc136f63c728be586b98e",
       "origin": "official Qt online documentation snapshot for each third-party entry linked by the index; title reports Qt WebEngine 6.140.1",
-      "url": "https://doc.qt.io/qtwebengine/qtwebengine-3rdparty-crashpad.html"
+      "url": "https://doc.qt.io/qtwebengine/qtwebengine-3rdparty-crashpad.html",
+      "official_title": "Crashpad | Qt WebEngine 6.140.1"
     },
     {
-      "path": "licenses/qt/qtwebengine-3rdparty/qtwebengine-3rdparty-crc32c.html",
+      "path": "licenses/qt/qte3p/qte3p-crc32c.html",
+      "original_path": "licenses/qt/qtwebengine-3rdparty/qtwebengine-3rdparty-crc32c.html",
+      "original_filename": "qtwebengine-3rdparty-crc32c.html",
       "bytes": 18189,
       "sha256": "b979c428bb0ec2c319c5ccec7ff06506086e1c83879ae023c3e2a072af96becf",
       "origin": "official Qt online documentation snapshot for each third-party entry linked by the index; title reports Qt WebEngine 6.140.1",
-      "url": "https://doc.qt.io/qtwebengine/qtwebengine-3rdparty-crc32c.html"
+      "url": "https://doc.qt.io/qtwebengine/qtwebengine-3rdparty-crc32c.html",
+      "official_title": "CRC32C | Qt WebEngine 6.140.1"
     },
     {
-      "path": "licenses/qt/qtwebengine-3rdparty/qtwebengine-3rdparty-csp-evaluator-core-library-a-tool-that-allows-developers-to-check-if-a-content-security-policy-csp-serves-as-mitigation-against-xss-attacks.html",
+      "path": "licenses/qt/qte3p/qte3p-csp-evaluator-core-library-a-tool-that-allows.html",
+      "original_path": "licenses/qt/qtwebengine-3rdparty/qtwebengine-3rdparty-csp-evaluator-core-library-a-tool-that-allows-developers-to-check-if-a-content-security-policy-csp-serves-as-mitigation-against-xss-attacks.html",
+      "original_filename": "qtwebengine-3rdparty-csp-evaluator-core-library-a-tool-that-allows-developers-to-check-if-a-content-security-policy-csp-serves-as-mitigation-against-xss-attacks.html",
       "bytes": 28752,
       "sha256": "f7a2c75e31503db814c2860f747e30b641d483f48566b666672cb4ff0ab0e0f9",
       "origin": "official Qt online documentation snapshot for each third-party entry linked by the index; title reports Qt WebEngine 6.140.1",
-      "url": "https://doc.qt.io/qtwebengine/qtwebengine-3rdparty-csp-evaluator-core-library-a-tool-that-allows-developers-to-check-if-a-content-security-policy-csp-serves-as-mitigation-against-xss-attacks.html"
+      "url": "https://doc.qt.io/qtwebengine/qtwebengine-3rdparty-csp-evaluator-core-library-a-tool-that-allows-developers-to-check-if-a-content-security-policy-csp-serves-as-mitigation-against-xss-attacks.html",
+      "official_title": "CSP Evaluator Core Library, a tool that allows developers to check if a Content Security Policy (CSP) serves as mitigation against XSS attacks | Qt WebEngine 6.140.1"
     },
     {
-      "path": "licenses/qt/qtwebengine-3rdparty/qtwebengine-3rdparty-d3.html",
+      "path": "licenses/qt/qte3p/qte3p-d3.html",
+      "original_path": "licenses/qt/qtwebengine-3rdparty/qtwebengine-3rdparty-d3.html",
+      "original_filename": "qtwebengine-3rdparty-d3.html",
       "bytes": 17419,
       "sha256": "2931d49feb909b5d225191c73a04adbdf1739462bc3dcd58eb6b2a1cdb570e5a",
       "origin": "official Qt online documentation snapshot for each third-party entry linked by the index; title reports Qt WebEngine 6.140.1",
-      "url": "https://doc.qt.io/qtwebengine/qtwebengine-3rdparty-d3.html"
+      "url": "https://doc.qt.io/qtwebengine/qtwebengine-3rdparty-d3.html",
+      "official_title": "d3 | Qt WebEngine 6.140.1"
     },
     {
-      "path": "licenses/qt/qtwebengine-3rdparty/qtwebengine-3rdparty-dav1d-is-an-av1-decoder-.html",
+      "path": "licenses/qt/qte3p/qte3p-dav1d-is-an-av1-decoder-.html",
+      "original_path": "licenses/qt/qtwebengine-3rdparty/qtwebengine-3rdparty-dav1d-is-an-av1-decoder-.html",
+      "original_filename": "qtwebengine-3rdparty-dav1d-is-an-av1-decoder-.html",
       "bytes": 18167,
       "sha256": "ee581317afdc5e02aea0922df4f82e5142856ec42f568f2687335b93dcd074f0",
       "origin": "official Qt online documentation snapshot for each third-party entry linked by the index; title reports Qt WebEngine 6.140.1",
-      "url": "https://doc.qt.io/qtwebengine/qtwebengine-3rdparty-dav1d-is-an-av1-decoder-.html"
+      "url": "https://doc.qt.io/qtwebengine/qtwebengine-3rdparty-dav1d-is-an-av1-decoder-.html",
+      "official_title": "dav1d is an AV1 decoder :) | Qt WebEngine 6.140.1"
     },
     {
-      "path": "licenses/qt/qtwebengine-3rdparty/qtwebengine-3rdparty-dawn.html",
+      "path": "licenses/qt/qte3p/qte3p-dawn.html",
+      "original_path": "licenses/qt/qtwebengine-3rdparty/qtwebengine-3rdparty-dawn.html",
+      "original_filename": "qtwebengine-3rdparty-dawn.html",
       "bytes": 18288,
       "sha256": "27d37af92f98d6f77b9eb4e52a8e452c357fe3071ebe9b1cc08dff2afbe61e05",
       "origin": "official Qt online documentation snapshot for each third-party entry linked by the index; title reports Qt WebEngine 6.140.1",
-      "url": "https://doc.qt.io/qtwebengine/qtwebengine-3rdparty-dawn.html"
+      "url": "https://doc.qt.io/qtwebengine/qtwebengine-3rdparty-dawn.html",
+      "official_title": "Dawn | Qt WebEngine 6.140.1"
     },
     {
-      "path": "licenses/qt/qtwebengine-3rdparty/qtwebengine-3rdparty-devtools-frontend.html",
+      "path": "licenses/qt/qte3p/qte3p-devtools-frontend.html",
+      "original_path": "licenses/qt/qtwebengine-3rdparty/qtwebengine-3rdparty-devtools-frontend.html",
+      "original_filename": "qtwebengine-3rdparty-devtools-frontend.html",
       "bytes": 18382,
       "sha256": "e9668869d108dbaa75c5d3bed2e0538fe43a2f9e02f5176fd7aca0af1e07e807",
       "origin": "official Qt online documentation snapshot for each third-party entry linked by the index; title reports Qt WebEngine 6.140.1",
-      "url": "https://doc.qt.io/qtwebengine/qtwebengine-3rdparty-devtools-frontend.html"
+      "url": "https://doc.qt.io/qtwebengine/qtwebengine-3rdparty-devtools-frontend.html",
+      "official_title": "Devtools-Frontend | Qt WebEngine 6.140.1"
     },
     {
-      "path": "licenses/qt/qtwebengine-3rdparty/qtwebengine-3rdparty-dragonbox.html",
+      "path": "licenses/qt/qte3p/qte3p-dragonbox.html",
+      "original_path": "licenses/qt/qtwebengine-3rdparty/qtwebengine-3rdparty-dragonbox.html",
+      "original_filename": "qtwebengine-3rdparty-dragonbox.html",
       "bytes": 18102,
       "sha256": "6667b10f1b48ebfc78fd37ae134113a3c1e886bc083741f8a66eab9d7c78bbd9",
       "origin": "official Qt online documentation snapshot for each third-party entry linked by the index; title reports Qt WebEngine 6.140.1",
-      "url": "https://doc.qt.io/qtwebengine/qtwebengine-3rdparty-dragonbox.html"
+      "url": "https://doc.qt.io/qtwebengine/qtwebengine-3rdparty-dragonbox.html",
+      "official_title": "dragonbox | Qt WebEngine 6.140.1"
     },
     {
-      "path": "licenses/qt/qtwebengine-3rdparty/qtwebengine-3rdparty-emoji-segmenter.html",
+      "path": "licenses/qt/qte3p/qte3p-emoji-segmenter.html",
+      "original_path": "licenses/qt/qtwebengine-3rdparty/qtwebengine-3rdparty-emoji-segmenter.html",
+      "original_filename": "qtwebengine-3rdparty-emoji-segmenter.html",
       "bytes": 27995,
       "sha256": "eb0c1c1fe64adedabcd043b30bf243a055254ba1ae1273194f6c42d6d48f03f1",
       "origin": "official Qt online documentation snapshot for each third-party entry linked by the index; title reports Qt WebEngine 6.140.1",
-      "url": "https://doc.qt.io/qtwebengine/qtwebengine-3rdparty-emoji-segmenter.html"
+      "url": "https://doc.qt.io/qtwebengine/qtwebengine-3rdparty-emoji-segmenter.html",
+      "official_title": "Emoji Segmenter | Qt WebEngine 6.140.1"
     },
     {
-      "path": "licenses/qt/qtwebengine-3rdparty/qtwebengine-3rdparty-expat-xml-parser.html",
+      "path": "licenses/qt/qte3p/qte3p-expat-xml-parser.html",
+      "original_path": "licenses/qt/qtwebengine-3rdparty/qtwebengine-3rdparty-expat-xml-parser.html",
+      "original_filename": "qtwebengine-3rdparty-expat-xml-parser.html",
       "bytes": 17946,
       "sha256": "bbc1f22f9eefdfe1218caf0881483ccdcabf6d548461979d2a3b88325083f11d",
       "origin": "official Qt online documentation snapshot for each third-party entry linked by the index; title reports Qt WebEngine 6.140.1",
-      "url": "https://doc.qt.io/qtwebengine/qtwebengine-3rdparty-expat-xml-parser.html"
+      "url": "https://doc.qt.io/qtwebengine/qtwebengine-3rdparty-expat-xml-parser.html",
+      "official_title": "Expat XML Parser | Qt WebEngine 6.140.1"
     },
     {
-      "path": "licenses/qt/qtwebengine-3rdparty/qtwebengine-3rdparty-fast-float.html",
+      "path": "licenses/qt/qte3p/qte3p-fast-float.html",
+      "original_path": "licenses/qt/qtwebengine-3rdparty/qtwebengine-3rdparty-fast-float.html",
+      "original_filename": "qtwebengine-3rdparty-fast-float.html",
       "bytes": 17848,
       "sha256": "26a944f1cf794d2ffa72414870e811510c209aa5a50716344e47cc00ba4c8089",
       "origin": "official Qt online documentation snapshot for each third-party entry linked by the index; title reports Qt WebEngine 6.140.1",
-      "url": "https://doc.qt.io/qtwebengine/qtwebengine-3rdparty-fast-float.html"
+      "url": "https://doc.qt.io/qtwebengine/qtwebengine-3rdparty-fast-float.html",
+      "official_title": "fast_float | Qt WebEngine 6.140.1"
     },
     {
-      "path": "licenses/qt/qtwebengine-3rdparty/qtwebengine-3rdparty-ffmpeg.html",
+      "path": "licenses/qt/qte3p/qte3p-ffmpeg.html",
+      "original_path": "licenses/qt/qtwebengine-3rdparty/qtwebengine-3rdparty-ffmpeg.html",
+      "original_filename": "qtwebengine-3rdparty-ffmpeg.html",
       "bytes": 65568,
       "sha256": "62172e627617a3f8affad4da29785f378b5758dcfe3f19f62574d8ed5a2af095",
       "origin": "official Qt online documentation snapshot for each third-party entry linked by the index; title reports Qt WebEngine 6.140.1",
-      "url": "https://doc.qt.io/qtwebengine/qtwebengine-3rdparty-ffmpeg.html"
+      "url": "https://doc.qt.io/qtwebengine/qtwebengine-3rdparty-ffmpeg.html",
+      "official_title": "ffmpeg | Qt WebEngine 6.140.1"
     },
     {
-      "path": "licenses/qt/qtwebengine-3rdparty/qtwebengine-3rdparty-fft.html",
+      "path": "licenses/qt/qte3p/qte3p-fft.html",
+      "original_path": "licenses/qt/qtwebengine-3rdparty/qtwebengine-3rdparty-fft.html",
+      "original_filename": "qtwebengine-3rdparty-fft.html",
       "bytes": 17833,
       "sha256": "06d75fb4d04bf9aa92a086bd2cbcd024cf3fc9d8d9ec6e07d55eb0e98ff25f08",
       "origin": "official Qt online documentation snapshot for each third-party entry linked by the index; title reports Qt WebEngine 6.140.1",
-      "url": "https://doc.qt.io/qtwebengine/qtwebengine-3rdparty-fft.html"
+      "url": "https://doc.qt.io/qtwebengine/qtwebengine-3rdparty-fft.html",
+      "official_title": "fft | Qt WebEngine 6.140.1"
     },
     {
-      "path": "licenses/qt/qtwebengine-3rdparty/qtwebengine-3rdparty-fiat-crypto-synthesizing-correct-by-construction-code-for-cryptographic-primitives.html",
+      "path": "licenses/qt/qte3p/qte3p-fiat-crypto-synthesizing-correct-by-construction.html",
+      "original_path": "licenses/qt/qtwebengine-3rdparty/qtwebengine-3rdparty-fiat-crypto-synthesizing-correct-by-construction-code-for-cryptographic-primitives.html",
+      "original_filename": "qtwebengine-3rdparty-fiat-crypto-synthesizing-correct-by-construction-code-for-cryptographic-primitives.html",
       "bytes": 17850,
       "sha256": "db55f89deee96a88dd3d15cfd91dc76a75e4c64d9054ad7707baf1b5d97f7744",
       "origin": "official Qt online documentation snapshot for each third-party entry linked by the index; title reports Qt WebEngine 6.140.1",
-      "url": "https://doc.qt.io/qtwebengine/qtwebengine-3rdparty-fiat-crypto-synthesizing-correct-by-construction-code-for-cryptographic-primitives.html"
+      "url": "https://doc.qt.io/qtwebengine/qtwebengine-3rdparty-fiat-crypto-synthesizing-correct-by-construction-code-for-cryptographic-primitives.html",
+      "official_title": "Fiat-Crypto: Synthesizing Correct-by-Construction Code for Cryptographic Primitives | Qt WebEngine 6.140.1"
     },
     {
-      "path": "licenses/qt/qtwebengine-3rdparty/qtwebengine-3rdparty-flac.html",
+      "path": "licenses/qt/qte3p/qte3p-flac.html",
+      "original_path": "licenses/qt/qtwebengine-3rdparty/qtwebengine-3rdparty-flac.html",
+      "original_filename": "qtwebengine-3rdparty-flac.html",
       "bytes": 18241,
       "sha256": "16a5b38a908fce915192d0ee4d763e0572219982c412743770b4545d2d04b03f",
       "origin": "official Qt online documentation snapshot for each third-party entry linked by the index; title reports Qt WebEngine 6.140.1",
-      "url": "https://doc.qt.io/qtwebengine/qtwebengine-3rdparty-flac.html"
+      "url": "https://doc.qt.io/qtwebengine/qtwebengine-3rdparty-flac.html",
+      "official_title": "flac | Qt WebEngine 6.140.1"
     },
     {
-      "path": "licenses/qt/qtwebengine-3rdparty/qtwebengine-3rdparty-flatbuffers.html",
+      "path": "licenses/qt/qte3p/qte3p-flatbuffers.html",
+      "original_path": "licenses/qt/qtwebengine-3rdparty/qtwebengine-3rdparty-flatbuffers.html",
+      "original_filename": "qtwebengine-3rdparty-flatbuffers.html",
       "bytes": 27947,
       "sha256": "0204e4af2992cc49751c8b17aa7382f97ccaf622524635582dd68ba01e643cc5",
       "origin": "official Qt online documentation snapshot for each third-party entry linked by the index; title reports Qt WebEngine 6.140.1",
-      "url": "https://doc.qt.io/qtwebengine/qtwebengine-3rdparty-flatbuffers.html"
+      "url": "https://doc.qt.io/qtwebengine/qtwebengine-3rdparty-flatbuffers.html",
+      "official_title": "FlatBuffers | Qt WebEngine 6.140.1"
     },
     {
-      "path": "licenses/qt/qtwebengine-3rdparty/qtwebengine-3rdparty-fontconfig.html",
+      "path": "licenses/qt/qte3p/qte3p-fontconfig.html",
+      "original_path": "licenses/qt/qtwebengine-3rdparty/qtwebengine-3rdparty-fontconfig.html",
+      "original_filename": "qtwebengine-3rdparty-fontconfig.html",
       "bytes": 25643,
       "sha256": "03dd2365763a12f5f0d6fe60903c784a8128db2393da06c60d594c46386c8e43",
       "origin": "official Qt online documentation snapshot for each third-party entry linked by the index; title reports Qt WebEngine 6.140.1",
-      "url": "https://doc.qt.io/qtwebengine/qtwebengine-3rdparty-fontconfig.html"
+      "url": "https://doc.qt.io/qtwebengine/qtwebengine-3rdparty-fontconfig.html",
+      "official_title": "fontconfig | Qt WebEngine 6.140.1"
     },
     {
-      "path": "licenses/qt/qtwebengine-3rdparty/qtwebengine-3rdparty-fp16.html",
+      "path": "licenses/qt/qte3p/qte3p-fp16.html",
+      "original_path": "licenses/qt/qtwebengine-3rdparty/qtwebengine-3rdparty-fp16.html",
+      "original_filename": "qtwebengine-3rdparty-fp16.html",
       "bytes": 17886,
       "sha256": "e458a1cf6fa3064a1642a17dab4570447f2a079bda5a1b6f23c108134e1486b8",
       "origin": "official Qt online documentation snapshot for each third-party entry linked by the index; title reports Qt WebEngine 6.140.1",
-      "url": "https://doc.qt.io/qtwebengine/qtwebengine-3rdparty-fp16.html"
+      "url": "https://doc.qt.io/qtwebengine/qtwebengine-3rdparty-fp16.html",
+      "official_title": "FP16 | Qt WebEngine 6.140.1"
     },
     {
-      "path": "licenses/qt/qtwebengine-3rdparty/qtwebengine-3rdparty-general-purpose-fft-fast-fourier-cosine-sine-transform-package.html",
+      "path": "licenses/qt/qte3p/qte3p-general-purpose-fft-fast-fourier-cosine-sine.html",
+      "original_path": "licenses/qt/qtwebengine-3rdparty/qtwebengine-3rdparty-general-purpose-fft-fast-fourier-cosine-sine-transform-package.html",
+      "original_filename": "qtwebengine-3rdparty-general-purpose-fft-fast-fourier-cosine-sine-transform-package.html",
       "bytes": 17356,
       "sha256": "1be0d4b98ceaa301f319a792ff68458fb0335dc9ee6785baf9bd9fb1e0b796bf",
       "origin": "official Qt online documentation snapshot for each third-party entry linked by the index; title reports Qt WebEngine 6.140.1",
-      "url": "https://doc.qt.io/qtwebengine/qtwebengine-3rdparty-general-purpose-fft-fast-fourier-cosine-sine-transform-package.html"
+      "url": "https://doc.qt.io/qtwebengine/qtwebengine-3rdparty-general-purpose-fft-fast-fourier-cosine-sine-transform-package.html",
+      "official_title": "General Purpose FFT (Fast Fourier/Cosine/Sine Transform) Package | Qt WebEngine 6.140.1"
     },
     {
-      "path": "licenses/qt/qtwebengine-3rdparty/qtwebengine-3rdparty-google-double-conversion.html",
+      "path": "licenses/qt/qte3p/qte3p-google-double-conversion.html",
+      "original_path": "licenses/qt/qtwebengine-3rdparty/qtwebengine-3rdparty-google-double-conversion.html",
+      "original_filename": "qtwebengine-3rdparty-google-double-conversion.html",
       "bytes": 18375,
       "sha256": "28ec857dc79ee78fd2bf14f478ed326ebef01c310e63d10473bf4dfc9fd956a6",
       "origin": "official Qt online documentation snapshot for each third-party entry linked by the index; title reports Qt WebEngine 6.140.1",
-      "url": "https://doc.qt.io/qtwebengine/qtwebengine-3rdparty-google-double-conversion.html"
+      "url": "https://doc.qt.io/qtwebengine/qtwebengine-3rdparty-google-double-conversion.html",
+      "official_title": "Google Double Conversion | Qt WebEngine 6.140.1"
     },
     {
-      "path": "licenses/qt/qtwebengine-3rdparty/qtwebengine-3rdparty-google-glog-x27-s-symbolization-library.html",
+      "path": "licenses/qt/qte3p/qte3p-google-glog-x27-s-symbolization-library.html",
+      "original_path": "licenses/qt/qtwebengine-3rdparty/qtwebengine-3rdparty-google-glog-x27-s-symbolization-library.html",
+      "original_filename": "qtwebengine-3rdparty-google-glog-x27-s-symbolization-library.html",
       "bytes": 18498,
       "sha256": "e252cbd0be410e1f6b5f77838605e35aa301b09aac63b1da3eb31d2b3fd4d9d7",
       "origin": "official Qt online documentation snapshot for each third-party entry linked by the index; title reports Qt WebEngine 6.140.1",
-      "url": "https://doc.qt.io/qtwebengine/qtwebengine-3rdparty-google-glog-x27-s-symbolization-library.html"
+      "url": "https://doc.qt.io/qtwebengine/qtwebengine-3rdparty-google-glog-x27-s-symbolization-library.html",
+      "official_title": "google-glog's symbolization library | Qt WebEngine 6.140.1"
     },
     {
-      "path": "licenses/qt/qtwebengine-3rdparty/qtwebengine-3rdparty-harfbuzz.html",
+      "path": "licenses/qt/qte3p/qte3p-harfbuzz.html",
+      "original_path": "licenses/qt/qtwebengine-3rdparty/qtwebengine-3rdparty-harfbuzz.html",
+      "original_filename": "qtwebengine-3rdparty-harfbuzz.html",
       "bytes": 18723,
       "sha256": "391aaac27dabbe055165efa173e7a215e1783f718d70911e6b3d4fd808c2457d",
       "origin": "official Qt online documentation snapshot for each third-party entry linked by the index; title reports Qt WebEngine 6.140.1",
-      "url": "https://doc.qt.io/qtwebengine/qtwebengine-3rdparty-harfbuzz.html"
+      "url": "https://doc.qt.io/qtwebengine/qtwebengine-3rdparty-harfbuzz.html",
+      "official_title": "harfbuzz | Qt WebEngine 6.140.1"
     },
     {
-      "path": "licenses/qt/qtwebengine-3rdparty/qtwebengine-3rdparty-headers-for-the-windows-10-webauthn-api-webauthn-dll.html",
+      "path": "licenses/qt/qte3p/qte3p-headers-for-the-windows-10-webauthn-api-webauthn.html",
+      "original_path": "licenses/qt/qtwebengine-3rdparty/qtwebengine-3rdparty-headers-for-the-windows-10-webauthn-api-webauthn-dll.html",
+      "original_filename": "qtwebengine-3rdparty-headers-for-the-windows-10-webauthn-api-webauthn-dll.html",
       "bytes": 18124,
       "sha256": "5c6cd240c49c39388271366634ace938b1f0947f92748ea390648ae88dbe94b5",
       "origin": "official Qt online documentation snapshot for each third-party entry linked by the index; title reports Qt WebEngine 6.140.1",
-      "url": "https://doc.qt.io/qtwebengine/qtwebengine-3rdparty-headers-for-the-windows-10-webauthn-api-webauthn-dll.html"
+      "url": "https://doc.qt.io/qtwebengine/qtwebengine-3rdparty-headers-for-the-windows-10-webauthn-api-webauthn-dll.html",
+      "official_title": "Headers for the Windows 10 WebAuthn API (webauthn.dll) | Qt WebEngine 6.140.1"
     },
     {
-      "path": "licenses/qt/qtwebengine-3rdparty/qtwebengine-3rdparty-highway-c-library-for-simd.html",
+      "path": "licenses/qt/qte3p/qte3p-highway-c-library-for-simd.html",
+      "original_path": "licenses/qt/qtwebengine-3rdparty/qtwebengine-3rdparty-highway-c-library-for-simd.html",
+      "original_filename": "qtwebengine-3rdparty-highway-c-library-for-simd.html",
       "bytes": 28064,
       "sha256": "dabcae86efbc6b45d0f9d071441e146af204b7f99193d702eaa237016e48cc8c",
       "origin": "official Qt online documentation snapshot for each third-party entry linked by the index; title reports Qt WebEngine 6.140.1",
-      "url": "https://doc.qt.io/qtwebengine/qtwebengine-3rdparty-highway-c-library-for-simd.html"
+      "url": "https://doc.qt.io/qtwebengine/qtwebengine-3rdparty-highway-c-library-for-simd.html",
+      "official_title": "Highway: C++ library for SIMD | Qt WebEngine 6.140.1"
     },
     {
-      "path": "licenses/qt/qtwebengine-3rdparty/qtwebengine-3rdparty-hunspell.html",
+      "path": "licenses/qt/qte3p/qte3p-hunspell.html",
+      "original_path": "licenses/qt/qtwebengine-3rdparty/qtwebengine-3rdparty-hunspell.html",
+      "original_filename": "qtwebengine-3rdparty-hunspell.html",
       "bytes": 43255,
       "sha256": "8ba111537fb924a1e1eed6cfe7973f55d1d94fc8faeed126538e3952a55cedb8",
       "origin": "official Qt online documentation snapshot for each third-party entry linked by the index; title reports Qt WebEngine 6.140.1",
-      "url": "https://doc.qt.io/qtwebengine/qtwebengine-3rdparty-hunspell.html"
+      "url": "https://doc.qt.io/qtwebengine/qtwebengine-3rdparty-hunspell.html",
+      "official_title": "hunspell | Qt WebEngine 6.140.1"
     },
     {
-      "path": "licenses/qt/qtwebengine-3rdparty/qtwebengine-3rdparty-icu.html",
+      "path": "licenses/qt/qte3p/qte3p-icu.html",
+      "original_path": "licenses/qt/qtwebengine-3rdparty/qtwebengine-3rdparty-icu.html",
+      "original_filename": "qtwebengine-3rdparty-icu.html",
       "bytes": 44905,
       "sha256": "7f3d86edcde06e37a6887a2bfac38e36195ecaf11677f9ce8904f1562abad00a",
       "origin": "official Qt online documentation snapshot for each third-party entry linked by the index; title reports Qt WebEngine 6.140.1",
-      "url": "https://doc.qt.io/qtwebengine/qtwebengine-3rdparty-icu.html"
+      "url": "https://doc.qt.io/qtwebengine/qtwebengine-3rdparty-icu.html",
+      "official_title": "icu | Qt WebEngine 6.140.1"
     },
     {
-      "path": "licenses/qt/qtwebengine-3rdparty/qtwebengine-3rdparty-implementation-of-webdriver-bidi-standard.html",
+      "path": "licenses/qt/qte3p/qte3p-implementation-of-webdriver-bidi-standard.html",
+      "original_path": "licenses/qt/qtwebengine-3rdparty/qtwebengine-3rdparty-implementation-of-webdriver-bidi-standard.html",
+      "original_filename": "qtwebengine-3rdparty-implementation-of-webdriver-bidi-standard.html",
       "bytes": 28172,
       "sha256": "1dfcd5cfd74bc8cb72d66bb8d2f5f0c58a0f4fc99693ccb4cb83c5796ba80d92",
       "origin": "official Qt online documentation snapshot for each third-party entry linked by the index; title reports Qt WebEngine 6.140.1",
-      "url": "https://doc.qt.io/qtwebengine/qtwebengine-3rdparty-implementation-of-webdriver-bidi-standard.html"
+      "url": "https://doc.qt.io/qtwebengine/qtwebengine-3rdparty-implementation-of-webdriver-bidi-standard.html",
+      "official_title": "Implementation of WebDriver BiDi standard | Qt WebEngine 6.140.1"
     },
     {
-      "path": "licenses/qt/qtwebengine-3rdparty/qtwebengine-3rdparty-in-line-a-law-and-u-law-conversion-routines.html",
+      "path": "licenses/qt/qte3p/qte3p-in-line-a-law-and-u-law-conversion-routines.html",
+      "original_path": "licenses/qt/qtwebengine-3rdparty/qtwebengine-3rdparty-in-line-a-law-and-u-law-conversion-routines.html",
+      "original_filename": "qtwebengine-3rdparty-in-line-a-law-and-u-law-conversion-routines.html",
       "bytes": 17393,
       "sha256": "8196a530d34dae82e67bf269faadd3b8b2d823e8619d13fd0b5ad75e8717804d",
       "origin": "official Qt online documentation snapshot for each third-party entry linked by the index; title reports Qt WebEngine 6.140.1",
-      "url": "https://doc.qt.io/qtwebengine/qtwebengine-3rdparty-in-line-a-law-and-u-law-conversion-routines.html"
+      "url": "https://doc.qt.io/qtwebengine/qtwebengine-3rdparty-in-line-a-law-and-u-law-conversion-routines.html",
+      "official_title": "In line A-law and u-law conversion routines | Qt WebEngine 6.140.1"
     },
     {
-      "path": "licenses/qt/qtwebengine-3rdparty/qtwebengine-3rdparty-ink-stroke-modeler.html",
+      "path": "licenses/qt/qte3p/qte3p-ink-stroke-modeler.html",
+      "original_path": "licenses/qt/qtwebengine-3rdparty/qtwebengine-3rdparty-ink-stroke-modeler.html",
+      "original_filename": "qtwebengine-3rdparty-ink-stroke-modeler.html",
       "bytes": 28012,
       "sha256": "609966054683693abfe79ba41b72a1ca2b1f4bd04915ed53b705e08f551364b5",
       "origin": "official Qt online documentation snapshot for each third-party entry linked by the index; title reports Qt WebEngine 6.140.1",
-      "url": "https://doc.qt.io/qtwebengine/qtwebengine-3rdparty-ink-stroke-modeler.html"
+      "url": "https://doc.qt.io/qtwebengine/qtwebengine-3rdparty-ink-stroke-modeler.html",
+      "official_title": "Ink Stroke Modeler | Qt WebEngine 6.140.1"
     },
     {
-      "path": "licenses/qt/qtwebengine-3rdparty/qtwebengine-3rdparty-ink.html",
+      "path": "licenses/qt/qte3p/qte3p-ink.html",
+      "original_path": "licenses/qt/qtwebengine-3rdparty/qtwebengine-3rdparty-ink.html",
+      "original_filename": "qtwebengine-3rdparty-ink.html",
       "bytes": 27911,
       "sha256": "f88f45c267a3c1cf66b82e35347b4b2293036014b69663906df7cb034c5398d4",
       "origin": "official Qt online documentation snapshot for each third-party entry linked by the index; title reports Qt WebEngine 6.140.1",
-      "url": "https://doc.qt.io/qtwebengine/qtwebengine-3rdparty-ink.html"
+      "url": "https://doc.qt.io/qtwebengine/qtwebengine-3rdparty-ink.html",
+      "official_title": "Ink | Qt WebEngine 6.140.1"
     },
     {
-      "path": "licenses/qt/qtwebengine-3rdparty/qtwebengine-3rdparty-inspector-protocol.html",
+      "path": "licenses/qt/qte3p/qte3p-inspector-protocol.html",
+      "original_path": "licenses/qt/qtwebengine-3rdparty/qtwebengine-3rdparty-inspector-protocol.html",
+      "original_filename": "qtwebengine-3rdparty-inspector-protocol.html",
       "bytes": 18386,
       "sha256": "420dbeb43dc26a37debf41ee61fe2bdfcb9879a5b69edd4e8716a15eb30dabca",
       "origin": "official Qt online documentation snapshot for each third-party entry linked by the index; title reports Qt WebEngine 6.140.1",
-      "url": "https://doc.qt.io/qtwebengine/qtwebengine-3rdparty-inspector-protocol.html"
+      "url": "https://doc.qt.io/qtwebengine/qtwebengine-3rdparty-inspector-protocol.html",
+      "official_title": "inspector protocol | Qt WebEngine 6.140.1"
     },
     {
-      "path": "licenses/qt/qtwebengine-3rdparty/qtwebengine-3rdparty-intl-messageformat.html",
+      "path": "licenses/qt/qte3p/qte3p-intl-messageformat.html",
+      "original_path": "licenses/qt/qtwebengine-3rdparty/qtwebengine-3rdparty-intl-messageformat.html",
+      "original_filename": "qtwebengine-3rdparty-intl-messageformat.html",
       "bytes": 18365,
       "sha256": "8b0bcf10cd156f7e5f6db64a94e11c429f7277fa0add1061209303d2d1a29336",
       "origin": "official Qt online documentation snapshot for each third-party entry linked by the index; title reports Qt WebEngine 6.140.1",
-      "url": "https://doc.qt.io/qtwebengine/qtwebengine-3rdparty-intl-messageformat.html"
+      "url": "https://doc.qt.io/qtwebengine/qtwebengine-3rdparty-intl-messageformat.html",
+      "official_title": "intl-messageformat | Qt WebEngine 6.140.1"
     },
     {
-      "path": "licenses/qt/qtwebengine-3rdparty/qtwebengine-3rdparty-ipcz.html",
+      "path": "licenses/qt/qte3p/qte3p-ipcz.html",
+      "original_path": "licenses/qt/qtwebengine-3rdparty/qtwebengine-3rdparty-ipcz.html",
+      "original_filename": "qtwebengine-3rdparty-ipcz.html",
       "bytes": 18275,
       "sha256": "6f0d7baf0eeccd083e8f8a1b69ef864975d91bb1b4af0996436dc4befc6529f7",
       "origin": "official Qt online documentation snapshot for each third-party entry linked by the index; title reports Qt WebEngine 6.140.1",
-      "url": "https://doc.qt.io/qtwebengine/qtwebengine-3rdparty-ipcz.html"
+      "url": "https://doc.qt.io/qtwebengine/qtwebengine-3rdparty-ipcz.html",
+      "official_title": "ipcz | Qt WebEngine 6.140.1"
     },
     {
-      "path": "licenses/qt/qtwebengine-3rdparty/qtwebengine-3rdparty-json5.html",
+      "path": "licenses/qt/qte3p/qte3p-json5.html",
+      "original_path": "licenses/qt/qtwebengine-3rdparty/qtwebengine-3rdparty-json5.html",
+      "original_filename": "qtwebengine-3rdparty-json5.html",
       "bytes": 17875,
       "sha256": "fdf80ecec79af61bafcb7af3f489a5829c66cacf6277b888578c599911be61b7",
       "origin": "official Qt online documentation snapshot for each third-party entry linked by the index; title reports Qt WebEngine 6.140.1",
-      "url": "https://doc.qt.io/qtwebengine/qtwebengine-3rdparty-json5.html"
+      "url": "https://doc.qt.io/qtwebengine/qtwebengine-3rdparty-json5.html",
+      "official_title": "json5 | Qt WebEngine 6.140.1"
     },
     {
-      "path": "licenses/qt/qtwebengine-3rdparty/qtwebengine-3rdparty-jsoncpp.html",
+      "path": "licenses/qt/qte3p/qte3p-jsoncpp.html",
+      "original_path": "licenses/qt/qtwebengine-3rdparty/qtwebengine-3rdparty-jsoncpp.html",
+      "original_filename": "qtwebengine-3rdparty-jsoncpp.html",
       "bytes": 19445,
       "sha256": "052a1a89f7a1fe0f511bbe1bd46bbec3be251b53aba1bb433e08db2fd6057179",
       "origin": "official Qt online documentation snapshot for each third-party entry linked by the index; title reports Qt WebEngine 6.140.1",
-      "url": "https://doc.qt.io/qtwebengine/qtwebengine-3rdparty-jsoncpp.html"
+      "url": "https://doc.qt.io/qtwebengine/qtwebengine-3rdparty-jsoncpp.html",
+      "official_title": "jsoncpp | Qt WebEngine 6.140.1"
     },
     {
-      "path": "licenses/qt/qtwebengine-3rdparty/qtwebengine-3rdparty-legacy-javascript.html",
+      "path": "licenses/qt/qte3p/qte3p-legacy-javascript.html",
+      "original_path": "licenses/qt/qtwebengine-3rdparty/qtwebengine-3rdparty-legacy-javascript.html",
+      "original_filename": "qtwebengine-3rdparty-legacy-javascript.html",
       "bytes": 28037,
       "sha256": "34ec3bd624f304c7754d5d2649e81151858a28bc0ea7ebe74e0787cf2555152b",
       "origin": "official Qt online documentation snapshot for each third-party entry linked by the index; title reports Qt WebEngine 6.140.1",
-      "url": "https://doc.qt.io/qtwebengine/qtwebengine-3rdparty-legacy-javascript.html"
+      "url": "https://doc.qt.io/qtwebengine/qtwebengine-3rdparty-legacy-javascript.html",
+      "official_title": "legacy-javascript | Qt WebEngine 6.140.1"
     },
     {
-      "path": "licenses/qt/qtwebengine-3rdparty/qtwebengine-3rdparty-leveldb-a-fast-persistent-key-value-store.html",
+      "path": "licenses/qt/qte3p/qte3p-leveldb-a-fast-persistent-key-value-store.html",
+      "original_path": "licenses/qt/qtwebengine-3rdparty/qtwebengine-3rdparty-leveldb-a-fast-persistent-key-value-store.html",
+      "original_filename": "qtwebengine-3rdparty-leveldb-a-fast-persistent-key-value-store.html",
       "bytes": 18433,
       "sha256": "59a52c9fd0d3f78d866622780e35b8c10cfaf9d7cce86361e6fa51b58090e269",
       "origin": "official Qt online documentation snapshot for each third-party entry linked by the index; title reports Qt WebEngine 6.140.1",
-      "url": "https://doc.qt.io/qtwebengine/qtwebengine-3rdparty-leveldb-a-fast-persistent-key-value-store.html"
+      "url": "https://doc.qt.io/qtwebengine/qtwebengine-3rdparty-leveldb-a-fast-persistent-key-value-store.html",
+      "official_title": "LevelDB: A Fast Persistent Key-Value Store | Qt WebEngine 6.140.1"
     },
     {
-      "path": "licenses/qt/qtwebengine-3rdparty/qtwebengine-3rdparty-libaddressinput.html",
+      "path": "licenses/qt/qte3p/qte3p-libaddressinput.html",
+      "original_path": "licenses/qt/qtwebengine-3rdparty/qtwebengine-3rdparty-libaddressinput.html",
+      "original_filename": "qtwebengine-3rdparty-libaddressinput.html",
       "bytes": 27991,
       "sha256": "c179f6db4d315d8ed2ff91aaebf3f2132d6576b71574409cf20b0b3f0643f380",
       "origin": "official Qt online documentation snapshot for each third-party entry linked by the index; title reports Qt WebEngine 6.140.1",
-      "url": "https://doc.qt.io/qtwebengine/qtwebengine-3rdparty-libaddressinput.html"
+      "url": "https://doc.qt.io/qtwebengine/qtwebengine-3rdparty-libaddressinput.html",
+      "official_title": "libaddressinput | Qt WebEngine 6.140.1"
     },
     {
-      "path": "licenses/qt/qtwebengine-3rdparty/qtwebengine-3rdparty-libavif---library-for-encoding-and-decoding-avif-files.html",
+      "path": "licenses/qt/qte3p/qte3p-libavif---library-for-encoding-and-decoding-avif.html",
+      "original_path": "licenses/qt/qtwebengine-3rdparty/qtwebengine-3rdparty-libavif---library-for-encoding-and-decoding-avif-files.html",
+      "original_filename": "qtwebengine-3rdparty-libavif---library-for-encoding-and-decoding-avif-files.html",
       "bytes": 38025,
       "sha256": "2bbb29a203437a925e61cf68ea428b9080dc3d9cfc809021ff25eddbf4f2c075",
       "origin": "official Qt online documentation snapshot for each third-party entry linked by the index; title reports Qt WebEngine 6.140.1",
-      "url": "https://doc.qt.io/qtwebengine/qtwebengine-3rdparty-libavif---library-for-encoding-and-decoding-avif-files.html"
+      "url": "https://doc.qt.io/qtwebengine/qtwebengine-3rdparty-libavif---library-for-encoding-and-decoding-avif-files.html",
+      "official_title": "libavif - Library for encoding and decoding .avif files | Qt WebEngine 6.140.1"
     },
     {
-      "path": "licenses/qt/qtwebengine-3rdparty/qtwebengine-3rdparty-libgav1.html",
+      "path": "licenses/qt/qte3p/qte3p-libgav1.html",
+      "original_path": "licenses/qt/qtwebengine-3rdparty/qtwebengine-3rdparty-libgav1.html",
+      "original_filename": "qtwebengine-3rdparty-libgav1.html",
       "bytes": 27951,
       "sha256": "e49b76d2f3837016e08d5498f52fbed08868bc7b43ea0fe88ca62a50a219a6a5",
       "origin": "official Qt online documentation snapshot for each third-party entry linked by the index; title reports Qt WebEngine 6.140.1",
-      "url": "https://doc.qt.io/qtwebengine/qtwebengine-3rdparty-libgav1.html"
+      "url": "https://doc.qt.io/qtwebengine/qtwebengine-3rdparty-libgav1.html",
+      "official_title": "libgav1 | Qt WebEngine 6.140.1"
     },
     {
-      "path": "licenses/qt/qtwebengine-3rdparty/qtwebengine-3rdparty-libsrtp.html",
+      "path": "licenses/qt/qte3p/qte3p-libsrtp.html",
+      "original_path": "licenses/qt/qtwebengine-3rdparty/qtwebengine-3rdparty-libsrtp.html",
+      "original_filename": "qtwebengine-3rdparty-libsrtp.html",
       "bytes": 18344,
       "sha256": "47cb33bde7a558cd9426f59ec16586309335d56fc52a94c9c6e1238049b347eb",
       "origin": "official Qt online documentation snapshot for each third-party entry linked by the index; title reports Qt WebEngine 6.140.1",
-      "url": "https://doc.qt.io/qtwebengine/qtwebengine-3rdparty-libsrtp.html"
+      "url": "https://doc.qt.io/qtwebengine/qtwebengine-3rdparty-libsrtp.html",
+      "official_title": "libsrtp | Qt WebEngine 6.140.1"
     },
     {
-      "path": "licenses/qt/qtwebengine-3rdparty/qtwebengine-3rdparty-libtess2.html",
+      "path": "licenses/qt/qte3p/qte3p-libtess2.html",
+      "original_path": "licenses/qt/qtwebengine-3rdparty/qtwebengine-3rdparty-libtess2.html",
+      "original_filename": "qtwebengine-3rdparty-libtess2.html",
       "bytes": 18334,
       "sha256": "81435bfc595f01956096652e9038efd168939b19c1244e89e8da240ab61b5785",
       "origin": "official Qt online documentation snapshot for each third-party entry linked by the index; title reports Qt WebEngine 6.140.1",
-      "url": "https://doc.qt.io/qtwebengine/qtwebengine-3rdparty-libtess2.html"
+      "url": "https://doc.qt.io/qtwebengine/qtwebengine-3rdparty-libtess2.html",
+      "official_title": "Libtess2 | Qt WebEngine 6.140.1"
     },
     {
-      "path": "licenses/qt/qtwebengine-3rdparty/qtwebengine-3rdparty-libvpx.html",
+      "path": "licenses/qt/qte3p/qte3p-libvpx.html",
+      "original_path": "licenses/qt/qtwebengine-3rdparty/qtwebengine-3rdparty-libvpx.html",
+      "original_filename": "qtwebengine-3rdparty-libvpx.html",
       "bytes": 18278,
       "sha256": "640dfd49681db3f69d901fe36b589f0390edaeeae87e38e30f69d6948663ebd1",
       "origin": "official Qt online documentation snapshot for each third-party entry linked by the index; title reports Qt WebEngine 6.140.1",
-      "url": "https://doc.qt.io/qtwebengine/qtwebengine-3rdparty-libvpx.html"
+      "url": "https://doc.qt.io/qtwebengine/qtwebengine-3rdparty-libvpx.html",
+      "official_title": "libvpx | Qt WebEngine 6.140.1"
     },
     {
-      "path": "licenses/qt/qtwebengine-3rdparty/qtwebengine-3rdparty-libxml.html",
+      "path": "licenses/qt/qte3p/qte3p-libxml.html",
+      "original_path": "licenses/qt/qtwebengine-3rdparty/qtwebengine-3rdparty-libxml.html",
+      "original_filename": "qtwebengine-3rdparty-libxml.html",
       "bytes": 18038,
       "sha256": "442e2f880d9b98070b987b65793bafa608640666b7c79b43d24472efd9a49334",
       "origin": "official Qt online documentation snapshot for each third-party entry linked by the index; title reports Qt WebEngine 6.140.1",
-      "url": "https://doc.qt.io/qtwebengine/qtwebengine-3rdparty-libxml.html"
+      "url": "https://doc.qt.io/qtwebengine/qtwebengine-3rdparty-libxml.html",
+      "official_title": "libxml | Qt WebEngine 6.140.1"
     },
     {
-      "path": "licenses/qt/qtwebengine-3rdparty/qtwebengine-3rdparty-libxslt.html",
+      "path": "licenses/qt/qte3p/qte3p-libxslt.html",
+      "original_path": "licenses/qt/qtwebengine-3rdparty/qtwebengine-3rdparty-libxslt.html",
+      "original_filename": "qtwebengine-3rdparty-libxslt.html",
       "bytes": 19739,
       "sha256": "e13f935cbb26b9d9af18f310c2f065abc38df0bf867be2786af6491e362d61b4",
       "origin": "official Qt online documentation snapshot for each third-party entry linked by the index; title reports Qt WebEngine 6.140.1",
-      "url": "https://doc.qt.io/qtwebengine/qtwebengine-3rdparty-libxslt.html"
+      "url": "https://doc.qt.io/qtwebengine/qtwebengine-3rdparty-libxslt.html",
+      "official_title": "libxslt | Qt WebEngine 6.140.1"
     },
     {
-      "path": "licenses/qt/qtwebengine-3rdparty/qtwebengine-3rdparty-libyuv.html",
+      "path": "licenses/qt/qte3p/qte3p-libyuv.html",
+      "original_path": "licenses/qt/qtwebengine-3rdparty/qtwebengine-3rdparty-libyuv.html",
+      "original_filename": "qtwebengine-3rdparty-libyuv.html",
       "bytes": 18251,
       "sha256": "4b38da12a26beea0a65de65038a216a4c78714220e646f75bedfd4302933966d",
       "origin": "official Qt online documentation snapshot for each third-party entry linked by the index; title reports Qt WebEngine 6.140.1",
-      "url": "https://doc.qt.io/qtwebengine/qtwebengine-3rdparty-libyuv.html"
+      "url": "https://doc.qt.io/qtwebengine/qtwebengine-3rdparty-libyuv.html",
+      "official_title": "libyuv | Qt WebEngine 6.140.1"
     },
     {
-      "path": "licenses/qt/qtwebengine-3rdparty/qtwebengine-3rdparty-lighthouse-i18n-js.html",
+      "path": "licenses/qt/qte3p/qte3p-lighthouse-i18n-js.html",
+      "original_path": "licenses/qt/qtwebengine-3rdparty/qtwebengine-3rdparty-lighthouse-i18n-js.html",
+      "original_filename": "qtwebengine-3rdparty-lighthouse-i18n-js.html",
       "bytes": 27994,
       "sha256": "4681aee4f3db1a0edc42ff06082da04b6068a8b4a155f2e58fb243c094f01a42",
       "origin": "official Qt online documentation snapshot for each third-party entry linked by the index; title reports Qt WebEngine 6.140.1",
-      "url": "https://doc.qt.io/qtwebengine/qtwebengine-3rdparty-lighthouse-i18n-js.html"
+      "url": "https://doc.qt.io/qtwebengine/qtwebengine-3rdparty-lighthouse-i18n-js.html",
+      "official_title": "Lighthouse i18n.js | Qt WebEngine 6.140.1"
     },
     {
-      "path": "licenses/qt/qtwebengine-3rdparty/qtwebengine-3rdparty-lighthouse.html",
+      "path": "licenses/qt/qte3p/qte3p-lighthouse.html",
+      "original_path": "licenses/qt/qtwebengine-3rdparty/qtwebengine-3rdparty-lighthouse.html",
+      "original_filename": "qtwebengine-3rdparty-lighthouse.html",
       "bytes": 27954,
       "sha256": "050cc4ede37ecece91194b2c78ca5cce37a1e0efd76c86d3987b3568e17f1a16",
       "origin": "official Qt online documentation snapshot for each third-party entry linked by the index; title reports Qt WebEngine 6.140.1",
-      "url": "https://doc.qt.io/qtwebengine/qtwebengine-3rdparty-lighthouse.html"
+      "url": "https://doc.qt.io/qtwebengine/qtwebengine-3rdparty-lighthouse.html",
+      "official_title": "Lighthouse | Qt WebEngine 6.140.1"
     },
     {
-      "path": "licenses/qt/qtwebengine-3rdparty/qtwebengine-3rdparty-lit.html",
+      "path": "licenses/qt/qte3p/qte3p-lit.html",
+      "original_path": "licenses/qt/qtwebengine-3rdparty/qtwebengine-3rdparty-lit.html",
+      "original_filename": "qtwebengine-3rdparty-lit.html",
       "bytes": 18212,
       "sha256": "0eaa253619eddf56d208d12beb7294dbd1bf641b869298c54917be37f50a05a5",
       "origin": "official Qt online documentation snapshot for each third-party entry linked by the index; title reports Qt WebEngine 6.140.1",
-      "url": "https://doc.qt.io/qtwebengine/qtwebengine-3rdparty-lit.html"
+      "url": "https://doc.qt.io/qtwebengine/qtwebengine-3rdparty-lit.html",
+      "official_title": "Lit | Qt WebEngine 6.140.1"
     },
     {
-      "path": "licenses/qt/qtwebengine-3rdparty/qtwebengine-3rdparty-lzma-sdk.html",
+      "path": "licenses/qt/qte3p/qte3p-lzma-sdk.html",
+      "original_path": "licenses/qt/qtwebengine-3rdparty/qtwebengine-3rdparty-lzma-sdk.html",
+      "original_filename": "qtwebengine-3rdparty-lzma-sdk.html",
       "bytes": 16983,
       "sha256": "e6d491d1227c2696fe1936d0a87c8cc6f1b1aa2901c50b6fa868a8d39ede9a2d",
       "origin": "official Qt online documentation snapshot for each third-party entry linked by the index; title reports Qt WebEngine 6.140.1",
-      "url": "https://doc.qt.io/qtwebengine/qtwebengine-3rdparty-lzma-sdk.html"
+      "url": "https://doc.qt.io/qtwebengine/qtwebengine-3rdparty-lzma-sdk.html",
+      "official_title": "LZMA SDK | Qt WebEngine 6.140.1"
     },
     {
-      "path": "licenses/qt/qtwebengine-3rdparty/qtwebengine-3rdparty-marked.html",
+      "path": "licenses/qt/qte3p/qte3p-marked.html",
+      "original_path": "licenses/qt/qtwebengine-3rdparty/qtwebengine-3rdparty-marked.html",
+      "original_filename": "qtwebengine-3rdparty-marked.html",
       "bytes": 19372,
       "sha256": "5befdd7a7ec425f405ffb6a3cf4adfa325884cdb32071013d812372fc90edea6",
       "origin": "official Qt online documentation snapshot for each third-party entry linked by the index; title reports Qt WebEngine 6.140.1",
-      "url": "https://doc.qt.io/qtwebengine/qtwebengine-3rdparty-marked.html"
+      "url": "https://doc.qt.io/qtwebengine/qtwebengine-3rdparty-marked.html",
+      "official_title": "Marked | Qt WebEngine 6.140.1"
     },
     {
-      "path": "licenses/qt/qtwebengine-3rdparty/qtwebengine-3rdparty-material-color-utilities.html",
+      "path": "licenses/qt/qte3p/qte3p-material-color-utilities.html",
+      "original_path": "licenses/qt/qtwebengine-3rdparty/qtwebengine-3rdparty-material-color-utilities.html",
+      "original_filename": "qtwebengine-3rdparty-material-color-utilities.html",
       "bytes": 28067,
       "sha256": "2e6b66cdba8e80893a9114d7adcdc9c71a03e0e85362b5d30676169561656196",
       "origin": "official Qt online documentation snapshot for each third-party entry linked by the index; title reports Qt WebEngine 6.140.1",
-      "url": "https://doc.qt.io/qtwebengine/qtwebengine-3rdparty-material-color-utilities.html"
+      "url": "https://doc.qt.io/qtwebengine/qtwebengine-3rdparty-material-color-utilities.html",
+      "official_title": "Material color utilities | Qt WebEngine 6.140.1"
     },
     {
-      "path": "licenses/qt/qtwebengine-3rdparty/qtwebengine-3rdparty-metrics-protos.html",
+      "path": "licenses/qt/qte3p/qte3p-metrics-protos.html",
+      "original_path": "licenses/qt/qtwebengine-3rdparty/qtwebengine-3rdparty-metrics-protos.html",
+      "original_filename": "qtwebengine-3rdparty-metrics-protos.html",
       "bytes": 18283,
       "sha256": "9104597ad31b66b8df2800e1cf1032eb9d2b36afd419e560898d08b9e439fe70",
       "origin": "official Qt online documentation snapshot for each third-party entry linked by the index; title reports Qt WebEngine 6.140.1",
-      "url": "https://doc.qt.io/qtwebengine/qtwebengine-3rdparty-metrics-protos.html"
+      "url": "https://doc.qt.io/qtwebengine/qtwebengine-3rdparty-metrics-protos.html",
+      "official_title": "Metrics Protos | Qt WebEngine 6.140.1"
     },
     {
-      "path": "licenses/qt/qtwebengine-3rdparty/qtwebengine-3rdparty-minigbm.html",
+      "path": "licenses/qt/qte3p/qte3p-minigbm.html",
+      "original_path": "licenses/qt/qtwebengine-3rdparty/qtwebengine-3rdparty-minigbm.html",
+      "original_filename": "qtwebengine-3rdparty-minigbm.html",
       "bytes": 18326,
       "sha256": "9058cf6572b92128fb91712630308ff38239ac5606cdeea3fd489581e9e6482a",
       "origin": "official Qt online documentation snapshot for each third-party entry linked by the index; title reports Qt WebEngine 6.140.1",
-      "url": "https://doc.qt.io/qtwebengine/qtwebengine-3rdparty-minigbm.html"
+      "url": "https://doc.qt.io/qtwebengine/qtwebengine-3rdparty-minigbm.html",
+      "official_title": "minigbm | Qt WebEngine 6.140.1"
     },
     {
-      "path": "licenses/qt/qtwebengine-3rdparty/qtwebengine-3rdparty-mitt.html",
+      "path": "licenses/qt/qte3p/qte3p-mitt.html",
+      "original_path": "licenses/qt/qtwebengine-3rdparty/qtwebengine-3rdparty-mitt.html",
+      "original_filename": "qtwebengine-3rdparty-mitt.html",
       "bytes": 17796,
       "sha256": "544325f9f0ef7e222084470b9d46b4e2dab1bd73e9256cfee8a5bd9391c92558",
       "origin": "official Qt online documentation snapshot for each third-party entry linked by the index; title reports Qt WebEngine 6.140.1",
-      "url": "https://doc.qt.io/qtwebengine/qtwebengine-3rdparty-mitt.html"
+      "url": "https://doc.qt.io/qtwebengine/qtwebengine-3rdparty-mitt.html",
+      "official_title": "mitt | Qt WebEngine 6.140.1"
     },
     {
-      "path": "licenses/qt/qtwebengine-3rdparty/qtwebengine-3rdparty-modp-base64-decoder.html",
+      "path": "licenses/qt/qte3p/qte3p-modp-base64-decoder.html",
+      "original_path": "licenses/qt/qtwebengine-3rdparty/qtwebengine-3rdparty-modp-base64-decoder.html",
+      "original_filename": "qtwebengine-3rdparty-modp-base64-decoder.html",
       "bytes": 18504,
       "sha256": "3da960947afb3209314ecca7b4aeddbf46e0b610e0354d79888f002acb4ea9f7",
       "origin": "official Qt online documentation snapshot for each third-party entry linked by the index; title reports Qt WebEngine 6.140.1",
-      "url": "https://doc.qt.io/qtwebengine/qtwebengine-3rdparty-modp-base64-decoder.html"
+      "url": "https://doc.qt.io/qtwebengine/qtwebengine-3rdparty-modp-base64-decoder.html",
+      "official_title": "modp base64 decoder | Qt WebEngine 6.140.1"
     },
     {
-      "path": "licenses/qt/qtwebengine-3rdparty/qtwebengine-3rdparty-one-euro-filter.html",
+      "path": "licenses/qt/qte3p/qte3p-one-euro-filter.html",
+      "original_path": "licenses/qt/qtwebengine-3rdparty/qtwebengine-3rdparty-one-euro-filter.html",
+      "original_filename": "qtwebengine-3rdparty-one-euro-filter.html",
       "bytes": 18354,
       "sha256": "10782894d4bde99104fa3b53b4aacbc4bae0f0ddab1b9335d5bd60927e5cb1a0",
       "origin": "official Qt online documentation snapshot for each third-party entry linked by the index; title reports Qt WebEngine 6.140.1",
-      "url": "https://doc.qt.io/qtwebengine/qtwebengine-3rdparty-one-euro-filter.html"
+      "url": "https://doc.qt.io/qtwebengine/qtwebengine-3rdparty-one-euro-filter.html",
+      "official_title": "One Euro Filter | Qt WebEngine 6.140.1"
     },
     {
-      "path": "licenses/qt/qtwebengine-3rdparty/qtwebengine-3rdparty-opus.html",
+      "path": "licenses/qt/qte3p/qte3p-opus.html",
+      "original_path": "licenses/qt/qtwebengine-3rdparty/qtwebengine-3rdparty-opus.html",
+      "original_filename": "qtwebengine-3rdparty-opus.html",
       "bytes": 18675,
       "sha256": "38195068d210eb24da1e341090f303b113c82a0fa173d0840934b0b41f1eff21",
       "origin": "official Qt online documentation snapshot for each third-party entry linked by the index; title reports Qt WebEngine 6.140.1",
-      "url": "https://doc.qt.io/qtwebengine/qtwebengine-3rdparty-opus.html"
+      "url": "https://doc.qt.io/qtwebengine/qtwebengine-3rdparty-opus.html",
+      "official_title": "opus | Qt WebEngine 6.140.1"
     },
     {
-      "path": "licenses/qt/qtwebengine-3rdparty/qtwebengine-3rdparty-ots-opentype-sanitizer.html",
+      "path": "licenses/qt/qte3p/qte3p-ots-opentype-sanitizer.html",
+      "original_path": "licenses/qt/qtwebengine-3rdparty/qtwebengine-3rdparty-ots-opentype-sanitizer.html",
+      "original_filename": "qtwebengine-3rdparty-ots-opentype-sanitizer.html",
       "bytes": 18326,
       "sha256": "c2f0868d7dd6c30065ac113ede1e53d2cc603722cecf283e85ddf315defdae57",
       "origin": "official Qt online documentation snapshot for each third-party entry linked by the index; title reports Qt WebEngine 6.140.1",
-      "url": "https://doc.qt.io/qtwebengine/qtwebengine-3rdparty-ots-opentype-sanitizer.html"
+      "url": "https://doc.qt.io/qtwebengine/qtwebengine-3rdparty-ots-opentype-sanitizer.html",
+      "official_title": "OTS (OpenType Sanitizer) | Qt WebEngine 6.140.1"
     },
     {
-      "path": "licenses/qt/qtwebengine-3rdparty/qtwebengine-3rdparty-paul-hsieh-x27-s-superfasthash.html",
+      "path": "licenses/qt/qte3p/qte3p-paul-hsieh-x27-s-superfasthash.html",
+      "original_path": "licenses/qt/qtwebengine-3rdparty/qtwebengine-3rdparty-paul-hsieh-x27-s-superfasthash.html",
+      "original_filename": "qtwebengine-3rdparty-paul-hsieh-x27-s-superfasthash.html",
       "bytes": 18425,
       "sha256": "87be558cc6190c92198a8fa29864c3a4fec856d070edd31aa479a87b2f0c25ad",
       "origin": "official Qt online documentation snapshot for each third-party entry linked by the index; title reports Qt WebEngine 6.140.1",
-      "url": "https://doc.qt.io/qtwebengine/qtwebengine-3rdparty-paul-hsieh-x27-s-superfasthash.html"
+      "url": "https://doc.qt.io/qtwebengine/qtwebengine-3rdparty-paul-hsieh-x27-s-superfasthash.html",
+      "official_title": "Paul Hsieh's SuperFastHash | Qt WebEngine 6.140.1"
     },
     {
-      "path": "licenses/qt/qtwebengine-3rdparty/qtwebengine-3rdparty-pdfium.html",
+      "path": "licenses/qt/qte3p/qte3p-pdfium.html",
+      "original_path": "licenses/qt/qtwebengine-3rdparty/qtwebengine-3rdparty-pdfium.html",
+      "original_filename": "qtwebengine-3rdparty-pdfium.html",
       "bytes": 29992,
       "sha256": "274908c28e5a9c5d0537142827becb98b8170998aa5c57e2ca8c5700499eb208",
       "origin": "official Qt online documentation snapshot for each third-party entry linked by the index; title reports Qt WebEngine 6.140.1",
-      "url": "https://doc.qt.io/qtwebengine/qtwebengine-3rdparty-pdfium.html"
+      "url": "https://doc.qt.io/qtwebengine/qtwebengine-3rdparty-pdfium.html",
+      "official_title": "PDFium | Qt WebEngine 6.140.1"
     },
     {
-      "path": "licenses/qt/qtwebengine-3rdparty/qtwebengine-3rdparty-perfetto.html",
+      "path": "licenses/qt/qte3p/qte3p-perfetto.html",
+      "original_path": "licenses/qt/qtwebengine-3rdparty/qtwebengine-3rdparty-perfetto.html",
+      "original_filename": "qtwebengine-3rdparty-perfetto.html",
       "bytes": 31291,
       "sha256": "1ffe4f0ddf713d1d211205827214eeca09da70aa464824eb0d734af7899cea53",
       "origin": "official Qt online documentation snapshot for each third-party entry linked by the index; title reports Qt WebEngine 6.140.1",
-      "url": "https://doc.qt.io/qtwebengine/qtwebengine-3rdparty-perfetto.html"
+      "url": "https://doc.qt.io/qtwebengine/qtwebengine-3rdparty-perfetto.html",
+      "official_title": "Perfetto | Qt WebEngine 6.140.1"
     },
     {
-      "path": "licenses/qt/qtwebengine-3rdparty/qtwebengine-3rdparty-pffft-a-pretty-fast-fft.html",
+      "path": "licenses/qt/qte3p/qte3p-pffft-a-pretty-fast-fft.html",
+      "original_path": "licenses/qt/qtwebengine-3rdparty/qtwebengine-3rdparty-pffft-a-pretty-fast-fft.html",
+      "original_filename": "qtwebengine-3rdparty-pffft-a-pretty-fast-fft.html",
       "bytes": 18794,
       "sha256": "4a8dddbc16165c360a93e8a8ce8555c3f67ffbae22ff18bbb7e4d19f4ddba782",
       "origin": "official Qt online documentation snapshot for each third-party entry linked by the index; title reports Qt WebEngine 6.140.1",
-      "url": "https://doc.qt.io/qtwebengine/qtwebengine-3rdparty-pffft-a-pretty-fast-fft.html"
+      "url": "https://doc.qt.io/qtwebengine/qtwebengine-3rdparty-pffft-a-pretty-fast-fft.html",
+      "official_title": "PFFFT: a pretty fast FFT. | Qt WebEngine 6.140.1"
     },
     {
-      "path": "licenses/qt/qtwebengine-3rdparty/qtwebengine-3rdparty-polymer.html",
+      "path": "licenses/qt/qte3p/qte3p-polymer.html",
+      "original_path": "licenses/qt/qtwebengine-3rdparty/qtwebengine-3rdparty-polymer.html",
+      "original_filename": "qtwebengine-3rdparty-polymer.html",
       "bytes": 18308,
       "sha256": "5c7033113f29df9a8df6876a9366d02478224d49c18468b61d84154d265d9fba",
       "origin": "official Qt online documentation snapshot for each third-party entry linked by the index; title reports Qt WebEngine 6.140.1",
-      "url": "https://doc.qt.io/qtwebengine/qtwebengine-3rdparty-polymer.html"
+      "url": "https://doc.qt.io/qtwebengine/qtwebengine-3rdparty-polymer.html",
+      "official_title": "Polymer | Qt WebEngine 6.140.1"
     },
     {
-      "path": "licenses/qt/qtwebengine-3rdparty/qtwebengine-3rdparty-private-join-and-compute-subset.html",
+      "path": "licenses/qt/qte3p/qte3p-private-join-and-compute-subset.html",
+      "original_path": "licenses/qt/qtwebengine-3rdparty/qtwebengine-3rdparty-private-join-and-compute-subset.html",
+      "original_filename": "qtwebengine-3rdparty-private-join-and-compute-subset.html",
       "bytes": 28096,
       "sha256": "0f58ac70eaff2dc260c67e7f0065460d8520af337cc19f4ef4a69c53dc70ec0c",
       "origin": "official Qt online documentation snapshot for each third-party entry linked by the index; title reports Qt WebEngine 6.140.1",
-      "url": "https://doc.qt.io/qtwebengine/qtwebengine-3rdparty-private-join-and-compute-subset.html"
+      "url": "https://doc.qt.io/qtwebengine/qtwebengine-3rdparty-private-join-and-compute-subset.html",
+      "official_title": "Private Join and Compute subset | Qt WebEngine 6.140.1"
     },
     {
-      "path": "licenses/qt/qtwebengine-3rdparty/qtwebengine-3rdparty-protocol-buffers-javascript.html",
+      "path": "licenses/qt/qte3p/qte3p-protocol-buffers-javascript.html",
+      "original_path": "licenses/qt/qtwebengine-3rdparty/qtwebengine-3rdparty-protocol-buffers-javascript.html",
+      "original_filename": "qtwebengine-3rdparty-protocol-buffers-javascript.html",
       "bytes": 18406,
       "sha256": "6ff34d27dada8f8785bb02807adf6de3458779097ee07f014a97fe7d1309be09",
       "origin": "official Qt online documentation snapshot for each third-party entry linked by the index; title reports Qt WebEngine 6.140.1",
-      "url": "https://doc.qt.io/qtwebengine/qtwebengine-3rdparty-protocol-buffers-javascript.html"
+      "url": "https://doc.qt.io/qtwebengine/qtwebengine-3rdparty-protocol-buffers-javascript.html",
+      "official_title": "Protocol Buffers (javascript) | Qt WebEngine 6.140.1"
     },
     {
-      "path": "licenses/qt/qtwebengine-3rdparty/qtwebengine-3rdparty-protocol-buffers.html",
+      "path": "licenses/qt/qte3p/qte3p-protocol-buffers.html",
+      "original_path": "licenses/qt/qtwebengine-3rdparty/qtwebengine-3rdparty-protocol-buffers.html",
+      "original_filename": "qtwebengine-3rdparty-protocol-buffers.html",
       "bytes": 18523,
       "sha256": "149ce0e5baddd80cf25d189514fc8c43c58d554816d95bcf5a06a76a85e1ae2f",
       "origin": "official Qt online documentation snapshot for each third-party entry linked by the index; title reports Qt WebEngine 6.140.1",
-      "url": "https://doc.qt.io/qtwebengine/qtwebengine-3rdparty-protocol-buffers.html"
+      "url": "https://doc.qt.io/qtwebengine/qtwebengine-3rdparty-protocol-buffers.html",
+      "official_title": "Protocol Buffers | Qt WebEngine 6.140.1"
     },
     {
-      "path": "licenses/qt/qtwebengine-3rdparty/qtwebengine-3rdparty-puppeteer-core.html",
+      "path": "licenses/qt/qte3p/qte3p-puppeteer-core.html",
+      "original_path": "licenses/qt/qtwebengine-3rdparty/qtwebengine-3rdparty-puppeteer-core.html",
+      "original_filename": "qtwebengine-3rdparty-puppeteer-core.html",
       "bytes": 28002,
       "sha256": "a40aa2aeb9c91d71456e558e047cc14bf0f863b5f26dba4f5c577add41eeffe1",
       "origin": "official Qt online documentation snapshot for each third-party entry linked by the index; title reports Qt WebEngine 6.140.1",
-      "url": "https://doc.qt.io/qtwebengine/qtwebengine-3rdparty-puppeteer-core.html"
+      "url": "https://doc.qt.io/qtwebengine/qtwebengine-3rdparty-puppeteer-core.html",
+      "official_title": "Puppeteer Core | Qt WebEngine 6.140.1"
     },
     {
-      "path": "licenses/qt/qtwebengine-3rdparty/qtwebengine-3rdparty-puppeteer-replay.html",
+      "path": "licenses/qt/qte3p/qte3p-puppeteer-replay.html",
+      "original_path": "licenses/qt/qtwebengine-3rdparty/qtwebengine-3rdparty-puppeteer-replay.html",
+      "original_filename": "qtwebengine-3rdparty-puppeteer-replay.html",
       "bytes": 27996,
       "sha256": "ad85ed38e6b616d3d4b485a28a7bdb7f918816565a1bb2fb71ff9f89905301ba",
       "origin": "official Qt online documentation snapshot for each third-party entry linked by the index; title reports Qt WebEngine 6.140.1",
-      "url": "https://doc.qt.io/qtwebengine/qtwebengine-3rdparty-puppeteer-replay.html"
+      "url": "https://doc.qt.io/qtwebengine/qtwebengine-3rdparty-puppeteer-replay.html",
+      "official_title": "@puppeteer/replay | Qt WebEngine 6.140.1"
     },
     {
-      "path": "licenses/qt/qtwebengine-3rdparty/qtwebengine-3rdparty-quiche.html",
+      "path": "licenses/qt/qte3p/qte3p-quiche.html",
+      "original_path": "licenses/qt/qtwebengine-3rdparty/qtwebengine-3rdparty-quiche.html",
+      "original_filename": "qtwebengine-3rdparty-quiche.html",
       "bytes": 18294,
       "sha256": "d324b46d35eef38e3f813e6457fa63d97c6baac5e296a7f923dba3d62bd1b3fa",
       "origin": "official Qt online documentation snapshot for each third-party entry linked by the index; title reports Qt WebEngine 6.140.1",
-      "url": "https://doc.qt.io/qtwebengine/qtwebengine-3rdparty-quiche.html"
+      "url": "https://doc.qt.io/qtwebengine/qtwebengine-3rdparty-quiche.html",
+      "official_title": "QUICHE | Qt WebEngine 6.140.1"
     },
     {
-      "path": "licenses/qt/qtwebengine-3rdparty/qtwebengine-3rdparty-rapidhash.html",
+      "path": "licenses/qt/qte3p/qte3p-rapidhash.html",
+      "original_path": "licenses/qt/qtwebengine-3rdparty/qtwebengine-3rdparty-rapidhash.html",
+      "original_filename": "qtwebengine-3rdparty-rapidhash.html",
       "bytes": 18514,
       "sha256": "8fffe4ee59c4dc0422cf28427495d471d7513cdb4129d71fe243519e19ce252f",
       "origin": "official Qt online documentation snapshot for each third-party entry linked by the index; title reports Qt WebEngine 6.140.1",
-      "url": "https://doc.qt.io/qtwebengine/qtwebengine-3rdparty-rapidhash.html"
+      "url": "https://doc.qt.io/qtwebengine/qtwebengine-3rdparty-rapidhash.html",
+      "official_title": "rapidhash | Qt WebEngine 6.140.1"
     },
     {
-      "path": "licenses/qt/qtwebengine-3rdparty/qtwebengine-3rdparty-re2---an-efficient-principled-regular-expression-library.html",
+      "path": "licenses/qt/qte3p/qte3p-re2---an-efficient-principled-regular-expression.html",
+      "original_path": "licenses/qt/qtwebengine-3rdparty/qtwebengine-3rdparty-re2---an-efficient-principled-regular-expression-library.html",
+      "original_filename": "qtwebengine-3rdparty-re2---an-efficient-principled-regular-expression-library.html",
       "bytes": 18589,
       "sha256": "2dacbddd14e9eb20b092ddb080bd917d26858d94fce54cc90be2dbafc67d1916",
       "origin": "official Qt online documentation snapshot for each third-party entry linked by the index; title reports Qt WebEngine 6.140.1",
-      "url": "https://doc.qt.io/qtwebengine/qtwebengine-3rdparty-re2---an-efficient-principled-regular-expression-library.html"
+      "url": "https://doc.qt.io/qtwebengine/qtwebengine-3rdparty-re2---an-efficient-principled-regular-expression-library.html",
+      "official_title": "re2 - an efficient, principled regular expression library | Qt WebEngine 6.140.1"
     },
     {
-      "path": "licenses/qt/qtwebengine-3rdparty/qtwebengine-3rdparty-recurrent-neural-network-for-audio-noise-reduction.html",
+      "path": "licenses/qt/qte3p/qte3p-recurrent-neural-network-for-audio-noise-reduction.html",
+      "original_path": "licenses/qt/qtwebengine-3rdparty/qtwebengine-3rdparty-recurrent-neural-network-for-audio-noise-reduction.html",
+      "original_filename": "qtwebengine-3rdparty-recurrent-neural-network-for-audio-noise-reduction.html",
       "bytes": 18573,
       "sha256": "7d40cb8a5c4e11457dd159b7870b6a0c2fb0aae9608b3faaa7c5ceda5301be05",
       "origin": "official Qt online documentation snapshot for each third-party entry linked by the index; title reports Qt WebEngine 6.140.1",
-      "url": "https://doc.qt.io/qtwebengine/qtwebengine-3rdparty-recurrent-neural-network-for-audio-noise-reduction.html"
+      "url": "https://doc.qt.io/qtwebengine/qtwebengine-3rdparty-recurrent-neural-network-for-audio-noise-reduction.html",
+      "official_title": "Recurrent neural network for audio noise reduction | Qt WebEngine 6.140.1"
     },
     {
-      "path": "licenses/qt/qtwebengine-3rdparty/qtwebengine-3rdparty-search-engines-resources.html",
+      "path": "licenses/qt/qte3p/qte3p-search-engines-resources.html",
+      "original_path": "licenses/qt/qtwebengine-3rdparty/qtwebengine-3rdparty-search-engines-resources.html",
+      "original_filename": "qtwebengine-3rdparty-search-engines-resources.html",
       "bytes": 18342,
       "sha256": "099f2c54e29acd07744841909ebe9ea8e27e434ae4ed579abb053500fee0e861",
       "origin": "official Qt online documentation snapshot for each third-party entry linked by the index; title reports Qt WebEngine 6.140.1",
-      "url": "https://doc.qt.io/qtwebengine/qtwebengine-3rdparty-search-engines-resources.html"
+      "url": "https://doc.qt.io/qtwebengine/qtwebengine-3rdparty-search-engines-resources.html",
+      "official_title": "Search Engines resources | Qt WebEngine 6.140.1"
     },
     {
-      "path": "licenses/qt/qtwebengine-3rdparty/qtwebengine-3rdparty-selenium-atoms.html",
+      "path": "licenses/qt/qte3p/qte3p-selenium-atoms.html",
+      "original_path": "licenses/qt/qtwebengine-3rdparty/qtwebengine-3rdparty-selenium-atoms.html",
+      "original_filename": "qtwebengine-3rdparty-selenium-atoms.html",
       "bytes": 28000,
       "sha256": "59f1e54740038cb8664d3664bf1c83521fb4fcc75cae267e60902476d93b6b0f",
       "origin": "official Qt online documentation snapshot for each third-party entry linked by the index; title reports Qt WebEngine 6.140.1",
-      "url": "https://doc.qt.io/qtwebengine/qtwebengine-3rdparty-selenium-atoms.html"
+      "url": "https://doc.qt.io/qtwebengine/qtwebengine-3rdparty-selenium-atoms.html",
+      "official_title": "Selenium Atoms | Qt WebEngine 6.140.1"
     },
     {
-      "path": "licenses/qt/qtwebengine-3rdparty/qtwebengine-3rdparty-simdutf-unicode-transcoder.html",
+      "path": "licenses/qt/qte3p/qte3p-simdutf-unicode-transcoder.html",
+      "original_path": "licenses/qt/qtwebengine-3rdparty/qtwebengine-3rdparty-simdutf-unicode-transcoder.html",
+      "original_filename": "qtwebengine-3rdparty-simdutf-unicode-transcoder.html",
       "bytes": 17919,
       "sha256": "0419a6d293913bf4721176a298d05fea47b38a28e93ca4a0d0f513f2df968355",
       "origin": "official Qt online documentation snapshot for each third-party entry linked by the index; title reports Qt WebEngine 6.140.1",
-      "url": "https://doc.qt.io/qtwebengine/qtwebengine-3rdparty-simdutf-unicode-transcoder.html"
+      "url": "https://doc.qt.io/qtwebengine/qtwebengine-3rdparty-simdutf-unicode-transcoder.html",
+      "official_title": "simdutf unicode transcoder | Qt WebEngine 6.140.1"
     },
     {
-      "path": "licenses/qt/qtwebengine-3rdparty/qtwebengine-3rdparty-sizzle.html",
+      "path": "licenses/qt/qte3p/qte3p-sizzle.html",
+      "original_path": "licenses/qt/qtwebengine-3rdparty/qtwebengine-3rdparty-sizzle.html",
+      "original_filename": "qtwebengine-3rdparty-sizzle.html",
       "bytes": 17799,
       "sha256": "cd89687a30d1326845e46da51add2b6575f815f6fff65cecada448843a962d94",
       "origin": "official Qt online documentation snapshot for each third-party entry linked by the index; title reports Qt WebEngine 6.140.1",
-      "url": "https://doc.qt.io/qtwebengine/qtwebengine-3rdparty-sizzle.html"
+      "url": "https://doc.qt.io/qtwebengine/qtwebengine-3rdparty-sizzle.html",
+      "official_title": "Sizzle | Qt WebEngine 6.140.1"
     },
     {
-      "path": "licenses/qt/qtwebengine-3rdparty/qtwebengine-3rdparty-snappy-a-fast-compressor-decompressor.html",
+      "path": "licenses/qt/qte3p/qte3p-snappy-a-fast-compressor-decompressor.html",
+      "original_path": "licenses/qt/qtwebengine-3rdparty/qtwebengine-3rdparty-snappy-a-fast-compressor-decompressor.html",
+      "original_filename": "qtwebengine-3rdparty-snappy-a-fast-compressor-decompressor.html",
       "bytes": 19591,
       "sha256": "dea3e4d0bc764ba8d2cf87814e8eee8a9786593021a032df251072ce6b98cb6d",
       "origin": "official Qt online documentation snapshot for each third-party entry linked by the index; title reports Qt WebEngine 6.140.1",
-      "url": "https://doc.qt.io/qtwebengine/qtwebengine-3rdparty-snappy-a-fast-compressor-decompressor.html"
+      "url": "https://doc.qt.io/qtwebengine/qtwebengine-3rdparty-snappy-a-fast-compressor-decompressor.html",
+      "official_title": "Snappy: A fast compressor/decompressor | Qt WebEngine 6.140.1"
     },
     {
-      "path": "licenses/qt/qtwebengine-3rdparty/qtwebengine-3rdparty-source-map-scopes-codec.html",
+      "path": "licenses/qt/qte3p/qte3p-source-map-scopes-codec.html",
+      "original_path": "licenses/qt/qtwebengine-3rdparty/qtwebengine-3rdparty-source-map-scopes-codec.html",
+      "original_filename": "qtwebengine-3rdparty-source-map-scopes-codec.html",
       "bytes": 18336,
       "sha256": "89bc4543fce03e9e4e040befc8609f1441a01f82c01cc415a9be084f2c39fa54",
       "origin": "official Qt online documentation snapshot for each third-party entry linked by the index; title reports Qt WebEngine 6.140.1",
-      "url": "https://doc.qt.io/qtwebengine/qtwebengine-3rdparty-source-map-scopes-codec.html"
+      "url": "https://doc.qt.io/qtwebengine/qtwebengine-3rdparty-source-map-scopes-codec.html",
+      "official_title": "source-map-scopes-codec | Qt WebEngine 6.140.1"
     },
     {
-      "path": "licenses/qt/qtwebengine-3rdparty/qtwebengine-3rdparty-speech-dispatcher.html",
+      "path": "licenses/qt/qte3p/qte3p-speech-dispatcher.html",
+      "original_path": "licenses/qt/qtwebengine-3rdparty/qtwebengine-3rdparty-speech-dispatcher.html",
+      "original_filename": "qtwebengine-3rdparty-speech-dispatcher.html",
       "bytes": 43821,
       "sha256": "57624c2cd0659531a9f6977557b1871686e87f835d28796714c0c44765b94727",
       "origin": "official Qt online documentation snapshot for each third-party entry linked by the index; title reports Qt WebEngine 6.140.1",
-      "url": "https://doc.qt.io/qtwebengine/qtwebengine-3rdparty-speech-dispatcher.html"
+      "url": "https://doc.qt.io/qtwebengine/qtwebengine-3rdparty-speech-dispatcher.html",
+      "official_title": "Speech Dispatcher | Qt WebEngine 6.140.1"
     },
     {
-      "path": "licenses/qt/qtwebengine-3rdparty/qtwebengine-3rdparty-spir-v-headers.html",
+      "path": "licenses/qt/qte3p/qte3p-spir-v-headers.html",
+      "original_path": "licenses/qt/qtwebengine-3rdparty/qtwebengine-3rdparty-spir-v-headers.html",
+      "original_filename": "qtwebengine-3rdparty-spir-v-headers.html",
       "bytes": 27993,
       "sha256": "3f71a1e8736044cc40d2f603ae5298fb2fc66802596638bfa0a3aa7c7b8cae90",
       "origin": "official Qt online documentation snapshot for each third-party entry linked by the index; title reports Qt WebEngine 6.140.1",
-      "url": "https://doc.qt.io/qtwebengine/qtwebengine-3rdparty-spir-v-headers.html"
+      "url": "https://doc.qt.io/qtwebengine/qtwebengine-3rdparty-spir-v-headers.html",
+      "official_title": "SPIR-V Headers | Qt WebEngine 6.140.1"
     },
     {
-      "path": "licenses/qt/qtwebengine-3rdparty/qtwebengine-3rdparty-spir-v-tools.html",
+      "path": "licenses/qt/qte3p/qte3p-spir-v-tools.html",
+      "original_path": "licenses/qt/qtwebengine-3rdparty/qtwebengine-3rdparty-spir-v-tools.html",
+      "original_filename": "qtwebengine-3rdparty-spir-v-tools.html",
       "bytes": 27979,
       "sha256": "916b258258934c94f3af615350024f1c1f7ab23fe431f13070d4a72ea876fb18",
       "origin": "official Qt online documentation snapshot for each third-party entry linked by the index; title reports Qt WebEngine 6.140.1",
-      "url": "https://doc.qt.io/qtwebengine/qtwebengine-3rdparty-spir-v-tools.html"
+      "url": "https://doc.qt.io/qtwebengine/qtwebengine-3rdparty-spir-v-tools.html",
+      "official_title": "SPIR-V Tools | Qt WebEngine 6.140.1"
     },
     {
-      "path": "licenses/qt/qtwebengine-3rdparty/qtwebengine-3rdparty-spl-sqrt-floor.html",
+      "path": "licenses/qt/qte3p/qte3p-spl-sqrt-floor.html",
+      "original_path": "licenses/qt/qtwebengine-3rdparty/qtwebengine-3rdparty-spl-sqrt-floor.html",
+      "original_filename": "qtwebengine-3rdparty-spl-sqrt-floor.html",
       "bytes": 17763,
       "sha256": "4150c6ceb932a95f6a3d8d1b91e8b0d3ef01ad329e892035ebb0b153fe941f1b",
       "origin": "official Qt online documentation snapshot for each third-party entry linked by the index; title reports Qt WebEngine 6.140.1",
-      "url": "https://doc.qt.io/qtwebengine/qtwebengine-3rdparty-spl-sqrt-floor.html"
+      "url": "https://doc.qt.io/qtwebengine/qtwebengine-3rdparty-spl-sqrt-floor.html",
+      "official_title": "spl sqrt floor | Qt WebEngine 6.140.1"
     },
     {
-      "path": "licenses/qt/qtwebengine-3rdparty/qtwebengine-3rdparty-sqlite.html",
+      "path": "licenses/qt/qte3p/qte3p-sqlite.html",
+      "original_path": "licenses/qt/qtwebengine-3rdparty/qtwebengine-3rdparty-sqlite.html",
+      "original_filename": "qtwebengine-3rdparty-sqlite.html",
       "bytes": 16961,
       "sha256": "684d2d8f9182ac901b2580065f7b3acd30733428f91ce1b6fea15cc09c6bd8fb",
       "origin": "official Qt online documentation snapshot for each third-party entry linked by the index; title reports Qt WebEngine 6.140.1",
-      "url": "https://doc.qt.io/qtwebengine/qtwebengine-3rdparty-sqlite.html"
+      "url": "https://doc.qt.io/qtwebengine/qtwebengine-3rdparty-sqlite.html",
+      "official_title": "sqlite | Qt WebEngine 6.140.1"
     },
     {
-      "path": "licenses/qt/qtwebengine-3rdparty/qtwebengine-3rdparty-the-chromium-project.html",
+      "path": "licenses/qt/qte3p/qte3p-the-chromium-project.html",
+      "original_path": "licenses/qt/qtwebengine-3rdparty/qtwebengine-3rdparty-the-chromium-project.html",
+      "original_filename": "qtwebengine-3rdparty-the-chromium-project.html",
       "bytes": 18404,
       "sha256": "e4213606e6c3e40f5c6fa9aeddf37e6b9b9978df57520daf74c35a30dbc54dbb",
       "origin": "official Qt online documentation snapshot for each third-party entry linked by the index; title reports Qt WebEngine 6.140.1",
-      "url": "https://doc.qt.io/qtwebengine/qtwebengine-3rdparty-the-chromium-project.html"
+      "url": "https://doc.qt.io/qtwebengine/qtwebengine-3rdparty-the-chromium-project.html",
+      "official_title": "The Chromium Project | Qt WebEngine 6.140.1"
     },
     {
-      "path": "licenses/qt/qtwebengine-3rdparty/qtwebengine-3rdparty-the-diff-match-and-patch-libraries-offer-robust-algorithms-to-perform-the-operations-required-for-synchronizing-plain-text.html",
+      "path": "licenses/qt/qte3p/qte3p-the-diff-match-and-patch-libraries-offer-robust.html",
+      "original_path": "licenses/qt/qtwebengine-3rdparty/qtwebengine-3rdparty-the-diff-match-and-patch-libraries-offer-robust-algorithms-to-perform-the-operations-required-for-synchronizing-plain-text.html",
+      "original_filename": "qtwebengine-3rdparty-the-diff-match-and-patch-libraries-offer-robust-algorithms-to-perform-the-operations-required-for-synchronizing-plain-text.html",
       "bytes": 28662,
       "sha256": "d32d77453046f2c84be5b6009eaec561a45a4bae396850263d1416d205c8d658",
       "origin": "official Qt online documentation snapshot for each third-party entry linked by the index; title reports Qt WebEngine 6.140.1",
-      "url": "https://doc.qt.io/qtwebengine/qtwebengine-3rdparty-the-diff-match-and-patch-libraries-offer-robust-algorithms-to-perform-the-operations-required-for-synchronizing-plain-text.html"
+      "url": "https://doc.qt.io/qtwebengine/qtwebengine-3rdparty-the-diff-match-and-patch-libraries-offer-robust-algorithms-to-perform-the-operations-required-for-synchronizing-plain-text.html",
+      "official_title": "The Diff Match and Patch libraries offer robust algorithms to perform the operations required for synchronizing plain text. | Qt WebEngine 6.140.1"
     },
     {
-      "path": "licenses/qt/qtwebengine-3rdparty/qtwebengine-3rdparty-the-itu-g-722-codec-encode-and-decode-part.html",
+      "path": "licenses/qt/qte3p/qte3p-the-itu-g-722-codec-encode-and-decode-part.html",
+      "original_path": "licenses/qt/qtwebengine-3rdparty/qtwebengine-3rdparty-the-itu-g-722-codec-encode-and-decode-part.html",
+      "original_filename": "qtwebengine-3rdparty-the-itu-g-722-codec-encode-and-decode-part.html",
       "bytes": 17579,
       "sha256": "1abf72de24f6812d64772d16e9c11cad191fb3b7f086092af9c70ee7dc35a407",
       "origin": "official Qt online documentation snapshot for each third-party entry linked by the index; title reports Qt WebEngine 6.140.1",
-      "url": "https://doc.qt.io/qtwebengine/qtwebengine-3rdparty-the-itu-g-722-codec-encode-and-decode-part.html"
+      "url": "https://doc.qt.io/qtwebengine/qtwebengine-3rdparty-the-itu-g-722-codec-encode-and-decode-part.html",
+      "official_title": "The ITU G.722 codec, encode and decode part. | Qt WebEngine 6.140.1"
     },
     {
-      "path": "licenses/qt/qtwebengine-3rdparty/qtwebengine-3rdparty-third-party-web.html",
+      "path": "licenses/qt/qte3p/qte3p-third-party-web.html",
+      "original_path": "licenses/qt/qtwebengine-3rdparty/qtwebengine-3rdparty-third-party-web.html",
+      "original_filename": "qtwebengine-3rdparty-third-party-web.html",
       "bytes": 17886,
       "sha256": "0b068f1b3e3d680918ad6558c2fab08f27e3e468daec902fe344d3cd92d02cf3",
       "origin": "official Qt online documentation snapshot for each third-party entry linked by the index; title reports Qt WebEngine 6.140.1",
-      "url": "https://doc.qt.io/qtwebengine/qtwebengine-3rdparty-third-party-web.html"
+      "url": "https://doc.qt.io/qtwebengine/qtwebengine-3rdparty-third-party-web.html",
+      "official_title": "third-party-web | Qt WebEngine 6.140.1"
     },
     {
-      "path": "licenses/qt/qtwebengine-3rdparty/qtwebengine-3rdparty-uri-template-parser.html",
+      "path": "licenses/qt/qte3p/qte3p-uri-template-parser.html",
+      "original_path": "licenses/qt/qtwebengine-3rdparty/qtwebengine-3rdparty-uri-template-parser.html",
+      "original_filename": "qtwebengine-3rdparty-uri-template-parser.html",
       "bytes": 28022,
       "sha256": "8557c647314f90ff01d46d608ed6fa6b6b455af80b0090673ce22d799ba18006",
       "origin": "official Qt online documentation snapshot for each third-party entry linked by the index; title reports Qt WebEngine 6.140.1",
-      "url": "https://doc.qt.io/qtwebengine/qtwebengine-3rdparty-uri-template-parser.html"
+      "url": "https://doc.qt.io/qtwebengine/qtwebengine-3rdparty-uri-template-parser.html",
+      "official_title": "URI Template Parser | Qt WebEngine 6.140.1"
     },
     {
-      "path": "licenses/qt/qtwebengine-3rdparty/qtwebengine-3rdparty-url-pattern-library.html",
+      "path": "licenses/qt/qte3p/qte3p-url-pattern-library.html",
+      "original_path": "licenses/qt/qtwebengine-3rdparty/qtwebengine-3rdparty-url-pattern-library.html",
+      "original_filename": "qtwebengine-3rdparty-url-pattern-library.html",
       "bytes": 17924,
       "sha256": "9d6ec6d57fd68068366ac968612576cb88e52bf1dc9d41a8a6bda1134409eb23",
       "origin": "official Qt online documentation snapshot for each third-party entry linked by the index; title reports Qt WebEngine 6.140.1",
-      "url": "https://doc.qt.io/qtwebengine/qtwebengine-3rdparty-url-pattern-library.html"
+      "url": "https://doc.qt.io/qtwebengine/qtwebengine-3rdparty-url-pattern-library.html",
+      "official_title": "URL Pattern Library | Qt WebEngine 6.140.1"
     },
     {
-      "path": "licenses/qt/qtwebengine-3rdparty/qtwebengine-3rdparty-v8-fork-of-fdlibm.html",
+      "path": "licenses/qt/qte3p/qte3p-v8-fork-of-fdlibm.html",
+      "original_path": "licenses/qt/qtwebengine-3rdparty/qtwebengine-3rdparty-v8-fork-of-fdlibm.html",
+      "original_filename": "qtwebengine-3rdparty-v8-fork-of-fdlibm.html",
       "bytes": 17070,
       "sha256": "5194741bcd439f0aa32a4095152dfa4ae901138253573e9cace98d39a574ce04",
       "origin": "official Qt online documentation snapshot for each third-party entry linked by the index; title reports Qt WebEngine 6.140.1",
-      "url": "https://doc.qt.io/qtwebengine/qtwebengine-3rdparty-v8-fork-of-fdlibm.html"
+      "url": "https://doc.qt.io/qtwebengine/qtwebengine-3rdparty-v8-fork-of-fdlibm.html",
+      "official_title": "V8 fork of fdlibm | Qt WebEngine 6.140.1"
     },
     {
-      "path": "licenses/qt/qtwebengine-3rdparty/qtwebengine-3rdparty-volk-meta-loader-for-vulkan-api.html",
+      "path": "licenses/qt/qte3p/qte3p-volk-meta-loader-for-vulkan-api.html",
+      "original_path": "licenses/qt/qtwebengine-3rdparty/qtwebengine-3rdparty-volk-meta-loader-for-vulkan-api.html",
+      "original_filename": "qtwebengine-3rdparty-volk-meta-loader-for-vulkan-api.html",
       "bytes": 17950,
       "sha256": "4482475e247685edb11aeac1ff1c166cf948cd4a1c420f941207c72220d3b638",
       "origin": "official Qt online documentation snapshot for each third-party entry linked by the index; title reports Qt WebEngine 6.140.1",
-      "url": "https://doc.qt.io/qtwebengine/qtwebengine-3rdparty-volk-meta-loader-for-vulkan-api.html"
+      "url": "https://doc.qt.io/qtwebengine/qtwebengine-3rdparty-volk-meta-loader-for-vulkan-api.html",
+      "official_title": "Volk Meta loader for Vulkan API | Qt WebEngine 6.140.1"
     },
     {
-      "path": "licenses/qt/qtwebengine-3rdparty/qtwebengine-3rdparty-vscode-web-custom-data.html",
+      "path": "licenses/qt/qte3p/qte3p-vscode-web-custom-data.html",
+      "original_path": "licenses/qt/qtwebengine-3rdparty/qtwebengine-3rdparty-vscode-web-custom-data.html",
+      "original_filename": "qtwebengine-3rdparty-vscode-web-custom-data.html",
       "bytes": 17927,
       "sha256": "029431e8d52d9ba9f4c13fe8c73045e3bae15843a036e5be5340f6211de45559",
       "origin": "official Qt online documentation snapshot for each third-party entry linked by the index; title reports Qt WebEngine 6.140.1",
-      "url": "https://doc.qt.io/qtwebengine/qtwebengine-3rdparty-vscode-web-custom-data.html"
+      "url": "https://doc.qt.io/qtwebengine/qtwebengine-3rdparty-vscode-web-custom-data.html",
+      "official_title": "@vscode/web-custom-data | Qt WebEngine 6.140.1"
     },
     {
-      "path": "licenses/qt/qtwebengine-3rdparty/qtwebengine-3rdparty-vulkan-api-headers.html",
+      "path": "licenses/qt/qte3p/qte3p-vulkan-api-headers.html",
+      "original_path": "licenses/qt/qtwebengine-3rdparty/qtwebengine-3rdparty-vulkan-api-headers.html",
+      "original_filename": "qtwebengine-3rdparty-vulkan-api-headers.html",
       "bytes": 28014,
       "sha256": "0c0bfa3e85bc3d0b171f4b1fa079b0238bfba64ea0f8dfad79a1214b9a77f2ff",
       "origin": "official Qt online documentation snapshot for each third-party entry linked by the index; title reports Qt WebEngine 6.140.1",
-      "url": "https://doc.qt.io/qtwebengine/qtwebengine-3rdparty-vulkan-api-headers.html"
+      "url": "https://doc.qt.io/qtwebengine/qtwebengine-3rdparty-vulkan-api-headers.html",
+      "official_title": "Vulkan API headers | Qt WebEngine 6.140.1"
     },
     {
-      "path": "licenses/qt/qtwebengine-3rdparty/qtwebengine-3rdparty-vulkan-loader-components.html",
+      "path": "licenses/qt/qte3p/qte3p-vulkan-loader-components.html",
+      "original_path": "licenses/qt/qtwebengine-3rdparty/qtwebengine-3rdparty-vulkan-loader-components.html",
+      "original_filename": "qtwebengine-3rdparty-vulkan-loader-components.html",
       "bytes": 28878,
       "sha256": "b489523ba52199ebdd3ad6c8300555fe63f13f0b0cb493fa5964df555376b1ac",
       "origin": "official Qt online documentation snapshot for each third-party entry linked by the index; title reports Qt WebEngine 6.140.1",
-      "url": "https://doc.qt.io/qtwebengine/qtwebengine-3rdparty-vulkan-loader-components.html"
+      "url": "https://doc.qt.io/qtwebengine/qtwebengine-3rdparty-vulkan-loader-components.html",
+      "official_title": "Vulkan Loader Components | Qt WebEngine 6.140.1"
     },
     {
-      "path": "licenses/qt/qtwebengine-3rdparty/qtwebengine-3rdparty-vulkanmemoryallocator.html",
+      "path": "licenses/qt/qte3p/qte3p-vulkanmemoryallocator.html",
+      "original_path": "licenses/qt/qtwebengine-3rdparty/qtwebengine-3rdparty-vulkanmemoryallocator.html",
+      "original_filename": "qtwebengine-3rdparty-vulkanmemoryallocator.html",
       "bytes": 17960,
       "sha256": "122d06a5d2e40fc8d79e09fa3d59b5e4dc8605f6ab70853488c485e0ed753d77",
       "origin": "official Qt online documentation snapshot for each third-party entry linked by the index; title reports Qt WebEngine 6.140.1",
-      "url": "https://doc.qt.io/qtwebengine/qtwebengine-3rdparty-vulkanmemoryallocator.html"
+      "url": "https://doc.qt.io/qtwebengine/qtwebengine-3rdparty-vulkanmemoryallocator.html",
+      "official_title": "VulkanMemoryAllocator | Qt WebEngine 6.140.1"
     },
     {
-      "path": "licenses/qt/qtwebengine-3rdparty/qtwebengine-3rdparty-wasmparser.html",
+      "path": "licenses/qt/qte3p/qte3p-wasmparser.html",
+      "original_path": "licenses/qt/qtwebengine-3rdparty/qtwebengine-3rdparty-wasmparser.html",
+      "original_filename": "qtwebengine-3rdparty-wasmparser.html",
       "bytes": 26747,
       "sha256": "b3e010510b8db634ebfd064cfad09f297a15b2a3568e5e87760bdcf693870be5",
       "origin": "official Qt online documentation snapshot for each third-party entry linked by the index; title reports Qt WebEngine 6.140.1",
-      "url": "https://doc.qt.io/qtwebengine/qtwebengine-3rdparty-wasmparser.html"
+      "url": "https://doc.qt.io/qtwebengine/qtwebengine-3rdparty-wasmparser.html",
+      "official_title": "Wasmparser | Qt WebEngine 6.140.1"
     },
     {
-      "path": "licenses/qt/qtwebengine-3rdparty/qtwebengine-3rdparty-web-vitals.html",
+      "path": "licenses/qt/qte3p/qte3p-web-vitals.html",
+      "original_path": "licenses/qt/qtwebengine-3rdparty/qtwebengine-3rdparty-web-vitals.html",
+      "original_filename": "qtwebengine-3rdparty-web-vitals.html",
       "bytes": 27946,
       "sha256": "b019df1e3210057993eafb33594e0898564dc1de00a085bfaa653613bef768c5",
       "origin": "official Qt online documentation snapshot for each third-party entry linked by the index; title reports Qt WebEngine 6.140.1",
-      "url": "https://doc.qt.io/qtwebengine/qtwebengine-3rdparty-web-vitals.html"
+      "url": "https://doc.qt.io/qtwebengine/qtwebengine-3rdparty-web-vitals.html",
+      "official_title": "Web Vitals | Qt WebEngine 6.140.1"
     },
     {
-      "path": "licenses/qt/qtwebengine-3rdparty/qtwebengine-3rdparty-webkit.html",
+      "path": "licenses/qt/qte3p/qte3p-webkit.html",
+      "original_path": "licenses/qt/qtwebengine-3rdparty/qtwebengine-3rdparty-webkit.html",
+      "original_filename": "qtwebengine-3rdparty-webkit.html",
       "bytes": 69033,
       "sha256": "3428de2a0fa6641f2272518634caa15cac796b1500635fe5a9ffe58f7f2363b4",
       "origin": "official Qt online documentation snapshot for each third-party entry linked by the index; title reports Qt WebEngine 6.140.1",
-      "url": "https://doc.qt.io/qtwebengine/qtwebengine-3rdparty-webkit.html"
+      "url": "https://doc.qt.io/qtwebengine/qtwebengine-3rdparty-webkit.html",
+      "official_title": "WebKit | Qt WebEngine 6.140.1"
     },
     {
-      "path": "licenses/qt/qtwebengine-3rdparty/qtwebengine-3rdparty-webm-container-parser-and-writer.html",
+      "path": "licenses/qt/qte3p/qte3p-webm-container-parser-and-writer.html",
+      "original_path": "licenses/qt/qtwebengine-3rdparty/qtwebengine-3rdparty-webm-container-parser-and-writer.html",
+      "original_filename": "qtwebengine-3rdparty-webm-container-parser-and-writer.html",
       "bytes": 18399,
       "sha256": "b8486b35224f2b1080dd9de70b95cbeee43fb9353914ac0ca0948773732c319d",
       "origin": "official Qt online documentation snapshot for each third-party entry linked by the index; title reports Qt WebEngine 6.140.1",
-      "url": "https://doc.qt.io/qtwebengine/qtwebengine-3rdparty-webm-container-parser-and-writer.html"
+      "url": "https://doc.qt.io/qtwebengine/qtwebengine-3rdparty-webm-container-parser-and-writer.html",
+      "official_title": "WebM container parser and writer. | Qt WebEngine 6.140.1"
     },
     {
-      "path": "licenses/qt/qtwebengine-3rdparty/qtwebengine-3rdparty-webp-image-encoder-decoder.html",
+      "path": "licenses/qt/qte3p/qte3p-webp-image-encoder-decoder.html",
+      "original_path": "licenses/qt/qtwebengine-3rdparty/qtwebengine-3rdparty-webp-image-encoder-decoder.html",
+      "original_filename": "qtwebengine-3rdparty-webp-image-encoder-decoder.html",
       "bytes": 18358,
       "sha256": "1bcce9d86305c2be66b707946512811ea229ac6114ae055a09f52364c2d22fd7",
       "origin": "official Qt online documentation snapshot for each third-party entry linked by the index; title reports Qt WebEngine 6.140.1",
-      "url": "https://doc.qt.io/qtwebengine/qtwebengine-3rdparty-webp-image-encoder-decoder.html"
+      "url": "https://doc.qt.io/qtwebengine/qtwebengine-3rdparty-webp-image-encoder-decoder.html",
+      "official_title": "WebP image encoder/decoder | Qt WebEngine 6.140.1"
     },
     {
-      "path": "licenses/qt/qtwebengine-3rdparty/qtwebengine-3rdparty-webrtc.html",
+      "path": "licenses/qt/qte3p/qte3p-webrtc.html",
+      "original_path": "licenses/qt/qtwebengine-3rdparty/qtwebengine-3rdparty-webrtc.html",
+      "original_filename": "qtwebengine-3rdparty-webrtc.html",
       "bytes": 18220,
       "sha256": "cb828883ceb7f1eba1cbf599e4ba1d6f4704f09900a76e30ed7d1ff7ee22b802",
       "origin": "official Qt online documentation snapshot for each third-party entry linked by the index; title reports Qt WebEngine 6.140.1",
-      "url": "https://doc.qt.io/qtwebengine/qtwebengine-3rdparty-webrtc.html"
+      "url": "https://doc.qt.io/qtwebengine/qtwebengine-3rdparty-webrtc.html",
+      "official_title": "WebRTC | Qt WebEngine 6.140.1"
     },
     {
-      "path": "licenses/qt/qtwebengine-3rdparty/qtwebengine-3rdparty-wicked-good-xpath.html",
+      "path": "licenses/qt/qte3p/qte3p-wicked-good-xpath.html",
+      "original_path": "licenses/qt/qtwebengine-3rdparty/qtwebengine-3rdparty-wicked-good-xpath.html",
+      "original_filename": "qtwebengine-3rdparty-wicked-good-xpath.html",
       "bytes": 17924,
       "sha256": "9c097ebc741686049ed70d0fdb44538474c48214c03fc29f2e737c9eb482cb05",
       "origin": "official Qt online documentation snapshot for each third-party entry linked by the index; title reports Qt WebEngine 6.140.1",
-      "url": "https://doc.qt.io/qtwebengine/qtwebengine-3rdparty-wicked-good-xpath.html"
+      "url": "https://doc.qt.io/qtwebengine/qtwebengine-3rdparty-wicked-good-xpath.html",
+      "official_title": "Wicked Good XPath | Qt WebEngine 6.140.1"
     },
     {
-      "path": "licenses/qt/qtwebengine-3rdparty/qtwebengine-3rdparty-woff2.html",
+      "path": "licenses/qt/qte3p/qte3p-woff2.html",
+      "original_path": "licenses/qt/qtwebengine-3rdparty/qtwebengine-3rdparty-woff2.html",
+      "original_filename": "qtwebengine-3rdparty-woff2.html",
       "bytes": 17802,
       "sha256": "6a927f58607378827aac80fc49616c5f4482e987ebd2472d3733d137a2a8f162",
       "origin": "official Qt online documentation snapshot for each third-party entry linked by the index; title reports Qt WebEngine 6.140.1",
-      "url": "https://doc.qt.io/qtwebengine/qtwebengine-3rdparty-woff2.html"
+      "url": "https://doc.qt.io/qtwebengine/qtwebengine-3rdparty-woff2.html",
+      "official_title": "woff2 | Qt WebEngine 6.140.1"
     },
     {
-      "path": "licenses/qt/qtwebengine-3rdparty/qtwebengine-3rdparty-wuffs-wrangling-untrusted-file-formats-safely.html",
+      "path": "licenses/qt/qte3p/qte3p-wuffs-wrangling-untrusted-file-formats-safely.html",
+      "original_path": "licenses/qt/qtwebengine-3rdparty/qtwebengine-3rdparty-wuffs-wrangling-untrusted-file-formats-safely.html",
+      "original_filename": "qtwebengine-3rdparty-wuffs-wrangling-untrusted-file-formats-safely.html",
       "bytes": 28188,
       "sha256": "16d1ce02c22cd96e9a116d0b7da8efc6bfb5e5c491277ace334c0858bb89dd38",
       "origin": "official Qt online documentation snapshot for each third-party entry linked by the index; title reports Qt WebEngine 6.140.1",
-      "url": "https://doc.qt.io/qtwebengine/qtwebengine-3rdparty-wuffs-wrangling-untrusted-file-formats-safely.html"
+      "url": "https://doc.qt.io/qtwebengine/qtwebengine-3rdparty-wuffs-wrangling-untrusted-file-formats-safely.html",
+      "official_title": "Wuffs (Wrangling Untrusted File Formats Safely) | Qt WebEngine 6.140.1"
     },
     {
-      "path": "licenses/qt/qtwebengine-3rdparty/qtwebengine-3rdparty-xdg-user-dirs.html",
+      "path": "licenses/qt/qte3p/qte3p-xdg-user-dirs.html",
+      "original_path": "licenses/qt/qtwebengine-3rdparty/qtwebengine-3rdparty-xdg-user-dirs.html",
+      "original_filename": "qtwebengine-3rdparty-xdg-user-dirs.html",
       "bytes": 17858,
       "sha256": "ec376b3de2721bda1d6331c392d7f1192e717b806cb7b85c6e69cd2e4a7a36d3",
       "origin": "official Qt online documentation snapshot for each third-party entry linked by the index; title reports Qt WebEngine 6.140.1",
-      "url": "https://doc.qt.io/qtwebengine/qtwebengine-3rdparty-xdg-user-dirs.html"
+      "url": "https://doc.qt.io/qtwebengine/qtwebengine-3rdparty-xdg-user-dirs.html",
+      "official_title": "xdg-user-dirs | Qt WebEngine 6.140.1"
     },
     {
-      "path": "licenses/qt/qtwebengine-3rdparty/qtwebengine-3rdparty-zlib.html",
+      "path": "licenses/qt/qte3p/qte3p-zlib.html",
+      "original_path": "licenses/qt/qtwebengine-3rdparty/qtwebengine-3rdparty-zlib.html",
+      "original_filename": "qtwebengine-3rdparty-zlib.html",
       "bytes": 17603,
       "sha256": "c8fbcd1ae2295a4c73a48bc921f610d716ded4ea601f2b9aaf229ded21cc57c9",
       "origin": "official Qt online documentation snapshot for each third-party entry linked by the index; title reports Qt WebEngine 6.140.1",
-      "url": "https://doc.qt.io/qtwebengine/qtwebengine-3rdparty-zlib.html"
+      "url": "https://doc.qt.io/qtwebengine/qtwebengine-3rdparty-zlib.html",
+      "official_title": "zlib | Qt WebEngine 6.140.1"
     },
     {
-      "path": "licenses/qt/qtwebengine-3rdparty/qtwebengine-3rdparty-zod.html",
+      "path": "licenses/qt/qte3p/qte3p-zod.html",
+      "original_path": "licenses/qt/qtwebengine-3rdparty/qtwebengine-3rdparty-zod.html",
+      "original_filename": "qtwebengine-3rdparty-zod.html",
       "bytes": 17765,
       "sha256": "f726ad9169ea70f39ff87a6c0ed0839963137093b277e2e781c28a2139c78893",
       "origin": "official Qt online documentation snapshot for each third-party entry linked by the index; title reports Qt WebEngine 6.140.1",
-      "url": "https://doc.qt.io/qtwebengine/qtwebengine-3rdparty-zod.html"
+      "url": "https://doc.qt.io/qtwebengine/qtwebengine-3rdparty-zod.html",
+      "official_title": "zod | Qt WebEngine 6.140.1"
     },
     {
-      "path": "licenses/qt/qtwebengine-3rdparty/qtwebengine-3rdparty-zstandard.html",
+      "path": "licenses/qt/qte3p/qte3p-zstandard.html",
+      "original_path": "licenses/qt/qtwebengine-3rdparty/qtwebengine-3rdparty-zstandard.html",
+      "original_filename": "qtwebengine-3rdparty-zstandard.html",
       "bytes": 18296,
       "sha256": "3b2d4225d5bc4af13ba5741d081222934bcf33e6ff19d5e3b6432dbf43293a02",
       "origin": "official Qt online documentation snapshot for each third-party entry linked by the index; title reports Qt WebEngine 6.140.1",
-      "url": "https://doc.qt.io/qtwebengine/qtwebengine-3rdparty-zstandard.html"
+      "url": "https://doc.qt.io/qtwebengine/qtwebengine-3rdparty-zstandard.html",
+      "official_title": "Zstandard | Qt WebEngine 6.140.1"
     },
     {
       "path": "licenses/vendor/ViGEmBus-v1.17.333.0-LICENSE.txt",
@@ -2029,8 +2562,9 @@
       "severity": "high",
       "summary": "Chromium/V8/ICU and many other components inside QtWebEngine are not exhaustively verified. Official Qt WebEngine online docs snapshot lists 126 linked third-party entries with license texts; docs title is 6.140.1 while installed Qt6WebEngineCore.dll PE FileVersion reports 6.140.0.0 and wheel is 6.12.1.140. Patch-level correspondence is not proven. The PySide6_WebEngine 6.12.1.140 version is unchanged in the clean env, but whether the final package keeps the same WebEngine files must be rechecked from the final manifest.",
       "evidence": [
-        "licenses/qt/qtwebengine-3rdparty-index.html",
-        "licenses/qt/qtwebengine-3rdparty/",
+        "licenses/qt/qtwebengine-3rdparty-index.html (official index snapshot preserved byte-for-byte; its relative hrefs retain the original upstream qtwebengine-3rdparty-*.html filenames)",
+        "licenses/qt/qte3p/",
+        "licenses/qt/qte3p/INDEX.md (locally authored navigation index; not official Qt text)",
         "later clean-env metadata: PySide6_WebEngine 6.12.1.140 present in deps/venv-clean"
       ],
       "action": "Counsel/Qt maintainers confirm version mapping and whether generated Chromium notices must be supplied in a particular form. Also collect notices for non-WebEngine Qt third-party code and plugins."
@@ -2130,7 +2664,7 @@
       "action": "Do not describe these as licensed open-source assets or as officially authorized. Rights holder permission/licensing review and removal process needed separately; see docs/CREDITS.md."
     }
   ],
-  "notice_revision_utc": "2026-12-26T15:09:18Z",
+  "notice_revision_utc": "2026-12-26T16:12:34Z",
   "continuation_review": {
     "status": "Read-only continuation after an interrupted prior round; reviewed_snapshot, inventory_method, counts, pip_components, other_bundled_software and license_texts below remain the prior integration-final/isolated-build sample inventory.",
     "scope_warning": "Nothing in this manifest asserts the contents or license coverage of the final integrated release package. The clean environment and a later clean validation build are known to differ from the archived reference sample.",
