@@ -49,7 +49,7 @@ from PySide6.QtCore import QObject, QTimer, Signal, Slot
 from sc import i18n
 from gui import web_daily_plan as dp
 
-APP_VERSION = "v0.2 Beta"
+APP_VERSION = "v1.0.0"
 
 LOG_RING_MAX = 500
 LOG_BATCH_MAX = 100

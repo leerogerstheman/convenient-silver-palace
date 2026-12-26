@@ -1,5 +1,5 @@
 # -*- mode: python ; coding: utf-8 -*-
-"""PyInstaller packaging for Convenient Silver Palace (CSP) v0.1 Beta.
+"""PyInstaller packaging for Convenient Silver Palace (CSP) v1.0.0.
 
 Usage (project root):
   python -m PyInstaller --noconfirm --clean ConvenientSilverPalace.spec
@@ -18,7 +18,43 @@ from PyInstaller.utils.hooks import collect_all
 ROOT = os.path.abspath(SPECPATH)
 DATAS_ROOT = os.environ.get("SP_EXE_DATAROOT") or ROOT   # tests may point elsewhere
 CONSOLE = os.environ.get("SP_EXE_CONSOLE", "0") == "1"
-ADMIN = os.environ.get("SP_EXE_ADMIN", "0") == "1"
+# Match the game's elevated token for real input.  Set SP_EXE_ADMIN=0 only for
+# non-elevated automated tests of a separate test build.
+ADMIN = os.environ.get("SP_EXE_ADMIN", "1") != "0"
+
+
+def _release_vendor_datas(root):
+    """Ship only the vendor files the frozen app needs at runtime.
+
+    The source tree keeps the complete upstream reference copies, but a public
+    release has no reason to redistribute vgamepad's setup/test files or the
+    ViGEmBus MSI installers (CSP never invokes its installer), nor the ok-sp
+    tests, docs and Python modules that are not loaded by tasks.combat_oksp.
+    The five ok-sp model files and the vgamepad runtime DLLs remain included.
+    """
+    out = []
+    vg = os.path.join(root, "vendor", "vgamepad-0.2.0")
+    for dirpath, dirnames, filenames in os.walk(vg):
+        rel_dir = os.path.relpath(dirpath, vg).replace("\\", "/")
+        if rel_dir == ".":
+            dirnames[:] = [d for d in dirnames if d == "vgamepad"]
+            filenames = [f for f in filenames if f == "LICENSE"]
+        if rel_dir.startswith("vgamepad/win/vigem/install"):
+            dirnames[:] = []
+            filenames = []
+        for name in sorted(filenames):
+            dest = ("vendor/vgamepad-0.2.0" if rel_dir == "."
+                    else "vendor/vgamepad-0.2.0/" + rel_dir)
+            out.append((os.path.join(dirpath, name), dest))
+    oksp = os.path.join(root, "vendor", "oksp_ref")
+    for name in ("combat_hud.npz", "simple_hud.npz", "tutorial_hud.npz",
+                 "combat_model.json", "red_model.json"):
+        src = os.path.join(oksp, name)
+        if not os.path.isfile(src):
+            raise FileNotFoundError("missing OK-SP runtime model: " + src)
+        out.append((src, "vendor/oksp_ref"))
+    return out
+
 
 datas = [
     # Add data files explicitly so a developer's personal gacha archive never
@@ -28,7 +64,6 @@ datas = [
     (os.path.join(DATAS_ROOT, "data", "gacha_icons.json"), "data"),
     (os.path.join(DATAS_ROOT, "data", "fight_strategy.txt"), "data"),
     (os.path.join(DATAS_ROOT, "templates"), "templates"),
-    (os.path.join(DATAS_ROOT, "vendor"), "vendor"),
     (os.path.join(DATAS_ROOT, "gui", "assets"), os.path.join("gui", "assets")),
     # Third-party notices and the archived licence texts/verification manifest
     # shipped with the release.  Read-only reference material; no developer
@@ -76,6 +111,7 @@ datas = [
     (os.path.join(DATAS_ROOT, "web", "settings_bridge.js"), "web"),
     (os.path.join(DATAS_ROOT, "routes"), "routes"),
 ]
+datas += _release_vendor_datas(DATAS_ROOT)
 binaries = []
 hiddenimports = ["psutil", "PIL.Image", "gui.web_bridge"]
 # Optional Qt WebEngine local HTML front end (pyinstaller hooks collect

@@ -1,217 +1,155 @@
-# Convenient Silver Palace (CSP)
+<div align="center">
 
-**PC 版《白银之城》的每日任务与采集助手 · v0.2 Beta（开发中）**
+<img alt="Convenient Silver Palace logo" src="./gui/assets/app_256.png" width="148" />
 
-**第一次使用？** 先读 [零基础新手教程](docs/GETTING_STARTED.md)，按检查清单完成一次只读试跑；再按 [配置指导](docs/CONFIGURATION.md) 分辨安全默认、选填项与高风险操作。本页以下为功能与开发状态参考。
+# Convenient Silver Palace
 
-CSP 把每天重复的操作整理成可勾选的流程：启动游戏 → 自动日常（刷取体力 / 红藤秘弈 / 咖啡工坊）→ 送礼 → 奖励领取（地产 + F2 城中漫游）→ 希尔伯特旅馆 → 结束（关闭游戏/脚本可选）。每一步完成后都会对比「预期 / 实际」，不符或失败会在状态栏中标红。另有采集路线、抽卡记录、独立任务、日志和设置页面。界面支持 **简体中文 / English**。
+**《白银之城》PC 端每日任务与采集助手 · v1.0.0**
 
-> **重要提示（请先读完再用）**
-> - CSP 是第三方爱好者工具，**与游戏官方无关**，不是 Elementa、乐元素或任何官方的产品。
-> - **游戏内「游戏公告 → 公平运营声明」明确禁止第三方辅助工具、自动挂机、模拟操作等行为。CSP 属于第三方自动化工具；使用它可能导致账号被限制或封禁。** 请遵守游戏规则；不建议在珍惜的账号上使用，是否使用及后果由你自行承担。
-> - PC 版《白银之城》带有 **AntiCheatExpert (ACE)** 反作弊并以管理员权限运行；CSP 不会绕过反作弊、修改游戏文件或数据，也不会提供防封保证。
-> - CSP **不会**购买、充值、分解、兑换或出售游戏物品，也不点击旅馆的住宿激励兑换等资源消耗入口。它只是模拟键盘鼠标完成你已经熟悉的日常操作。
-> - 使用前请阅读本文的「v0.2 开发中验证状态」「常见问题」和 [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md)。
+[![GitHub Release](https://img.shields.io/github/v/release/leerogerstheman/convenient-silver-palace?label=release&style=flat-square)](https://github.com/leerogerstheman/convenient-silver-palace/releases/latest)
+[![Downloads](https://img.shields.io/github/downloads/leerogerstheman/convenient-silver-palace/total?label=downloads&style=flat-square)](https://github.com/leerogerstheman/convenient-silver-palace/releases)
+[![Platform](https://img.shields.io/badge/platform-Windows%2011%20x64-3776AB?style=flat-square)](https://github.com/leerogerstheman/convenient-silver-palace/releases/latest)
+[![Python](https://img.shields.io/badge/Python-3.12%20%C2%B7%20PySide6-3776AB?style=flat-square&logo=python&logoColor=white)](https://www.python.org/)
+[![Stars](https://img.shields.io/github/stars/leerogerstheman/convenient-silver-palace?style=flat-square)](https://github.com/leerogerstheman/convenient-silver-palace/stargazers)
 
-`v0.2 Beta（开发中）`　·　`Windows 10 / 11 64-bit`　·　`简体中文 / English`
+[**下载最新版**](https://github.com/leerogerstheman/convenient-silver-palace/releases/latest) · [新手教程](./docs/GETTING_STARTED.md) · [配置指南](./docs/CONFIGURATION.md) · [使用手册](./docs/USER_GUIDE.md) · [更新日志](./docs/CHANGELOG.md)
 
----
+</div>
 
-## 下载与启动
-
-- 最新本地构建：**`CSP-v0.2-beta-win64.zip`**（与 `ConvenientSilverPalace.exe` 同一目录；发布页附件可能仍是 v0.1，见下文验证状态）。
-- 解压到任意文件夹（**保留整个 `ConvenientSilverPalace` 文件夹**，不要只复制 exe）。
-- 先启动游戏并登录到游戏世界，再双击 `ConvenientSilverPalace.exe`，Windows 弹出 UAC 时点「是」。
-- 首次启动后，先点「概览 → 环境自检」，确认助手能看见游戏画面，再开始实际任务。
-- 源码运行见 [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md)。
+> [!WARNING]
+> **先读风险再使用。** CSP 是非官方爱好者工具，与 Elementa、乐元素及相关权利人没有隶属、合作或背书关系。游戏内公平运营声明禁止第三方辅助工具、自动挂机、模拟操作；使用 CSP 可能导致账号被限制或封禁。**不要在有价值的账号上使用。**
+>
+> CSP 只做屏幕识别与普通键鼠/手柄模拟，不读写游戏内存、不修改客户端或数据、不绕过 ACE 反作弊，也不提供防封保证。它不会购买、充值、分解、兑换或出售任何游戏物品。下载即表示你理解并自行承担账号、数据与设备风险。
 
 ---
 
-## 界面导航（六页）
+## 立即下载
 
-| 页面 | 用途 |
+从 **[GitHub Releases](https://github.com/leerogerstheman/convenient-silver-palace/releases/latest)** 下载 **`CSP-v1.0.0-win64.zip`** 和同名 `.sha256`，核对后解压到不含中文的路径（例如 `D:\CSP`）。
+
+| 项目 | 说明 |
 |---|---|
-| **概览** | 游戏窗口 / 画面 / 权限 / 上次运行；实时预览；快捷操作（启动游戏、开始每日任务、干跑、环境自检、停止）；当前任务进度条与状态摘要。 |
-| **每日任务** | 勾选新每日流程（见下），查看运行状态表（步骤 / 状态 / 预期 / 实际），全选/清空、干跑、定时。 |
-| **抽卡记录** | 破幕记录：从游戏读取（OCR）、与旧存档对比识别本次新增，按同池同秒的条数推断单抽/十连（记录约 1 小时延迟，不判断是否首次获得）；5 个卡池页签，全部卡池时出金/高星/明细按池分段，出金带日期、各池独立统计，时间可选近 180 天（默认）或至今（完整本地历史），高星图标，导出/导入 JSON/CSV；布局参考 Starward。 |
-| **独立任务** | 采集材料路线（勾选运行，逐条显示预期/实际拾取个数）；单项执行（刷体力、红藤、咖啡、送礼、地产、城中漫游、旅馆一次）；其他工具（回世界、回主菜单、截图、OCR、录制/回放、地图传送）。 |
-| **日志** | 实时日志；按级别筛选、自动滚动、清空、打开日志目录、导出日志。 |
-| **设置** | 界面语言（重启生效）、运行时自动最小化、预览刷新间隔、游戏启动器路径与附加启动参数、截图自动清理、UID/延迟隐私遮挡、路径说明。 |
+| 发布格式 | Windows 11 x64，PyInstaller one-folder 完整离线包；不需要另装 Python、pip 或运行库 |
+| 解压要求 | **保留整个 `ConvenientSilverPalace` 文件夹**，不要只复制其中的 exe |
+| 运行方式 | 先启动游戏并登录到游戏世界 → 右键 `ConvenientSilverPalace.exe` →「以管理员身份运行」→ UAC 选「是」 |
+| 游戏窗口 | 使用窗口化，推荐 16:9、不低于 1538×870；不要最小化或切独占全屏。当前版本以系统前台真实键鼠输入为主 |
+| 语言 | 简体中文 / English（设置 → 界面语言，重启生效） |
+| 首次启动 | 不会凭空生成配置；首次保存设置或切换主题后才写入运行目录 |
 
-快捷键：`F5` 开始每日任务、`F6` 干跑（只读）、`F8` 全局停止当前任务。
-
-中文界面（v0.2 开发中）：
-
-![概览](docs/images/ui_overview_v02.png)
-
-![每日任务](docs/images/ui_daily_v02.png)
+> [!CAUTION]
+> **任务运行时会接管你的鼠标和键盘，并把游戏窗口切到前台。** 当前版本没有实现可靠的全后台运行，也没有数字签名。运行任务期间请不要操作电脑、切换窗口或锁屏；可以先打开「设置 → 执行任务时自动最小化窗口」。任务结束后助手会恢复自己的窗口。
+>
+> 「环境自检」「干跑 F6」可帮助先检查识别与权限，但它们仍属于自动化脚本，**不是挂机保险**。首次使用请按[零基础新手教程](./docs/GETTING_STARTED.md)用不会消耗资源的选项试跑。
 
 ---
 
-## 每日任务
+## 界面预览
 
-流程固定为：**启动游戏 → 自动日常 → 送礼 → 奖励领取 → 希尔伯特旅馆 → 结束**。
-每个阶段的父勾选框控制该阶段，子项可单独勾选；**没有勾选的不会执行**。勾选与参数保存到 `config.json`，下次打开保留。
+<p align="center">
+  <img src="./docs/images/v1/overview_light.png" alt="CSP v1.0.0 概览 · 白天主题" width="72%" />
+  &nbsp;
+  <img src="./docs/images/v1/daily_dark.png" alt="CSP v1.0.0 每日任务 · 黑夜主题" width="24%" />
+</p>
 
-| 阶段 | 子项 / 参数 | 说明 |
+六页界面统一使用 Qt 原生外框 + 本地 HTML 页面：**概览 / 每日任务 / 抽卡记录 / 独立任务 / 日志 / 设置**。白天、黑夜主题同时覆盖外框与页面，并即时写入配置。所有页面资源均从安装包本地读取，不加载远程网页。
+
+---
+
+## 能做什么
+
+| 模块 | 能力 | v1.0.0 验证口径 |
 |---|---|---|
-| ① 启动游戏 | — | 游戏已在世界则跳过；否则运行启动/登录流程并等待进入世界。 |
-| ② 自动日常 | **刷取体力**：多副本计划（分类 / 副本 / 阶数 / 领奖档 30 或 60 / 固定次数或按精力自动 / 顺序与失败策略） | 计划按表格顺序逐条执行，可跨分类；固定次数先占预算，自动次数按当前精力计算（轮数为上限，扣除保留精力，余数保留；读不到精力时自动条目按 0 次处理）。每轮领奖扣 30 精力（双倍 60）；战斗设置**默认不调整**，沿用游戏当前设置。旧版单副本配置自动迁移为一条固定计划。 |
-| | **红藤秘弈**：角色（6 选 1）、领奖次数 0–10 | 自动打一局（约 10–15 分钟）；领奖消耗结算道具数×5 空闲行程；0=只玩不领。2026-12-25 新策略（小丑牌式知情者计分 + 商店优先买知情者）实机一局**竞秘成功**（6/6、30000、消耗 30），空闲行程 266→236；该局跨一次商店续跑。另新增长跑开关 `run_vine(..., keep_playing=True)`（默认关闭）：领奖预算/空闲行程用完后继续「重新挑战」但不再领奖、不扣行程；11:38 起实机连续 9 局 **8 胜 1 负**（前 6 局通关、第 7 局失败、第 8/9 局 12 回合通关）；累计 6 次领奖、扣空闲 245（结算预览 260,000），第 7/8/9 局因空闲不足未领奖仍自动续局，当前空闲 2。期间修复「混沌召唤」描述含“回合开始”、12 回合后「红藤尽头」提示页、以及「内幕交换」教学页正文含“桌边服务”三个误判卡死 bug。**2026-12-26 起支持 6 个角色**（红蔷薇 / 阿芙 / 劳伦 / 边沁 / 尔阁 / 库拉蒂）：在大厅按右箭头循环切到所选角色并核对被动说明，未解锁则停止；阿芙 6 槽、尔阁 4 槽 + 10 张重叠手牌、劳伦不买人物牌知情者、库拉蒂只买月/羽毛向、边沁优先保留弃牌换线索。仍不用火漆、不自动刷新。角色识别/切换已大厅实机通过（2026-12-26 02:17–02:20，游戏 1.0.1.21；6 角色全部已解锁，切阿芙并切回红蔷薇、退出回大世界，见 [docs/RESEARCH_VINE.md](docs/RESEARCH_VINE.md) §0.3）；各角色对局内策略与尔阁 10 张手牌仍待实机。 |
-| | **咖啡工坊**：领奖次数 0–10 | 自动完成一局日常营业（约 3–5 分钟）；领奖消耗按结算页显示。2026-12-25 实机第 7 关 42 单/20,000/消耗 20 成功。可选指定关卡 1–7（默认沿用大厅当前关）。 |
-| ③ 送礼 | 礼物偏好：最低默契（默认 ≤400）/ 优先指定 / 只送指定 | 今日待办有送礼任务时送 1 次，角色走「同谋」上次查看的档案；今日已完成或无任务会跳过，不重复送。 |
-| ④ 奖励领取 | **地产收益 + 协助** | ESC → 地产：有「当前可领取」时用手柄 Y（并用鼠标点徽标兜底）领取定时收益；右上圆形 X 2/2 打开协助总览，已完成才按 A 领取，倒计时中弹出「召回将中止协助、无法获得奖励」时立即 B 取消，绝不提前召回。 |
-| | **城中漫游（F2）** | F2 → 待办事项 → 城中漫游，领取已完成任务与 20/40/60/80/100 活跃档位礼包；只点领取，不点前往。 |
-| ⑤ 希尔伯特旅馆 | 层级（摩登时代 / 窃语与秘辛 / 辉煌岁月）、难度 I–IV、每次房间数 1–12、次数 1–5 | 见下文。 |
-| ⑥ 结束 | **关闭游戏**、**关闭脚本（CSP）** | 收尾动作，可单独选、同时选或都不选；先关游戏再关脚本。 |
+| **每日一条龙** | 按顺序执行已勾选阶段：启动游戏 → 自动日常 → 送礼 → 地产/城中漫游奖励 → 希尔伯特旅馆 → 可选的关闭游戏/关闭脚本 | 流程、勾选、持久化、干跑与结果表有离线回归；各游戏内子步骤的实机范围见下行 |
+| **刷取体力** | 有序多副本精力计划，可混排分类/副本/阶数/奖励档；固定次数或按当前精力自动，支持保留精力、上限与失败策略 | 单副本日常、领奖与结算核对有实机记录；**多副本计划、自动次数与跨条目切换仅完成离线验证**，实机仍待补 |
+| **红藤秘弈** | 自动打牌、选牌与领奖；6 名角色的独立策略；可设角色、领奖次数、长跑 | 默认策略多局实机；6 角色大厅识别/切换实机；其余角色对局策略与新 10 张手牌布局离线验证 |
+| **咖啡工坊** | 自动营业、制作与领奖，可选关卡 1–7 与次数 | 第 7 关一局 42 单、回到大厅；其余关卡组合未逐项实机 |
+| **送礼 / 地产 / 城中漫游** | 按偏好送礼；地产定时收益与协助安全确认；领取已完成任务与活跃档礼包 | 各项有实机操作记录；游戏更新后仍可能变化，请观察结果表 |
+| **希尔伯特旅馆** | 三层级多选、自动难度、自动组队、12 间周期、周积分核对与满 3000 即停 | 难度 I、II 完整 12/12 通关实机；自动组队/竞赛房间与难度门禁实机到登记前。**难度 III/IV 的「自选奖励/自选启示」未自动化；新协战键与部分角色阵容未完成整局实机** |
+| **抽卡记录** | 从游戏画面 OCR 读取破幕记录，识别相对旧档的新增，按卡池/时间筛选统计，导入导出 JSON/CSV | 曾有 247 行 OCR、新增 55 条（46 单抽、1 十连）实机；部分池翻页末页仍可能需重试 |
+| **独立任务与工具** | 刷体力一次、红藤/咖啡一局、送礼、地产、城中漫游、旅馆一次；回世界、截图、OCR、录制回放、传送 | 单项调用与界面离线回归；地图传送依赖 OCR 与当前语言/画面 |
+| **采集路线** | 内置金枝槲寄生·桥前区路线；逐点显示预期/实际拾取 | **实验性，尚不能作为稳定采集功能宣传**：两轮实机多次到达候选点但新增拾取为 0；其他采集物尚未形成可用路线 |
+| **日志与设置** | 实时日志、警告/错误计数、打开日志目录；语言、主题、自动最小化、预览间隔、隐私遮挡 | 真实打包窗口与整窗主题回归通过 |
 
-### 多副本精力计划（刷取体力）
+快捷键：`F5` 开始每日任务 · `F6` 干跑分析（不点击） · `F8` 全局停止 · F9 结束录制。
 
-- 计划是一个有序列表（顺序 = 优先级）；在表格中选中一行，用上方「分类 / 副本 / 阶数 / 轮数 / 领奖 / 次数」控件改参数；「＋ 添加条目」按当前参数复制一条，「删除选中」（至少留 1 条）、「上移 / 下移」调整顺序。可跨分类混排。
-- 每条目的次数规则：「固定次数」按「轮数」执行；「按精力自动」用 F2 历练页读到的当前精力计算可刷轮数，「轮数」是上限（1–8），并先扣除「保留精力」、按单倍 30 / 双倍 60 的成本整除（余数留在账户，不溢出也不借支）。
-- 预算分配：固定次数条目先占用预算，自动条目只使用满足全部固定条目之后的剩余额度；多个自动条目按顺序先到先得。显示精力超过上限 240 时只按 240 计算（保守）。
-- 停止/跳过语义：每个策略可选「停止整个计划」或「跳过该条目」。精确语义：精力不足（含按自动算出 0 次、固定次数不足以整条完成时）不开始该条；执行中逐轮再读精力，不足则停在该条；战斗未正常结束、领奖失败或回不到世界时按失败策略处理（默认停止整个计划，避免继续白耗）。自动模式在**读不到精力**时按 0 次处理（安全回退），固定模式保留旧的保守行为（面板与逐轮仍有守卫）。
-- 每轮战斗结束立刻领奖；结算页「消耗：N」用于核对实际消耗。旧配置只有 `daily.stamina`（kind/stage/runs/cost）时，首次 `load()` 自动迁移为一条固定次数计划并继续兼容旧字段。
-- 计划摘要显示条目数、固定/自动条数、固定预计消耗与保留精力；每次执行的预计/实际、逐条结果、跳过/失败原因都写入状态表与每日报告。
-
-### 结果核对与状态显示
-
-- 运行状态表每行 = 步骤 / 状态 / 预期 / 实际（说明）；颜色：**绿=完成，灰=跳过，黄=注意，红=与预期不符/失败**。
-- 底部状态栏显示当前步骤与进度（如「正在执行：希尔伯特旅馆（5/8）」）。
-- 核对内容：
-  - 刷取体力：战斗与领奖次数应等于计划轮数（固定次数 + 运行时自动算出的次数），结算页「消耗：N」应等于计划预计消耗；计划里因不足/失败被 skip 的条目记黄色注意，停止整个计划的短缺/失败记红。原始精力读数仅作参考，自然恢复不会造成误报。
-  - 红藤/咖啡：`done`、领奖次数达到预算并回到世界。
-  - 送礼：角色今日可接受次数必须减少。
-  - 地产：有收益时用手柄 Y 领取并核对「当前可领取」消失（出现「mm:ss后可领取」）；协助倒计时中不得点 A 确认召回；已完成才计入领取。无收益记为跳过。
-  - 城中漫游：领取任务次数、活跃档位礼包、活跃度前后值与剩余可领取项。
-  - 希尔伯特旅馆：开始与结束后读取 F2 旅馆页「每周积分 X/3000」，结算后应增加或已达 3000 上限。
-  - 采集路线：逐条比较预期拾取与实际拾取个数，短缺标红。
-- 每次运行写出 `logs/daily_YYYYmmdd_HHMMSS.md` 与 `.json` 报告。
+> [!IMPORTANT]
+> **默认并不是保守只读。** 每日任务页默认已勾选若干真实动作，包括战斗、领奖和移动。第一次使用请先读教程，点「清空」后只勾选一个你了解的免费步骤；见 [新手教程](./docs/GETTING_STARTED.md) 与 [配置指导](./docs/CONFIGURATION.md)。
 
 ---
 
-## 希尔伯特旅馆（2026-12-26 更新）
+## 三步开始
 
-- **入口**：F2 → 待办事项 → 「希尔伯特旅馆」页签（显示 每周积分 X/3000）→ 点旅馆卡片 → 门口 `F` → 大厅；也可从大厅/层级页反复进出。
-- **大厅（开始页面）**：左侧会员特权、每周报酬、Lv、积分兑换；**右下角是三个层级**——摩登时代 / 窃语与秘辛 / 辉煌岁月。它们是三个不同的关卡组，不是三个开始按钮。各层级分别解锁难度（12-25 实测：摩登 I/II、窃语 I、辉煌 I/II；**12-26 复测：摩登 III 已解锁，但该档起步按钮变成「自选奖励」**；其余 III/IV 带锁）。
-- **每周功绩表**（12/12 通关时按层级+难度）：摩登时代 I +500 / II **+1,000** / III +1,000；窃语与秘辛 I +500；辉煌岁月 I +200 / II +500；另有消费积分与会员印章。每周上限 3000。首通奖励每个难度一次。
-- **脚本的层级选择（2026-12-26）**：每日任务/独立任务里三个层级可分别勾选或「全选」；难度可选「自动（最高可用）」，点到未解锁档会自动回退。**难度 III/IV 若出现「自选奖励/自选启示」按钮，表示进门要先选两种启示；该流程尚未自动化——自动难度会跳过这一档（当前账号 摩登 III→自动改选 II），手动指定 III/IV 则停止并提示，不静默降级。** 选 2–3 个层级时按期望周功绩排序（当前账号自动难度：摩登 II → 辉煌 II → 窃语 I），**每层固定打满 12 间**，每次结算后读 F2 周积分，**到 3000 即停**；单层仍按「每次房间数/次数」跑。开局周积分已满时默认跳过；取消「周积分满 3000 即停」可继续拿首通/启示。命令行：`python main.py hotel all` 或 `python main.py hotel 1,3 --difficulty 0 --rooms 12`。
-- **层级页**：选难度 → 配置阵容 → 登记入住。已有进行中进度时显示「续订客房 / 终止并结算」；`run_hotel` 会点「续订客房」继续，不会终止。暂停菜单的「保留进度」已实测会保存并退回层级页（约 70 秒），可用于中断后继续。
-- **阵容（2026-12-26 改为自动择优）**：扫描当前 4×4 图鉴页（当前账号 16 人）按名字选位置；名字用白名单校验（只接受角色名/别名/绝技名，拒绝「异常/直伤」等标签）。攻略口径主控 **厄什栗（灰姑娘）**（高频普攻按住即打）或 **侦探**（靠「猎鹿时节」无限技能）；2/3/4 号位优先 **馨西亚二世**（聚怪+全队增伤）+ **考狄莱**（破韧/直伤）+ **尔阁**（无视部分防御增伤）。本账号图鉴里实际已有考狄莱，所以默认应为这套；法索（治疗/减伤）是考狄莱缺位时的补位。选人前会用垃圾桶清空当前队伍再按 1/2/3/4 落位，避免已选角色占位冲突。仍然不要点「推荐搭档」（会给 4 个 Lv.1）。
-- **战斗按键**：简化战斗继续中键锁定 + 按住左键 + 提示化解/闪避 + Q；旅馆新增每 ~0.9s 按 2/3/4 协战奇袭（小怪先 2 聚怪，BOSS 先 3 破韧再 4 增伤），可在界面关闭「协战自动奇袭」。该按键为 12-26 新增、尚待实机验证。每次房间战斗后按主控流派选催化剂/礼宾卡（灰姑娘：发烟硫/火中锻剑；侦探：寒水方/猎鹿时节）。
-- **房间**：待机房走到沙漏旁 `F` 开启战斗 → 自动战斗（主控，简化模式；失败可「重新挑战」）→ 催化剂/礼宾卡/纪念品选择 → 出现「选择一扇门」。门标签实测有 战斗 / 无伤战斗 / 精英战斗 / 首领战斗 / 随机事件 / 补给商店 / 休整；自动化按标签靠近、锁定并进门，并用暂停→脱离卡死处理撞墙/卡位。
-- **补给房与可选门**：第 4、10 层有「恢复生命值」桌（`F`，全队回满，免费）与 NPC 的「购买」交互。自动化**只用回血桌，不购买**。难度 II 第 5 层清完后选门房间会出现「（可选）消耗精力换取奖励 / 住宿激励」入口；`run_hotel` 不把它当战斗门，直接走战斗门继续，**不进入、不消耗精力**；若出现住宿激励说明弹窗只点「确定」关闭。
-- **完整通关（实测）**：2026-12-25 02:11–02:20 续订 11/12 存档 → 清 24 敌房间 → 首领战斗门 → 最终 boss（约 6988 血）→ 退房离店。结算：难度 I 12/12、催化剂 5、礼宾卡 12、纪念品 1、每周报酬 **+500**/会员特权 +50/积分兑换 +100；退出后 F2 复核 **990 → 1490**。
-- **难度 II 完整通关（实测）**：02:43–03:11 新开一局 12 间（约 28 分钟），最终 boss 战约 3 分 25 秒；结算 `退房离店`，F2 复核每周积分 **2390 → 3000**（难度 II 名义 +1,000，达到周上限后本次只入账 +610）。**当周已打满 3000/3000**（03:12 F2 截图 `shots/weekly_final.png`）。
-- **难度 II 第一次尝试的教训（已修）**：02:21–02:42 那局在最终 boss 加载/入场阶段只过了 3.5 秒无战斗 HUD，`AutoFight` 就返回 finished；`run_hotel` 在 18 秒 unknown 后 ESC 结算，拿到 +900（1490→2390）而没打 boss。修复：AutoFight 离战判定等待 3.5→12 秒；`run_hotel` unknown 容忍 18→60 秒。第二次难度 II 全流程 12/12 通过。
-- **结算页**：完整通关会显示「退房离店」；此前旧逻辑会把含「获得礼宾卡 12」的最终页误判为奖励弹窗，现已先识别结算页（`_is_summary`）再处理弹窗。结算是达到计划房间数/最终通关后 `ESC → 退出战斗/交互后结算 → 确认 → 奖励弹窗 → 退房离店 → 退出 → 回世界 → F2 核对`。
-- **已知限制 / 待验证**：住宿激励门位于难度 II 第 5 层后的选门房（本次未进入，实际扣精力/箱内奖励未验证）；补给房 NPC 商品与货币未打开；随机事件选项尚未核对；**难度 III/IV 的「自选奖励/自选启示」未自动化**（自动跳过、手动指定会停止）。自动难度对窃语 II–IV/辉煌 III–IV 的周功绩未实测格只按通用值估计；协战 2/3/4 奇袭按键、真实战斗全流程仍未实机验证。**12-26 02:14–02:36 实机**（不登记入住、不消耗）：F2 轻点偶发被卡顿漏掉，已改为按住 0.3 秒；三层层级自动难度（摩登 II / 窃语 I / 辉煌 II）；档位锁定与「自选奖励」门禁；周积分 3000/3000 时三选一排程的「满上限即跳过」；图鉴 16/16 识别与自动组队落位 **厄什栗 + 馨西亚二世 + 考狄莱 + 尔阁**，均已验证。**02:43 追加**：直接跑 `run_hotel(..., team_mode="auto", cap_stop=False)` 并在「登记入住」前拦截，证实 run_hotel 内部自动扫描、选人并实际经 `configure_team` 落位，未登记、未消耗。详细记录见 [docs/RESEARCH_HOTEL.md](docs/RESEARCH_HOTEL.md)（文首 2026-12-26 节为最新）。
+1. **下载并解压**完整发布包，启动《白银之城》并进入可操作的游戏世界；把游戏设为窗口模式，保持画面不被其它窗口遮挡。
+2. **以管理员身份运行** `ConvenientSilverPalace.exe`。游戏是管理员进程，CSP 发布 exe 也声明 `requireAdministrator`；不匹配权限时 Windows 会拦截模拟输入。
+3. **先读结果再托管**：打开[零基础新手教程](./docs/GETTING_STARTED.md)，按「清空 → 只选免费只读步骤 → 环境自检/干跑 → 核对预期/实际」试跑；确认识别、窗口与语言无误后再选自己的日常组合。运行中不要使用鼠标键盘。
+
+更细的开关、风险、回退、数据位置与隐私遮挡说明见 **[配置指导](./docs/CONFIGURATION.md)**；各功能截图和逐步说明见 **[使用手册](./docs/USER_GUIDE.md)**。
 
 ---
 
-## 独立任务：采集与单项
+## 适合谁，不适合谁
 
-### 采集路线
-
-内置「**金枝槲寄生 · 桥前区**」：跨城区用思维图钉快速移动 → 地图对齐 → 依次走到 3 个花坛节点按 F 拾取。
-- 2026-12-22 / 12-23 / 12-24 复测：3/3 路径点到达，节点未刷新（0/3 拾取），页面按预期 3 / 实际 0 标红。
-- 2026-12-25 又试了两组未采过的点（TP0201→GM0201 最接近 2.8m；TP0501→GM0527 最接近 1.6m），按 F 均无拾取提示，0/1；本账号「获取 3 个采集物」仍 0/3。
-- 同日 09:32–09:44 用新增的“小地图定位 + 每步重标定”走桥前区树篱侧 5 个 GM 点（GM0207/0210/0209/0206/0204）：7/7 路径点到达、**0/5 拾取**（2–5 地图单位内按 F 无提示）。这些点此前未被本账号公开采过，更像在树篱/树冠上层或 2D 坐标不可交互。上午另用 B 站视频帧反向定位小罐螺候选点，走到 (约 3633,3717) 后画面地标相符但 F 无拾取；**未保存任何新路线**。相机跟随会让长路线的 W 世界方向在数步后改变，因此 `RouteRunner` 新增 `fast`（小地图定位，失败回退）和 `recalibrate`（每步重测朝向）可选开关，默认关闭。详见 [docs/RESEARCH_GATHER.md](docs/RESEARCH_GATHER.md) 第 0 节与 [docs/GATHER_ROUTES_STATUS.md](docs/GATHER_ROUTES_STATUS.md)。
-- B 站小罐螺视频评论给出了采集物的**颜色**：**金色=小罐螺、紫色=短效电激核心、绿色=可回收白砂、蓝色=金枝槲寄生**；88s 帧在临河区白色拱门/PHARMACIE 庭院（约 3585,3705）看到金色光点，但 Gucia 数据在该处没有小罐螺节点。直接走进庭院的路线被墙/花坛挡住，需按 BetterGI 方式录制门的走法或补小地图箭头朝向识别。
-- 2026-12-26 下午续查：骑飞马/屋顶等机制不变，小罐螺教程补充「多发金色光、附在墙面/栏杆、长按左键远程采集、完成提示有数秒延迟、可能在不同楼层」；实机到丰草滨河公园 GM0313/0314/0315、福荣 CN0516 旁（1.4 单位）及约30个朝向 F/一次长按左键均无获得提示，**0 拾取、无新预设**。修复地图 OCR 漏读「探索度」与延长 F 后提示等待；详见 [docs/RESEARCH_GATHER.md](docs/RESEARCH_GATHER.md) 0.7、[docs/GATHER_ROUTES_STATUS.md](docs/GATHER_ROUTES_STATUS.md) 与 `F:\bsp\coordination\GATHER_LIVE_REPORT.md`。
-- 其他 3 种采集物（小罐螺 / 可回收白砂 / 短效电激核心）大量节点位于屋顶、屋顶花园、平台或檐口，现有地面路线器无法稳定到达；**没有把未拾取成功的路线写入预设**。B 站视频反查确认白砂聚集点在教堂南区屋顶（RW0103/0104/0105），小罐螺视频点不在 Gucia 403 节点中。策略见 [docs/RESEARCH_GATHER.md](docs/RESEARCH_GATHER.md)。
-
-### 单项执行
-
-刷取体力一次（执行整份多副本精力计划）、红藤秘弈一局、咖啡工坊一局、送礼一次、领取地产收益、城中漫游领取（F2）、希尔伯特旅馆一次。参数与每日任务页共用，结果显示在每日任务页的运行状态表。
-
-### 其他工具
-
-回世界、回主菜单、截图、OCR 识别、录制路线、回放路线（F9 结束录制）、地图传送（输入思维图钉地点名）。
+- **适合**：愿意自己核对每一步、能接受封号风险、在固定电脑上手动发起任务并看着结果表的玩家；需要中文/英文界面、本地记录与自选流程的用户。
+- **不适合**：希望完全后台挂机、一边游戏一边办公/玩游戏、要求无人值守数小时、要求 1280×720 小窗口、要求全自动清空所有玩法、或无法接受第三方工具风险的账号。
+- **当前明确不做 / 未做**：绕过反作弊、读写游戏内存、自动充值/消费、自动抽卡、全称/全后台键鼠、保证任何游戏版本永久可用。
 
 ---
 
-## v0.2 开发中验证状态（2026-12-25）
+## 已知限制与排查
 
-| 项目 | 状态 |
+| 现象或限制 | 说明与处理 |
 |---|---|
-| 六页界面 / 每日流程勾选 / 分派 / 持久化 | 离线 Qt 测试通过（真实控件点击/勾选，不操作游戏） |
-| 结果核对 / 红字标出不符 / 跳过 / 状态栏进度 | 离线测试通过（`test_runner_offline.py`、`test_gui_actions_offline.py`） |
-| 希尔伯特旅馆（12/12 完整通关 + 结算 + 积分核对） | **实机通过**：2026-12-25 02:11–02:20 续订 11/12 存档，清 24 敌房间→首领战斗→最终 boss→退房离店，结算 +500/+50/+100；F2 复核每周积分 990→1490。修复了沙漏前误按 F、结算页「获得礼宾卡」误判弹窗两个问题 |
-| 希尔伯特旅馆（3 个层级 / 难度表 / 续订 / 保留进度） | **实机核对**：三个层级都可进入；摩登时代 I +500、II +1,000；辉煌岁月 I +200、II +500；窃语与秘辛只解锁 I。暂停→保留进度可保存回层级页 |
-| 希尔伯特旅馆（难度 II 12 间 + 周积分上限） | **实机通过**：2026-12-25 02:43–03:11 难度 II 12/12，最终 boss 约 3 分 25 秒；结算退房离店，F2 复核 **2390→3000**（本周封顶）。首次在最终 boss 入场误判导致 +900 的 bug 已用 12s/60s 容忍修复并完成该局 |
-| 希尔伯特旅馆（住宿激励 / 补给房 NPC） | 只确认入口与规则：难度 II 第 5 层后选门房出现「（可选）消耗精力换取奖励 / 住宿激励」门（本次未进入）；层级页显示住宿激励预览；第 4/10 层有免费回血桌（已用）与 NPC 购买（未打开）；未消耗精力/货币 |
-| 地产定时收益 + 协助 | **实机通过**：手柄 Y 领取定时收益（金额归零并出现 4:59 倒计时）；X 打开协助总览，倒计时中按 A 出现「召回将中止协助、无法获得奖励」→ B 取消，安全回世界。协助奖励领取待倒计时结束后复测 |
-| F2 城中漫游领取 | **实机通过**：领取 1 个已完成任务奖励 + 20 档活跃礼包，活跃度 0→50 |
-| 送礼（每日重置后复测） | **实机通过**：永生花束 +200，角色可接受次数 3→2 |
-| 刷取体力（日常筹备·实战锻炼·一阶 ×1） | **实机通过**：战斗 10/10、领奖成功、结算页消耗 30；本轮战后原地领奖未打开面板，自动回退菜单重进领奖并成功 |
-| 刷取体力（日常筹备·动机分析·一阶 ×1） | **实机通过**：手动解锁快速移动后，战斗 10/10、领奖 1/1，结算页确认消耗 30 精力 |
-| 刷取体力（多副本计划 / 按精力自动） | **仅离线验证**：计划数据结构与旧配置迁移、预算分配（固定先占、自动用剩余、保留精力、余数/溢出/读不到精力回退）、GUI 增删排序与持久化、runner 预期/实际与 stop/skip 语义；多副本实际切换、F2 精力读取时机、自动次数下的选阶/领奖仍待实机（会消耗真实精力，需统筹确认后用实机锁执行） |
-| 历练寻路（W 小步 + 战后重新传送） | **实机验证到面板**（2026-12-25 22:45、23:02–23:05）：快速移动落地后 W 1–2 次 + F 开选阶面板；战后重新传送同点，W 1 次 + F 开领奖面板（本轮未点领取）。旧模板接近只在 W 失败时兜底 |
-| 历练副本选择（4 类 24 个普通副本） | **逐个实机核对**：24 个中 20 个已解锁快速移动；当前账号未解锁的是资金筹集、腐化实验、狼王的狩猎、滚石的炮火。行装整顿为 8 张可左右拖动的横向卡片；已修复多行卡片误点上一行、行内按钮被裁切需滚动的问题 |
-| 采集路线（金枝槲寄生·桥前区） | 3/3 路径点到达；节点未刷新，0/3 拾取（结果标红）。2026-12-25 另测 GM0201（最接近 2.8m）、GM0527（最接近 1.6m），F 均无拾取提示（0/1）；上午树篱侧 GM0207/0210/0209/0206/0204 用新导航 7/7 到达但 0/5 拾取；仍无正向样本 |
-| 红藤秘弈（自动日常子项） | **实机**：2026-12-25 凌晨旧策略一局失败（3/3 道具，15,000，消耗 15，262→247）；同日上午新策略（知情者计分/购买）一局第 8 回合**竞秘成功**（6/6，30000，消耗 30，266→236，跨一次商店续跑）。11:38 起用最终代码连续长跑：截至 14:03 已完成 9 局 **8 胜 1 负**（前 6 局通关；第 7 局失败；第 8/9 局 12 回合通关），累计 6 次领奖、扣空闲 245（结算预览 260,000）；第 7/8/9 局空闲不足未领奖，仍自动「重新挑战」并开始下一局；当前空闲 2，第 10 局在跑。期间修复商店「混沌召唤」描述含“回合开始”触发空转、「红藤尽头」终局页被当普通结算反复点空白、以及「内幕交换」教学页正文含“桌边服务”被误判商店三个 bug，并从现场恢复续跑成功。**角色**：6 角色表、按角色被动 OCR 识别、大厅右箭头切换、个人商店偏好与尔阁 10 张手牌均已实现并离线测试通过；**大厅实机**（2026-12-26 02:17–02:20，1.0.1.21）识别 6 角色全部已解锁，切阿芙 1 击成功并切回红蔷薇、退出回大世界；尔阁 10 张手牌与各角色对局策略仍待实机，详见 [docs/RESEARCH_VINE.md](docs/RESEARCH_VINE.md) §0.3。仍不买火漆、不刷新 |
-| 咖啡工坊（自动日常子项） | **实机**：2026-12-25 第 7 关「理论与实践」自动 42 单、奖励 20,000、消耗 20 空闲行程（281→261）、回到大厅；可选 `stage=1..7` 已加入（单关选择尚未整局复跑）。规则与社区打法见 [docs/RESEARCH_COFFEE.md](docs/RESEARCH_COFFEE.md) |
-| 抽卡记录 / 日志 / 设置 / 独立任务 | 离线测试通过；抽卡读取、路径设置等沿用既有流程 |
-| 英文游戏客户端 OCR | 既有词表 + 离线测试通过；未逐屏实机校准 |
-| 关闭游戏 / 关闭脚本 | 关闭脚本通过请求→收尾关闭；关闭游戏向窗口发送 WM_CLOSE，本轮未实测关闭整个游戏进程 |
+| 点了开始后助手/游戏窗口来回切换 | 当前任务设计会把游戏切到前台；助手会最小化，并在结束后恢复。后台输入只有调研，**v1.0.0 未实现**。请等待当前步骤结束按 F8，再操作电脑 |
+| 提示需要管理员 / 模拟输入无效 | 从资源管理器右键「以管理员身份运行」，确认 UAC 点「是」；不要只把 exe 拖进其它低权限终端启动 |
+| 找不到按钮、识别失败或结果标红 | 先核对游戏为 16:9、不低于 1538×870、语言与设置；在日志页看OCR/识别上下文，重启 CSP 后重试。游戏更新可能要重新适配 |
+| 采集路线走完仍 0 拾取 | 已知限制：接近/点击/延迟提示识别已修，但现有地面 2D 路线不能可靠到达屋顶等立体节点，未验证路线不内置 |
+| 多副本或新角色策略与预期不符 | 先按「仅离线验证」看待；建议先用一局/一档手动确认，保留精力，不要把重要资源全交给自动计划 |
+| 界面字体/主题看起来仍是旧版 | 关闭所有旧 CSP 进程，确认运行目录与 exe 版本为 v1.0.0；不要从旧压缩包叠加覆盖，先解压到新空目录 |
+| 杀毒软件提示未知发布者 | 发布包没有代码签名证书，可能出现 SmartScreen 提示；请从本仓库 Releases 下载并核对 SHA-256，不要把安全软件加入永久白名单来绕过检查 |
 
-> 自动化无法保证游戏更新后界面永远不变。游戏更新后若某步骤提示找不到按钮或画面不认识，请在日志中记下截图和文字。
+更多排查步骤：[docs/TROUBLESHOOTING.md](./docs/TROUBLESHOOTING.md)。开发与离线/实机验证记录：[docs/DEVELOPMENT.md](./docs/DEVELOPMENT.md)、[docs/RELEASE_DEPLOYMENT.md](./docs/RELEASE_DEPLOYMENT.md)。
 
 ---
 
-## 常见问题
+## 数据、隐私与来源
 
-**点「开始每日任务」没有反应 / 提示没有启用任何步骤？**  
-到「每日任务」页勾选至少要执行的项目；没有勾选时不会执行任何操作。
+- 配置、日志、截图与抽卡存档只写入你本机的 CSP 运行目录；CSP 不上传它们。**不要上传带账号信息的截图或 `logs/`、`shots/`、`config.json`、抽卡存档到公开 Issue**，先检查并遮挡 UID/角色/服务器信息。
+- 抽卡页可选读取本机已有游戏记录；截图自动遮挡默认遮住左下角 UID 与延迟，但 OCR 日志仍可能含角色名或界面文本。
+- 地图点位默认来自玩家整理的公开地图；游戏画面、角色、卡牌、图标、地图、界面文字及相关素材权利归原权利人，CSP 不主张所有权，也没有取得官方素材再分发授权。若权利人认为某项内容不应随包提供，请通过 Issues 联系移除。
+- 软件组件、版本和许可证原文随发布包提供，见 [第三方软件许可与声明](./THIRD_PARTY_NOTICES.md) 与 [数据来源与致谢](./docs/CREDITS.md)。CSP 自有代码当前**没有附加开源许可证**；本仓库公开可见不等于允许复制、再分发或商用。第三方组件仍受各自许可约束。
 
-**提示「需要管理员权限」？**  
-游戏以管理员运行，CSP 必须同样以管理员运行才能模拟鼠标键盘。双击 exe 或 `gui.bat` 时在 UAC 弹窗点「是」。
+## 参与贡献与反馈
 
-**提示「游戏窗口不在前台」或「窗口被遮挡」？**  
-把游戏切到前台，或把助手窗口移开；建议在「设置」开启「执行任务时自动最小化窗口」。运行任务时不要同时操作其他程序。
-
-**希尔伯特旅馆很慢或没增加积分？**  
-默认每次只清 1 间房再结算，约 3–4 分钟；每周积分上限 3000。完整通关 12/12 才按难度给满额（摩登时代 I +500、II +1,000）。结算后若积分不增加，状态表会标红并显示前后值。想稳定刷满请把「每次房间数」设 12、难度选当前能打的最高档；中途找不到门/事件房脚本会保留进度结算。
-
-**采集路线到了节点却没拾取？**  
-采集物刷新周期尚未确认（不是每日 04:00 固定刷新）。2026-12-25 两次新候选点分别在 1.6m/2.8m 处按 F 都没有提示，因此地图贴近不等于可交互；节点可能已采或位于不同高度。出现 0 拾取时页面按预期/实际标红；请先在游戏里确认节点是否还在。
-
-**抽卡页是空的？**  
-新用户本来没有抽卡记录。点「刷新记录（游戏内读取）」或导入之前导出的 JSON；存档只在本机。
-
-**怎么彻底重置助手配置？**  
-关闭 CSP，删除运行目录下的 `_internal/config.json`（源码运行时为项目根目录 `config.json`），重新启动即可。
-
-**如何停止正在运行的任务？**  
-按 `F8`，或在「概览」点「停止当前任务」。CSP 会在下一个检查点安全停止；某些正在进行的鼠标动作需要等当前步骤结束。
+- 遇到问题请先查[常见问题](./docs/TROUBLESHOOTING.md)与已有 Issues。反馈时附：CSP 版本、Windows 版本、游戏语言/分辨率、复现步骤、脱敏后的日志或截图；**不要提交密码、验证码、token、账号存档或未遮挡的游戏截图**。
+- 功能建议请说明用法、是否消耗游戏资源、能否先用只读方式验证。涉及战斗、抽卡、消费和游戏规则变化的改动必须保留明确的失败停止点，不能以“提高成功率”为名静默盲点。
+- 欢迎提交修正 OCR、窗口适配、文档、离线测试与后台运行安全方案的 PR。提交前请跑相关离线测试并说明实机验证范围；不要把未验证能力写进默认流程。
 
 ---
 
-## 数据、隐私与声明
+## 声明与致谢
 
-- 所有日志、截图、配置、抽卡记录都在你本机的 CSP 文件夹内；CSP 不会把账号资料、UID、抽卡记录或截图上传到网络。
-- 默认截图会遮住左下角的 UID 和延迟信息（可在「设置」关闭遮挡）。日志与报告仍可能包含游戏角色名或界面文本，分享前请自行检查。
-- 地图点位默认来自玩家整理的 korv.top 地图；如需导入 Gucia Library，仅从你本机的解压目录读取，**不随 CSP 分发**其数据或美术素材。
-- 游戏画面、角色、卡面、地图与 UI 素材版权归 Elementa / 乐元素及相关权利人所有；本工具中的相关素材仅用于本地自动化和界面展示，如有侵权请联系移除。
-- 第三方组件与数据来源见 [docs/CREDITS.md](docs/CREDITS.md)；同类项目对比见 [docs/COMPARISON.md](docs/COMPARISON.md)。
+CSP 参考了同类自动化工具在界面可读性、更新说明、状态表与安全边界上的做法，并感谢以下开源/社区项目：
 
-CSP 按「现状」提供，不附带任何明示或暗示的担保；使用本工具造成的账号处罚、数据丢失或其他损失由使用者自行承担。
+- [MaaAssistantArknights / MAA](https://github.com/MaaAssistantArknights/MaaAssistantArknights) 与 [MaaFramework](https://github.com/MaaXYZ/MaaFramework)：自动化任务、状态反馈与文档组织的长期参考；
+- [MaaSilverPalace](https://github.com/ArsvineZhu/MaaSilverPalace)、[ok-sp](https://github.com/Els00Qan/ok-sp)、BetterGI 等同类项目的公开思路与玩家攻略；
+- Qt / PySide6、Qt WebEngine、OpenCV、ONNX Runtime、RapidOCR、NumPy、Pillow、pywin32、pywinauto、vgamepad 等开源组件及其维护者。
+
+具体组件版本、原文与尚未解决的权利边界以 [THIRD_PARTY_NOTICES.md](./THIRD_PARTY_NOTICES.md)、[docs/CREDITS.md](./docs/CREDITS.md) 和 [licenses/SOURCES.md](./licenses/SOURCES.md) 为准。本项目按「现状」提供，不附带任何明示或暗示担保；作者与贡献者不对账号处罚、数据丢失、设备影响或其它损失负责。
 
 ---
 
-## English Quick Start
+<details>
+<summary><b>English Quick Start</b></summary>
 
-**Convenient Silver Palace (CSP)** is a third-party fan-made assistant for the PC version of *Silver Palace*. It automates selected daily chores and gathering routes using screen recognition and simulated input. **It is not affiliated with the game's developers/publishers and is not endorsed by them.** The in-game Fair Operation Notice prohibits third-party helper tools, auto-play, and simulated input; using CSP may lead to account restrictions or a ban. **Use at your own risk, and do not use it on an account you value.** The game uses ACE anti-cheat and runs as administrator; CSP does not bypass anti-cheat or modify game files.
+**Convenient Silver Palace (CSP) v1.0.0** is an unofficial Windows 11 x64 assistant for *Silver Palace*, using screen recognition and ordinary mouse/keyboard simulation. **It is not affiliated with or endorsed by the game's rights holders. Third-party automation is prohibited by the in-game Fair Operation Notice; use may lead to suspension or a permanent ban. Use at your own risk.** CSP does not modify game memory/files, bypass ACE, or buy/sell/convert anything.
 
-1. Extract the whole `ConvenientSilverPalace` folder from **`CSP-v0.2-beta-win64.zip`** (local build; the GitHub release page may still host v0.1).
-2. Start and log into the game first, then run `ConvenientSilverPalace.exe` and accept the UAC prompt.
-3. The UI is **Chinese by default**. To switch to English: **Settings → Interface language → English**, then restart CSP.
-4. Six pages: **Overview · Daily Tasks · Gacha Records · Independent Tasks · Logs · Settings**.
-5. **Daily Tasks** runs only the stages you tick, in fixed order: Launch → Auto dailies (Spend stamina / Scarlet Gambit / Coffee House) → Gift → Rewards (Property + City Roaming via F2) → Hilbert Hotel → Finish (Close game / Close script, each optional). **Spend stamina** now supports an ordered multi-entry plan across categories: each entry has its own dungeon/stage/single-or-double reward, fixed runs or auto runs from the current stamina, with a reserve and a max (up to 8) per entry. Fixed entries claim budget first; auto entries spend only what is left; unreadable stamina plans 0 auto runs instead of blind-farming. Shortage/failure can stop the whole plan or skip the entry. Legacy single-dungeon configs are migrated automatically to one fixed entry.
-6. Every executed step shows **Expected vs Actual** and ends as Done (green) / Skipped (grey) / Warning (amber) / Mismatch or Failed (red). A status bar shows the current step and progress; reports are written to `logs/daily_*.md`.
-7. **Hilbert Hotel** (full 12/12 clears live-tested on 2026-12-25, weekly 3000/3000; tier/team selection re-verified live on 2026-12-26 without consuming a run): F2 → To-do → Hilbert Hotel → card → lobby. The three bottom-right choices are **tiers** (Modern Times / Whispers & Secrets / Glorious Years); tick any combination or 全选. Multi-tier runs are ordered by expected weekly points, play all 12 rooms per tier, and stop at the 3000 weekly cap; a single tier keeps rooms/runs. Difficulty **Auto** picks the highest unlocked tier that does not need self-selected epiphanies; on game 1.0.1.21 Modern III/IV use the 「自选奖励/自选启示」 flow, which is not automated (a manual III/IV choice stops with `difficulty_unavailable` instead of silently downgrading). Team mode defaults to **auto**: it scans the 4×4 roster (16 characters on this account), matches whitelisted names/aliases/skill names, then applies main **厄什栗 (Cinderella)** + **馨西亚二世 / 考狄莱 / 尔阁** in slots 2/3/4 through 选择角色 (after clearing the old team); 法索 is the fallback when 考狄莱 is unavailable. Do not use Recommended Lineup. Auto-fight, catalyst / courtesy-card / souvenir picks and door labels follow the existing flow; suspended runs show 续订客房 and 保留进度 saves back to the tier page. Full clear: ESC → settlement confirm → reward popups → 退房离店 summary → 退出 → world → F2 verify (live 12-25: difficulty I 990→1490; difficulty II 2390→3000 at cap). On difficulty II the post-floor-5 room offers an optional 「消耗精力换取奖励 / 住宿激励」 door (not entered); supply rooms offer free healing and an NPC purchase (not opened). A full battle with the new auto team and the 2/3/4 assist-burst keys is still to be live-verified end to end.
-8. CSP never buys, tops up, salvages, exchanges, or sells in-game items. Do not operate mouse/keyboard while a task is running.
-9. **Scarlet Gambit (红藤秘弈)** now has a character picker (红蔷薇 / 阿芙 / 劳伦 / 边沁 / 尔阁 / 库拉蒂). The bot reads the lobby passive text to confirm the current character, clicks the lobby right arrow to switch, and applies per-role hand/shop/play policies. Lobby identification and switching were live-verified for all six roles on 2026-12-26; in-match role strategies and the 10-card 尔阁 hand layout are offline-tested only.
+1. Download `CSP-v1.0.0-win64.zip` and its `.sha256` from [GitHub Releases](https://github.com/leerogerstheman/convenient-silver-palace/releases/latest); extract the **whole `ConvenientSilverPalace` folder** to a simple path.
+2. Start the game, log in and place it in windowed mode (16:9, at least 1538×870 is recommended; do not minimize or use exclusive fullscreen). Then run `ConvenientSilverPalace.exe` **as administrator**.
+3. Read the beginner guide first if you can read Chinese. The GUI defaults are **not read-only**: clear the ticks and select only a free step you understand before your first run. Press `F8` to stop.
+4. Switch the interface to English in **Settings → Interface language → English**, then restart. The six pages are Overview, Daily Tasks, Gacha Records, Independent Tasks, Logs and Settings.
 
-*Last updated: 2026-12-23 · v0.2 Beta (dev).*
+**Known limitations:** actual tasks steal foreground and inject system mouse/keyboard input; reliable background operation is **not implemented**. Don't touch the computer while a task runs. Multi-dungeon stamina auto plans and several new character policies are offline-tested only. Gathering routes are experimental (zero new pickups verified). Hotel difficulty III/IV self-selection is not automated. Tested target: Windows 11 x64; Windows 10 and other display/DPI/multi-monitor setups are unverified. No code-signing certificate is included.
+
+Licence and source-material notes: [THIRD_PARTY_NOTICES.md](./THIRD_PARTY_NOTICES.md) · [docs/CREDITS.md](./docs/CREDITS.md). Project-specific source has no open-source licence at present.
+
+</details>
