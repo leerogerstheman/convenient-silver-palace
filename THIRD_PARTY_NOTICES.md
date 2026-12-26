@@ -8,7 +8,7 @@ CSP 自有代码**没有项目级 `LICENSE` 文件，也未声明开源许可证
 
 ## 1. 盘点依据与三种状态
 
-版本与随包文件依据正式 **v1.0.0 管理员构建** `ConvenientSilverPalace`（启动 exe 加 `_internal`）的实际字节，以及干净构建环境 `venv-clean` 的 30 个 `dist-info`（`METADATA`、`RECORD`、随 wheel 的许可文件）。只读检查未导入或执行发布程序、未安装任何包。启动 exe 存在且其内可见 PyInstaller 归档标记，但未解包内嵌 PYZ。本通知、manifest 等材料本身会随包嵌入 exe；重建说明文档会改变 exe 字节和整包文件数/哈希，因此随包材料**不写死整包摘要、整包计数或 exe 哈希**，只记录重建不会改变的组件版本、196 个已逐字节匹配的运行时文件与精确 vendor 集合。
+版本与随包文件依据正式 **v1.0.0 管理员构建** `ConvenientSilverPalace`（启动 exe 加 `_internal`）的实际字节，以及干净构建环境 `venv-clean` 的 30 个 `dist-info`（`METADATA`、`RECORD`、随 wheel 的许可文件）。只读检查未导入或执行发布程序、未安装任何包。启动 exe 存在且其内可见 PyInstaller 归档标记，但未解包内嵌 PYZ。本通知、manifest 等材料本身会随包嵌入 exe；重建会改变 exe 字节、整包文件数/哈希，以及 PyInstaller 每次生成的 `base_library.zip` 字节。因此随包材料**不写死整包摘要、整包计数、exe 哈希或 `base_library.zip` 的固定哈希/大小**，只记录重建不会改变的组件版本、196 个已逐字节匹配的运行时文件、21 个固定哈希的 CPython 文件和精确 vendor 集合；生成的 `base_library.zip` 仅按 ZIP 结构验证。
 
 | 状态 | 数量 | 含义 |
 |---|---:|---|
@@ -76,6 +76,8 @@ PyInstaller 的 [COPYING.txt](licenses/python-packages/pyinstaller-6.22.3/COPYIN
 ### 4.1 CPython 3.12.10 运行时
 
 正式 v1.0.0 包的 `_internal` 有 **22 个**顶层运行时文件：`python312.dll`、`python3.dll`、16 个 `.pyd`（`_asyncio`、`_bz2`、`_ctypes`、`_decimal`、`_elementtree`、`_hashlib`、`_lzma`、`_multiprocessing`、`_overlapped`、`_queue`、`_socket`、`_ssl`、`_wmi`、`pyexpat`、`select`、`unicodedata`）、`libcrypto-3.dll`、`libssl-3.dll`、`libffi-8.dll`，以及 PyInstaller 生成的 `base_library.zip`。包内 `python312.dll` 与构建基础安装的 `python312.dll` 字节一致；PE ProductVersion 显示 Python 3.12.10，OpenSSL DLL 为 3.0.16。
+
+其中 **`base_library.zip` 是生成型构建产物**：PyInstaller 每次构建重新生成，同源码重建/说明文档变化会改变其字节与哈希，故它不属于上文的固定运行时文件集合，也不在 manifest 中钉死 SHA-256。凭据只将其列为 `generated_runtime_artifacts`，校验时检查存在、非空、以 ZIP 本地文件头 `PK\x03\x04` 开头、可作为非空 ZIP 读取并通过 CRC 测试。其余 **21 个** CPython 运行时文件（DLL/`.pyd`/静态库副本）仍按固定 SHA-256 核对。
 
 - [Python LICENSE.txt](licenses/python/LICENSE.txt)：PSF License Version 2 及该安装文件所载历史许可、bzip2 1.0.8、libffi 等声明。
 - [OpenSSL 3.0.16 LICENSE](licenses/python/OpenSSL-3.0.16-LICENSE.txt)：Apache-2.0，补充原文。
@@ -159,10 +161,10 @@ Qt WebEngine 在构建时合并 Chromium；分发时除 Qt 条款外还须遵守
 ## 7. 校验与归档导航
 
 - [`licenses/SOURCES.md`](licenses/SOURCES.md)：盘点方法、版本与文件归属、每份许可原文的来源（dist-info/安装包根目录/官方上游 URL）、字节数与 SHA-256、最终 vendor 16 文件实测、证据限制与外部发布证据边界。
-- [`licenses/manifest.json`](licenses/manifest.json)：机器可读的稳定运行时文件归属（196 个 wheel 匹配文件、22 个 CPython 文件、14 份 MSVC 副本、16 个 vendor 文件）、30 个环境发行版分类、192 条许可文本/官方页面、路径缩短映射与 15 项风险/缺口；不记录会随文档重建变化的整包摘要/计数或 exe 固定哈希。
-- [`licenses/verify_third_party_licenses.py`](licenses/verify_third_party_licenses.py)：仅用 Python 标准库、只读、离线。仓库根运行 `python licenses/verify_third_party_licenses.py --root .`；解包后的发布物从 `_internal` 根运行 `python licenses/verify_third_party_licenses.py --root .`。可选 `--package-root <发布包根>` **只复核稳定的运行时事实**：重新哈希 196 个归属 wheel 文件、其他列出的非 pip 运行时文件，并核对 vendor 恰为 16 个文件（11 vgamepad + 5 OK-SP）；对 exe 只检查存在，不要求整树摘要或固定 exe 哈希，因此说明文档重建后仍可通过。`--check-installed --site-packages <site-packages>` 只读比对 30 个发行版元数据与安装原件。
-- **校验通过只证明归档字节/哈希、路径与链接、版本归属、稳定运行时集合和记录之间一致**，不证明实际分发已履行全部法律义务，也不解决 §6 的权利缺口。整包文件数/字节、整树摘要与某一构建的 exe SHA-256 只作为外部 release 证据，不写进随包 manifest。
+- [`licenses/manifest.json`](licenses/manifest.json)：机器可读的稳定运行时文件归属（196 个 wheel 匹配文件、21 个固定哈希的 CPython 文件 + 1 个仅结构校验的生成型 `base_library.zip`、14 份 MSVC 副本、16 个 vendor 文件）、30 个环境发行版分类、192 条许可文本/官方页面、路径缩短映射与 15 项风险/缺口；不记录会随重建变化的整包摘要/计数、exe 固定哈希或 `base_library.zip` 固定哈希。
+- [`licenses/verify_third_party_licenses.py`](licenses/verify_third_party_licenses.py)：仅用 Python 标准库、只读、离线。仓库根运行 `python licenses/verify_third_party_licenses.py --root .`；解包后的发布物从 `_internal` 根运行 `python licenses/verify_third_party_licenses.py --root .`。可选 `--package-root <发布包根>` **复核稳定的运行时事实与生成物结构**：重新哈希 196 个归属 wheel 文件和其他固定哈希的非 pip 运行时文件；仅检查 `base_library.zip` 存在、非空、为可读且 CRC 完整的非空 ZIP；并核对 vendor 恰为 16 个文件（11 vgamepad + 5 OK-SP）。对 exe 只检查存在，不要求整树摘要、固定 exe 哈希或固定 `base_library.zip` 哈希，因此下一次重建即使改变该归档字节仍可通过。`--check-installed --site-packages <site-packages>` 只读比对 30 个发行版元数据与安装原件。
+- **校验通过只证明归档字节/哈希、路径与链接、版本归属、稳定运行时集合、生成型归档的 ZIP 结构和记录之间一致**，不证明实际分发已履行全部法律义务，也不解决 §6 的权利缺口。整包文件数/字节、整树摘要、某一构建的 exe SHA-256 以及 `base_library.zip` 的某次字节/哈希只作为外部 release 证据，不写进随包 manifest。
 - 归档布局：`licenses/qt/` 为 Qt 许可原文与 WebEngine 官方页面；`licenses/python/` 为 CPython 及补充原文；`licenses/python-packages/` 为 30 个环境发行版中可取得的原文（当前版本优先，部分 B/C 类仅备查）；`licenses/vendor/` 为 ViGEm 上游参考原文。每个文件的当前身份以 manifest 的 `license_texts` 注册项为准。
 - [`docs/CREDITS.md`](docs/CREDITS.md)：游戏数据、抽卡图标、地图、识别模板、AI 生成应用图标等非代码资产的来源/权利说明与 v1 发布范围；第三方软件许可不覆盖这些素材，自有代码无许可证。
 
-整理日期：2026-12-26（UTC）。版本、原文与文件哈希见 manifest；随包说明重建时 exe 与整包字节会变化，而上述稳定运行时事实不变。文档可随 v1 构建产物和权利人反馈更新。
+整理日期：2026-12-26（UTC）。版本、原文与固定哈希见 manifest；随包说明重建时 exe、`base_library.zip` 与整包字节会变化，而上述稳定运行时事实不变。文档可随 v1 构建产物和权利人反馈更新。

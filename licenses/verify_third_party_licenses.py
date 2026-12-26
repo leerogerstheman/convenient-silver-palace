@@ -12,7 +12,9 @@ Default mode is stdlib-only, read-only and offline. It checks:
     candidates whose possible PYZ embedding is not independently proven, and
     7 environment-only build/install tools;
   * component coverage and stable final-package runtime facts (196 attributed
-    wheel files, 22 CPython files, 14 MSVC copies, exact 16-file vendor set).
+    wheel files, 21 hash-pinned CPython runtime files, 14 MSVC copies, exact
+    16-file vendor set). PyInstaller-generated base_library.zip has no fixed
+    hash: it is verified structurally because every rebuild may change it.
 
 Optional read-only checks:
   --check-installed --site-packages <Lib/site-packages> [--site-packages ...]
@@ -20,12 +22,14 @@ Optional read-only checks:
       original byte-for-byte with the supplied environment.
   --package-root <ConvenientSilverPalace root>
       re-hashes the stable, self-contained runtime facts recorded in the
-      manifest: all attributed wheel files, CPython/MSVC/non-pip bundled files,
-      and the exact vendor payload (5 OK-SP runtime data files + 11 vgamepad
-      runtime files). It checks launcher presence only. Whole-package totals,
-      whole-tree digests and launcher hashes are intentionally NOT asserted:
-      rebuilding embedded notices/licenses changes them, so they live in
-      external release evidence rather than in a self-referential manifest.
+      manifest: all attributed wheel files, hash-pinned CPython/MSVC/non-pip
+      bundled files, generated base_library.zip structurally (present,
+      non-empty, PK ZIP header, readable non-empty valid ZIP), and the exact
+      vendor payload (5 OK-SP runtime data files + 11 vgamepad runtime files).
+      It checks launcher presence only. Whole-package totals, whole-tree
+      digests, launcher hashes and base_library.zip hashes are intentionally
+      NOT asserted: rebuilding embedded notices/licenses changes them, so they
+      live in external release evidence rather than in a self-referential manifest.
 
 Passing is an engineering evidence-consistency check only. It is not a legal
 opinion, not a compliance certificate and does not resolve recorded rights,
@@ -40,6 +44,7 @@ import html as html_lib
 import json
 import re
 import sys
+import zipfile
 from collections import Counter, defaultdict
 from email.parser import BytesParser
 from pathlib import Path
@@ -482,6 +487,22 @@ def validate_components(m, regpaths, errors, notes):
         for rel in o.get("license_texts", []):
             if rel not in regpaths:
                 errors.append(f"reference-only group {o.get('id')} references unregistered text: {rel}")
+    # PyInstaller's generated base_library.zip must be structural, never hash-pinned.
+    py_runtime = next((o for o in m.get("other_bundled_software", []) if o.get("id") == "python-runtime"), None)
+    if py_runtime is not None:
+        stable_paths = {f.get("path") for f in py_runtime.get("bundle_files", [])}
+        generated = py_runtime.get("generated_runtime_artifacts", [])
+        if "base_library.zip" in stable_paths:
+            errors.append("python-runtime.bundle_files must not hash-pin generated base_library.zip")
+        if len(stable_paths) != 21 or py_runtime.get("evidence_count") != 21:
+            errors.append("python-runtime must hash-pin exactly 21 stable files; base_library.zip is generated")
+        if [g.get("path") for g in generated] != ["base_library.zip"]:
+            errors.append("python-runtime.generated_runtime_artifacts must list base_library.zip exactly once")
+        if any("sha256" in g or "bytes" in g for g in generated):
+            errors.append("generated base_library.zip entry must not contain fixed bytes or sha256")
+        cls = inv.get("classified_runtime_files", {})
+        if cls.get("cpython_runtime_files") != 22 or cls.get("cpython_stable_hash_pinned_files") != 21 or cls.get("pyinstaller_generated_runtime_artifacts") != 1:
+            errors.append("classified_runtime_files must record 22 CPython files = 21 hash-pinned + 1 generated base_library.zip")
     notes.append(f"pip components by delivery: " + ", ".join(f"{k}={counts.get(k, 0)}" for k in STATUSES))
     return comps
 
@@ -538,6 +559,40 @@ def check_installed(comps, reg, site_packages, errors, notes):
     notes.append(f"installed metadata checked: {matched}/{len(comps)} distributions; installed license originals checked: {originals} relative paths across {len(sp_roots)} site-packages root(s)")
 
 
+def validate_generated_archive(path, errors, label="generated runtime archive"):
+    """Validate a regenerated build artifact by structure, never by a fixed hash."""
+    if not path.is_file():
+        errors.append(f"missing {label}: {path}")
+        return False
+    size = path.stat().st_size
+    if size < 22:
+        errors.append(f"{label} is empty/too short: {path}")
+        return False
+    try:
+        with path.open("rb") as f:
+            magic = f.read(4)
+    except OSError as ex:
+        errors.append(f"cannot read {label}: {path}: {ex}")
+        return False
+    if magic != b"PK\x03\x04":
+        errors.append(f"{label} lacks ZIP local-file signature PK\\x03\\x04: {path}")
+        return False
+    try:
+        with zipfile.ZipFile(path) as zf:
+            names = zf.namelist()
+            if not names:
+                errors.append(f"{label} is a ZIP with no entries: {path}")
+                return False
+            bad = zf.testzip()
+            if bad is not None:
+                errors.append(f"{label} failed ZIP CRC test at {bad!r}: {path}")
+                return False
+    except (zipfile.BadZipFile, OSError, RuntimeError, ValueError) as ex:
+        errors.append(f"{label} is not a readable valid ZIP: {path}: {ex}")
+        return False
+    return True
+
+
 def check_package_root(package_root, m, comps, errors, notes):
     """Verify stable runtime facts; deliberately do not hash the whole tree/launcher.
 
@@ -582,6 +637,17 @@ def check_package_root(package_root, m, comps, errors, notes):
             elif p.stat().st_size != f.get("bytes") or sha256(p) != f.get("sha256"):
                 errors.append(f"listed bundled file differs ({o.get('id')}): {f['path']}")
 
+    generated_checked = []
+    for o in m.get("other_bundled_software", []):
+        for g in o.get("generated_runtime_artifacts", []):
+            if "sha256" in g or "bytes" in g:
+                errors.append(f"generated build artifact must not be hash/size-pinned in manifest: {g.get('path')}")
+            rel = g.get("path", "")
+            if validate_generated_archive(internal / rel, errors, f"generated build artifact ({o.get('id')}) {rel}"):
+                generated_checked.append(rel)
+    if generated_checked != ["base_library.zip"]:
+        errors.append(f"expected exactly one structurally validated generated artifact base_library.zip, got {generated_checked}")
+
     vendor = inv.get("vendor_runtime_payload", {})
     vendor_root = internal / "vendor"
     actual_vendor = sorted(p.relative_to(internal).as_posix() for p in vendor_root.rglob("*") if p.is_file()) if vendor_root.is_dir() else []
@@ -608,7 +674,7 @@ def check_package_root(package_root, m, comps, errors, notes):
                 continue
             if sha256(p) != f.get("sha256") or p.stat().st_size != f.get("bytes"):
                 errors.append(f"vendor file differs from manifest ({list_key}): {f['path']}")
-    notes.append(f"package root checked (stable runtime facts only): {files_checked} attributed wheel files and {bundled_checked} non-pip bundled entries re-hashed; final vendor payload exactly {len(actual_vendor)} files / {actual_vendor_bytes} bytes = 11 vgamepad + 5 OK-SP runtime data files; launcher presence only, no whole-tree digest/exe hash assertion")
+    notes.append(f"package root checked (stable runtime facts only): {files_checked} attributed wheel files and {bundled_checked} hash-pinned non-pip bundled entries re-hashed; generated base_library.zip validated structurally as non-empty readable ZIP (hash intentionally not pinned); final vendor payload exactly {len(actual_vendor)} files / {actual_vendor_bytes} bytes = 11 vgamepad + 5 OK-SP runtime data files; launcher presence only, no whole-tree digest/exe hash assertion")
 
 
 def main():
@@ -644,8 +710,8 @@ def main():
     print(f"license texts={len(reg)} (plain/non-HTML={len(plain)}, official HTML={len(htmls)}, Qt WebEngine third-party snapshots={len(qt_moved)}); total bytes={sum(t.get('bytes', 0) for t in reg)}")
     print(f"archive relocation mapping: relocated={qt_moved and (ash.get('renamed_count'))} (Qt={len(qt_moved)}, other=5); longest _internal/<path>={rep.get('max_internal_relative')} chars; longest basename={rep.get('max_basename')} chars")
     vendor = inv.get("vendor_runtime_payload", {})
-    print(f"stable final-package runtime facts: {inv.get('wheel_file_attribution', {}).get('matched_distribution_count')} wheel distributions, {inv.get('wheel_file_attribution', {}).get('matched_file_count')} files / {inv.get('wheel_file_attribution', {}).get('matched_bytes')} bytes byte-matched; CPython runtime files={inv.get('classified_runtime_files', {}).get('cpython_runtime_files')}; MSVC runtime copies={inv.get('classified_runtime_files', {}).get('microsoft_vc_runtime_files_total')}; vendor payload={vendor.get('file_count')} files / {vendor.get('bytes')} bytes = {vendor.get('vgamepad_file_count')} vgamepad + {vendor.get('oksp_file_count')} OK-SP runtime files")
-    print("whole-package totals, tree digest and launcher hash are intentionally not recorded in this shipped manifest (self-reference-free); see external release evidence.")
+    print(f"stable final-package runtime facts: {inv.get('wheel_file_attribution', {}).get('matched_distribution_count')} wheel distributions, {inv.get('wheel_file_attribution', {}).get('matched_file_count')} files / {inv.get('wheel_file_attribution', {}).get('matched_bytes')} bytes byte-matched; CPython runtime files={inv.get('classified_runtime_files', {}).get('cpython_runtime_files')} (21 hash-pinned + generated base_library.zip, structurally validated only); MSVC runtime copies={inv.get('classified_runtime_files', {}).get('microsoft_vc_runtime_files_total')}; vendor payload={vendor.get('file_count')} files / {vendor.get('bytes')} bytes = {vendor.get('vgamepad_file_count')} vgamepad + {vendor.get('oksp_file_count')} OK-SP runtime files")
+    print("whole-package totals, tree digest, launcher hash and generated base_library.zip hash/size are intentionally not recorded in this shipped manifest (self-reference-free); see external release evidence.")
     for n in notes:
         print("INFO", n)
     if errors:

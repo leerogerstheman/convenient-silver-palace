@@ -4,12 +4,12 @@
 
 ## 1. 最终发布物盘点范围、方法与稳定口径
 
-- 清单生成时间（UTC）：`2026-12-26T19:09:13Z`；分支 `release/v1-license`；发布版本 **v1.0.0**。
+- 清单生成时间（UTC）：`2026-12-26T19:17:29Z`；分支 `release/v1-license`；发布版本 **v1.0.0**。
 - 观测对象：正式 v1.0.0 管理员构建（`requireAdministrator`）的只读发布物目录 `F:\bsp\_research\v1-release\build-final\dist\ConvenientSilverPalace`，以及干净环境 `venv-clean\Lib\site-packages` 的 30 个 `dist-info`。
 - 只读盘点：未运行/导入发布物或第三方二进制，未安装包/驱动，未修改 spec，未推送 GitHub。
-- **自引用安全规则**：发布包会把本通知、manifest、SOURCES 与校验器重新嵌入 exe 归档；说明文档大小一变，exe/整包字节数、整树摘要和 exe SHA-256 随之改变。因此本随包台账**不记录整包文件总数/总字节、整树摘要或启动 exe 的固定哈希**，只记录重建文档不会改变、且已与干净环境逐字节比较的稳定事实：
+- **自引用安全规则**：发布包会把本通知、manifest、SOURCES 与校验器重新嵌入 exe 归档；说明文档大小一变，exe/整包字节数、整树摘要、exe SHA-256 以及 PyInstaller 每次生成的 `base_library.zip` 字节都会改变。因此本随包台账**不记录整包文件总数/总字节、整树摘要、启动 exe 的固定哈希或 `base_library.zip` 的固定字节/哈希**，只记录重建不会改变的稳定事实：
   - **14 个运行时 pip 发行版、196 个实际随包文件、526,953,365 字节**与 venv-clean 逐字节一致（含 wheel 自带 MSVC DLL）。
-  - CPython 运行时 22 个文件、MSVC 运行库副本共 14 份、打包生成的 `PySide6/qt.conf` 1 份。
+  - CPython 运行时共 22 个顶层文件，其中 **21 个稳定文件固定哈希**（16 个 `.pyd`、`python312.dll`、`python3.dll`、`libcrypto-3.dll`、`libssl-3.dll`、`libffi-8.dll`）；第 22 个 `base_library.zip` 是 PyInstaller 每次构建生成的打包归档，仅验证存在、非空、PK ZIP 头与 ZIP 可读/CRC 完整，不固定其哈希或大小。另有 MSVC 运行库副本 14 份、打包生成的稳定 `PySide6/qt.conf` 1 份。
   - **最终 v1.0.0 包 vendor 实测恰为 16 个文件 / 348,934 字节：5 个 OK-SP 运行时数据/权重 + 11 个 vgamepad 运行时文件（含 2 个 ViGEmClient DLL）。**
 - 版归属方法：对发布物 `_internal` 每个文件按大小写不敏感的安装相对路径查 venv-clean `RECORD` 归属，并与安装文件直接比较 SHA-256。`numpy`、`rapidocr_onnxruntime` 的 `RECORD` 自引用行未带哈希，已用与安装原件逐字节相等补足。磁盘文件不能证明 exe 内嵌 PYZ 的纯 Python 模块，见 B 类。
 - 许可原文原则：版本已漂移的发行版从 venv-clean 当前版本 dist-info 或安装包根目录逐字节复制；不再用旧版本冒充新版。RapidOCR 版本未变，归档文本来自先前官方 tag v1.4.4 抓取；本轮外网不可达未重下，已单独标注。
@@ -20,7 +20,8 @@
 | 类别 | 文件数 | 口径 |
 |---|---:|---|
 | venv-clean wheel 归属 | 196 | 14 个 A 类发行版、526,953,365 字节；逐文件哈希见下文 |
-| CPython 运行时顶层文件 | 22 | 16 个 `.pyd`、`python312.dll`、`python3.dll`、`libcrypto-3.dll`、`libssl-3.dll`、`libffi-8.dll`、`base_library.zip`；逐文件哈希见 manifest `other_bundled_software[id=python-runtime].bundle_files` |
+| CPython 稳定运行时文件（固定哈希） | 21 | 16 个 `.pyd`、`python312.dll`、`python3.dll`、`libcrypto-3.dll`、`libssl-3.dll`、`libffi-8.dll`；逐文件哈希见 manifest `other_bundled_software[id=python-runtime].bundle_files` |
+| PyInstaller 生成归档（不固定哈希） | 1 | `base_library.zip` 每次构建重新生成；只校验存在、非空、ZIP 本地文件头与 ZIP 可读/CRC 完整，见 `generated_runtime_artifacts` |
 | MSVC 运行库副本 | 14 | 11 份已含在 wheel 归属中，根目录另 3 份；逐文件哈希见 manifest `microsoft-vc-runtime` |
 | 打包生成 | 1 | `PySide6/qt.conf` |
 | 最终 v1.0.0 vendor 子集 | 16 | 11 vgamepad + 5 OK-SP 运行时数据/权重；无 MSI/setup/tests/README/源码说明等；逐文件哈希见 §3 |
@@ -358,9 +359,10 @@ vgamepad 自身 MIT；vendor LICENSE 与安装 wheel 的许可证原文逐字节
 
 ### 3.3 其他非 pip 随包组件
 
-- **CPython runtime and bundled native dependencies** (`python-runtime`)：python312.dll/python3.dll、16 个顶层 .pyd（含 pyexpat/select/unicodedata/_wmi 等）、libcrypto-3.dll、libssl-3.dll、libffi-8.dll 与 PyInstaller 生成的 base_library.zip，共 22 个 _internal 文件。 python312.dll 与 D:\Python312\python312.dll SHA-256 相同；PE ProductVersion 显示 Python 3.12.10/OpenSSL 3.0.16。最终包未运行。归档 LICENSE.txt 与 D:\Python312\LICENSE.txt 一致。未逐符号枚举静态库。
+- **CPython runtime and bundled native dependencies** (`python-runtime`)：python312.dll/python3.dll、16 个顶层 .pyd（含 pyexpat/select/unicodedata/_wmi 等）、libcrypto-3.dll、libssl-3.dll、libffi-8.dll 共 21 个稳定的 CPython 运行时文件，另有 PyInstaller 每次构建生成的 base_library.zip；合共 22 个顶层运行时 _internal 文件。 bundle_files 只列 21 个由 CPython 安装/轮子稳定带入的文件并固定哈希；python312.dll 与 D:\Python312\python312.dll SHA-256 相同；PE ProductVersion 显示 Python 3.12.10/OpenSSL 3.0.16。最终包未运行。归档 LICENSE.txt 与 D:\Python312\LICENSE.txt 一致。base_library.zip 是 PyInstaller 每次构建生成的归档，hash/size 会随构建变化，不列作固定哈希资产。未逐符号枚举静态库。
   - 关联许可：[`licenses/python/LICENSE.txt`](python/LICENSE.txt)、[`licenses/python/OpenSSL-3.0.16-LICENSE.txt`](python/OpenSSL-3.0.16-LICENSE.txt)、[`licenses/python/zlib-1.3.1-LICENSE.txt`](python/zlib-1.3.1-LICENSE.txt)、[`licenses/python/expat-2.7.1-COPYING.txt`](python/expat-2.7.1-COPYING.txt)。
-  - 稳定文件清单/哈希见 manifest `other_bundled_software[id=python-runtime].bundle_files`（22 项）。
+  - 稳定文件清单/哈希见 manifest `other_bundled_software[id=python-runtime].bundle_files`（21 项）。
+  - 生成型构建产物 `base_library.zip`（PyInstaller）：generated per build; exact bytes and SHA-256 are intentionally NOT fixed and may change when the exe/manifest/embedded documents change in a rebuild 校验：present, non-empty, begins with ZIP local-file signature PK\x03\x04, readable as ZIP with non-empty file list and passing CRC test; no fixed hash or byte count。
 - **Microsoft Visual C++ runtime DLL copies** (`microsoft-vc-runtime`)：14 份 MSVC 运行库副本：_internal 根 3 份、PySide6 5 份、shiboken6 4 份、numpy.libs 1 份哈希名、Shapely.libs 1 份哈希名。 最终 v1.0.0 包实测 14 份；其中 11 份与 venv-clean wheel 中文件逐字节一致，根目录 3 份未匹配 D:\Python312 或 venv-clean；不应由周围开源组件许可推定为已覆盖。
   - 稳定文件清单/哈希见 manifest `other_bundled_software[id=microsoft-vc-runtime].bundle_files`（14 项）。
 - **qwebchannel.js (Qt WebChannel JavaScript client)** (`qwebchannel-js`)：本地 HTML 前端加载的 WebChannel JS 传输层 随包源码，非 pip 组件，不在 PySide wheel 归属表；遵循 Qt 许可选项与限制。
@@ -832,11 +834,11 @@ python licenses/verify_third_party_licenses.py --root . --package-root F:\bsp\_r
 
 - `--root .`：默认只检查 root 内的许可归档、192 条原文与本地链接；也可将整个 `_internal` 作为 root 在解包发布物内运行。30 个发行版分类为 A=14/B=9/C=7；126 个 Qt 官方索引 href 全部映射至哈希一致的本地短名页面。
 - `--check-installed`：只读核对 30/30 个 METADATA 与所有可追溯安装原文（58 个相对路径，含 Qt 商业参考通知在 4 个 dist-info 中的副本）。
-- `--package-root`：**只验证稳定运行时**——重新哈希 196 个归属 wheel 文件；重新哈希 manifest 列出的非 pip 随包文件（CPython 22、MSVC 14、vgamepad/OK-SP、qwebchannel、opengl32sw 等）；核对 `_internal/vendor` 文件集合恰为 16 个＝11 vgamepad＋5 OK-SP 运行时文件，且无 MSI/setup/tests/`*.pyc` 等；对启动 exe 只检查存在、不固定其大小/哈希，也不计算整树摘要或整包文件数。因此重新嵌入刷新后的说明文档后仍可收敛通过。
+- `--package-root`：**只验证稳定运行时 + 生成产物的结构**——重新哈希 196 个归属 wheel 文件；重新哈希 manifest 列出的非 pip 稳定随包文件（CPython 21 个固定哈希文件、MSVC 14、vgamepad/OK-SP、qwebchannel、opengl32sw 等）；把 `base_library.zip` 当作 PyInstaller 生成产物，仅核对存在、非空、PK ZIP 头、可读且 CRC 完整，**不固定其哈希或大小**；核对 `_internal/vendor` 文件集合恰为 16 个＝11 vgamepad＋5 OK-SP 运行时文件，且无 MSI/setup/tests/`*.pyc` 等；对启动 exe 只检查存在、不固定其大小/哈希，也不计算整树摘要或整包文件数。因此重新嵌入刷新后的说明文档或下一次重建改变 `base_library.zip` 字节后仍可收敛通过。
 - 校验通过只证明文本/哈希/路径/稳定归属一致，不证明权利已清或法律义务已履行。
 
 ## 7. 发布证据与剩余限制
 
-- 具体一次构建的整包文件数/字节、整树摘要与 exe SHA-256 存于**外部 release 证据**，不随包写死。文档更新后重建会使 exe（嵌入归档）及整包计数改变；这是正常且预期的变化，轮换版本使随包清单写到自身时会产生无法收敛的哈希/大小自引用。稳定运行时文件（196 wheel 归属、22 CPython、14 MSVC、16 vendor 等）不受文档重建影响。
+- 具体一次构建的整包文件数/字节、整树摘要与 exe SHA-256 存于**外部 release 证据**，不随包写死。文档更新后重建会使 exe（嵌入归档）、`base_library.zip` 及整包计数改变；这是正常且预期的变化，把随包清单写到自身会产生无法收敛的哈希/大小自引用。稳定运行时文件（196 wheel 归属、21 个固定哈希的 CPython 文件、14 MSVC、16 vendor 等）不受文档重建影响；生成的 `base_library.zip` 只按 ZIP 结构验证。
 - `--package-root` 不声称发现所有未登记的项目素材；它核对的是 manifest 中已列出的稳定随包第三方文件与 vendor 精确集合。整包字节完整性由外部发布证据/发布验收另行记录。
 - 关键未决风险包括 Qt 多许可/商业与 LGPL-GPL 路径、对应源码/要约/可重链接、Chromium notices 与版本映射、`opengl32sw.dll` 及其他 Qt 内第三方、RapidOCR 权重、OK-SP 五个运行时数据、游戏/AI 素材、MSVC 再分发资格、ViGEmClient 版本对应、CPython 静态依赖穷尽性，以及 9 个 PYZ 未证明依赖。完整方向见[第三方许可声明](../THIRD_PARTY_NOTICES.md) §6 与 manifest `known_gaps_and_manual_review`。
