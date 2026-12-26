@@ -15,10 +15,14 @@ native side:
   hard-code dark-only shades.
 * ``apply_app_theme`` swaps the application stylesheet + palette (restoring the
   untouched original palette for dark).
-* ``apply_titlebar_theme`` sets the Windows 10/11 DWM immersive dark-mode title
-  bar attribute (20, falling back to 19) for the top-level window handle.  It
-  never raises: if the OS/API rejects it, the custom native title bar still
-  follows the QSS theme and the safe result is returned for diagnostics.
+* ``apply_titlebar_theme`` themes a normal Windows top-level non-client frame:
+  it sets the DWM immersive dark-mode attribute (20, falling back to 19) and,
+  on Windows 11, explicit warm-light caption/text/border colours (34/35/36).
+  Dark restores DWM's default colours.  It also asks Windows to repaint the
+  non-client frame and never raises.  The real CSP window is frameless, so its
+  visible top chrome is the Qt ``TitleBar`` + painted window surface; DWM is a
+  compatibility path for a native framed top-level (and is re-applied after an
+  asynchronous Qt QPA reset by ``MainWindow``).
 * ``WINDOW_SURFACE`` holds the painted-window gradient/border colours used by
   MainWindow.paintEvent (dark values identical to the original code).
 """
@@ -42,6 +46,30 @@ RED = "#EB5757"
 AMBER = "#F2C94C"
 TEXT = "#E8E6E1"
 MUTED = "#8A94A6"
+
+# Windows DWM non-client frame attributes.  The immersive dark-mode attribute
+# is 20 on Windows 10 2004+/Windows 11 and 19 on earlier Windows 10 builds.
+DWMWA_USE_IMMERSIVE_DARK_MODE = 20
+DWMWA_USE_IMMERSIVE_DARK_MODE_LEGACY = 19
+DWMWA_BORDER_COLOR = 34
+DWMWA_CAPTION_COLOR = 35
+DWMWA_TEXT_COLOR = 36
+DWMWA_COLOR_DEFAULT = 0xFFFFFFFF
+
+# Explicit Windows 11 caption colours for a native (framed) top-level window.
+# ``None`` means "restore the DWM default": dark therefore keeps the user's
+# original system/DWM dark frame instead of hard-coding a second dark palette.
+# COLORREF is RGB(r, g, b) packed as 0x00BBGGRR by ``_colorref``.
+TITLEBAR_COLORS = {
+    THEME_DARK: {"caption": None, "text": None, "border": None},
+    THEME_LIGHT: {"caption": "#F4F1E9", "text": "#20252D", "border": "#A08855"},
+}
+
+# Qt's Windows QPA re-applies the system colour scheme to the native frame
+# shortly after a stylesheet/palette swap, which can overwrite the DWM value we
+# set synchronously.  MainWindow re-applies the *current* theme at these delays
+# after a switch/show so the last write reflects ``ui.theme``, not the OS.
+TITLEBAR_REAPPLY_DELAYS_MS = (80, 260, 700)
 
 # Semantic role -> colour per theme.  Dark values are the original constants.
 ROLE_COLORS = {
@@ -455,15 +483,37 @@ def apply_app_theme(app, theme):
     return theme
 
 
-def apply_titlebar_theme(window, theme):
-    """Best-effort Windows DWM dark/light title-bar attribute for ``window``.
+def _colorref(value: str) -> int:
+    """Pack ``#RRGGBB`` into a Win32 COLORREF (0x00BBGGRR)."""
+    h = value.strip().lstrip("#")
+    r, g, b = (int(h[i:i + 2], 16) for i in (0, 2, 4))
+    return r | (g << 8) | (b << 16)
 
-    Returns a small diagnostics dict; never raises and never blocks the custom
-    frameless title bar (which follows the QSS theme regardless).
+
+def apply_titlebar_theme(window, theme):
+    """Best-effort Windows DWM title-bar/frame theming for ``window``.
+
+    Returns a small diagnostics dict; never raises.  On real Windows this:
+
+    * writes DWMWA_USE_IMMERSIVE_DARK_MODE (20, fallback 19);
+    * writes explicit caption/text/border colours (35/36/34, Win11+) for live
+      light and restores DWMWA_COLOR_DEFAULT for dark;
+    * asks Windows to repaint the non-client frame (SetWindowPos
+      SWP_FRAMECHANGED + RedrawWindow RDW_FRAME) so a switch is visible even on
+      a window that was already shown.
+
+    The main CSP window is frameless, so its visible top is the custom Qt
+    TitleBar that follows the QSS/palette.  This helper is for a native framed
+    top-level and as a compatibility fallback; QPA can overwrite the DWM value
+    asynchronously after a palette swap, which is why MainWindow also calls it
+    again at ``TITLEBAR_REAPPLY_DELAYS_MS`` with the current theme.
     """
     theme = normalize_theme(theme)
-    info = {"theme": theme, "platform": sys.platform, "applied": False,
-            "attribute": None, "error": None}
+    info = {
+        "theme": theme, "platform": sys.platform, "applied": False,
+        "attribute": None, "error": None, "dark_mode": None,
+        "colors": {}, "repaint": False,
+    }
     if sys.platform != "win32" or window is None:
         return info
     try:
@@ -484,7 +534,7 @@ def apply_titlebar_theme(window, theme):
         value = ctypes.c_int(0 if theme == THEME_LIGHT else 1)
         rejected = None
         # 20 = DWMWA_USE_IMMERSIVE_DARK_MODE (Win10 2004+/Win11); 19 = earlier Win10.
-        for attr in (20, 19):
+        for attr in (DWMWA_USE_IMMERSIVE_DARK_MODE, DWMWA_USE_IMMERSIVE_DARK_MODE_LEGACY):
             try:
                 hr = fn(wintypes.HWND(hwnd), wintypes.DWORD(attr), ctypes.byref(value),
                         wintypes.DWORD(ctypes.sizeof(value)))
@@ -494,10 +544,62 @@ def apply_titlebar_theme(window, theme):
             if hr == 0:
                 info["applied"] = True
                 info["attribute"] = attr
+                info["dark_mode"] = {"applied": True, "attribute": attr, "value": int(value.value)}
                 info["error"] = None
-                return info
+                break
             rejected = int(hr)
-        info["error"] = rejected if rejected is not None else "dwm_rejected"
+        if info["dark_mode"] is None:
+            info["dark_mode"] = {"applied": False, "attribute": None, "value": int(value.value)}
+            info["error"] = rejected if rejected is not None else "dwm_rejected"
+
+        # Windows 11 caption/text/border colours.  Older Windows returns an
+        # error for these attributes; that is recorded and ignored.  Dark
+        # restores DWMWA_COLOR_DEFAULT so original DWM dark stays untouched.
+        colors_ok = False
+        targets = TITLEBAR_COLORS[theme]
+        for name, attr in (("caption", DWMWA_CAPTION_COLOR), ("text", DWMWA_TEXT_COLOR),
+                           ("border", DWMWA_BORDER_COLOR)):
+            color_hex = targets.get(name)
+            packed = DWMWA_COLOR_DEFAULT if color_hex is None else _colorref(color_hex)
+            cvalue = ctypes.c_uint(packed)
+            entry = {"attribute": attr, "value": color_hex or "default", "applied": False,
+                     "error": None}
+            try:
+                hr = fn(wintypes.HWND(hwnd), wintypes.DWORD(attr), ctypes.byref(cvalue),
+                        wintypes.DWORD(ctypes.sizeof(cvalue)))
+                if hr == 0:
+                    entry["applied"] = True
+                    colors_ok = True
+                else:
+                    entry["error"] = int(hr)
+            except Exception as exc:  # pragma: no cover - old Windows / host API
+                entry["error"] = type(exc).__name__
+            info["colors"][name] = entry
+        if colors_ok and not info["applied"]:
+            info["applied"] = True
+            info["error"] = None
+
+        # Ask the non-client frame to repaint after the attribute changes.  The
+        # window itself is a frameless layered QWidget; SWP_NOMOVE|NOSIZE|
+        # NOZORDER|NOACTIVATE keeps geometry/z-order/activation unchanged.
+        repaint_ok = False
+        # Do not mutate argtypes on the shared ctypes.windll.user32 functions
+        # (other callers pass plain ints); explicit wintypes wrappers keep the
+        # 64-bit HWND intact for these calls.
+        try:
+            user32 = ctypes.windll.user32
+            swp_flags = 0x0001 | 0x0002 | 0x0004 | 0x0010 | 0x0020  # NOMOVE|NOSIZE|NOZORDER|NOACTIVATE|FRAMECHANGED
+            repaint_ok = bool(user32.SetWindowPos(
+                wintypes.HWND(hwnd), wintypes.HWND(0), 0, 0, 0, 0, swp_flags))
+        except Exception:
+            repaint_ok = False
+        try:
+            rdw_flags = 0x0400 | 0x0001 | 0x0100 | 0x0020  # FRAME|INVALIDATE|UPDATENOW|NOERASE
+            repaint_ok = bool(ctypes.windll.user32.RedrawWindow(
+                wintypes.HWND(hwnd), None, None, rdw_flags)) or repaint_ok
+        except Exception:
+            pass
+        info["repaint"] = repaint_ok
     except Exception as exc:  # pragma: no cover - API unavailable
         info["error"] = type(exc).__name__
     return info
@@ -505,6 +607,7 @@ def apply_titlebar_theme(window, theme):
 
 __all__ = [
     "GOLD", "GREEN", "RED", "AMBER", "TEXT", "MUTED", "ROLE_COLORS", "WINDOW_SURFACE",
+    "TITLEBAR_COLORS", "TITLEBAR_REAPPLY_DELAYS_MS",
     "DARK_QSS", "LIGHT_QSS", "QSS", "qss_for", "color", "role_for", "normalize_theme",
     "apply_app_theme", "apply_titlebar_theme",
 ]

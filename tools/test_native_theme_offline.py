@@ -269,47 +269,105 @@ class NativeThemeTests(unittest.TestCase):
         self.assertEqual(app.styleSheet(), qt_theme.DARK_QSS)
         self.assertEqual(app.palette().color(QPalette.ColorRole.Window), self.base_window)
 
-    def test_titlebar_dwm_attribute_fallback_and_safety(self):
+    def test_titlebar_dwm_attributes_colors_repaint_and_fallback(self):
         calls = []
 
-        class FakeDwm:
-            def __init__(self, results):
-                self.results = list(results)
+        class FakeFn:
+            def __init__(self, results=None):
+                self.results = list(results or [])
                 self.argtypes = None
                 self.restype = None
+                self.calls = []
 
+            def __call__(self, *args):
+                self.calls.append(args)
+                return self.results.pop(0) if self.results else 0
+
+        class FakeDwmSet(FakeFn):
             def __call__(self, hwnd, attr, ptr, size):
-                val = ctypes.cast(ptr, ctypes.POINTER(ctypes.c_int)).contents.value
+                if isinstance(ptr, ctypes.c_uint):
+                    raw = ptr.value
+                else:
+                    raw = ctypes.cast(ptr, ctypes.POINTER(ctypes.c_uint)).contents.value
                 calls.append((int(hwnd.value if hasattr(hwnd, "value") else hwnd),
-                              int(attr.value if hasattr(attr, "value") else attr), val))
-                return self.results.pop(0)
+                              int(attr.value if hasattr(attr, "value") else attr), raw))
+                return self.results.pop(0) if self.results else -1
 
         class Win:
             def winId(self):
                 return 4242
 
-        fake_dwm = types.SimpleNamespace(DwmSetWindowAttribute=FakeDwm([87, 0]))
-        fake_windll = types.SimpleNamespace(dwmapi=fake_dwm)
+        fake_user32 = types.SimpleNamespace(
+            SetWindowPos=FakeFn([1]), RedrawWindow=FakeFn([1]))
+
+        # Light: attribute 20 rejected -> fallback 19 succeeds; explicit Win11
+        # caption/text/border colours are then written; frame is repainted.
+        fake_dwm = FakeDwmSet([87, 0, 0, 0, 0])
+        fake_windll = types.SimpleNamespace(dwmapi=types.SimpleNamespace(DwmSetWindowAttribute=fake_dwm),
+                                            user32=fake_user32)
         with mock.patch.object(ctypes, "windll", fake_windll, create=True):
             info = qt_theme.apply_titlebar_theme(Win(), "light")
         self.assertTrue(info["applied"])
         self.assertEqual(info["attribute"], 19)
-        self.assertEqual([c[1:] for c in calls], [(20, 0), (19, 0)])
-        self.assertEqual(calls[0][0], 4242)
+        self.assertIsNone(info["error"])
+        self.assertEqual([c[1:] for c in calls], [
+            (20, 0), (19, 0),
+            (35, 0x00E9F1F4),   # caption #F4F1E9 -> COLORREF 0x00BBGGRR
+            (36, 0x002D2520),   # text    #20252D
+            (34, 0x005588A0),   # border  #A08855
+        ])
+        self.assertTrue(all(c[0] == 4242 for c in calls))
+        self.assertEqual(info["colors"]["caption"]["value"], "#F4F1E9")
+        self.assertTrue(info["colors"]["caption"]["applied"])
+        self.assertTrue(info["colors"]["text"]["applied"])
+        self.assertTrue(info["colors"]["border"]["applied"])
+        self.assertTrue(info["repaint"])
+        swp_flags = fake_user32.SetWindowPos.calls[0][-1]
+        # NOMOVE|NOSIZE|NOZORDER|NOACTIVATE|FRAMECHANGED: only a frame repaint.
+        self.assertEqual(swp_flags, 0x0001 | 0x0002 | 0x0004 | 0x0010 | 0x0020)
+        self.assertEqual(fake_user32.RedrawWindow.calls[0][-1], 0x0400 | 0x0001 | 0x0100 | 0x0020)
 
+        # Dark: attribute 20 succeeds; caption/text/border are restored to DWM
+        # default (not hard-coded dark colours); repaint is still requested.
         calls.clear()
-        fake_dwm = types.SimpleNamespace(DwmSetWindowAttribute=FakeDwm([0]))
-        with mock.patch.object(ctypes, "windll", types.SimpleNamespace(dwmapi=fake_dwm), create=True):
+        fake_dwm = FakeDwmSet([0, 0, 0, 0])
+        fake_user32 = types.SimpleNamespace(SetWindowPos=FakeFn([1]), RedrawWindow=FakeFn([0]))
+        with mock.patch.object(ctypes, "windll", types.SimpleNamespace(
+                dwmapi=types.SimpleNamespace(DwmSetWindowAttribute=fake_dwm), user32=fake_user32), create=True):
             info = qt_theme.apply_titlebar_theme(Win(), "dark")
         self.assertTrue(info["applied"])
         self.assertEqual(info["attribute"], 20)
-        self.assertEqual(calls, [(4242, 20, 1)])
+        self.assertEqual([c[1:] for c in calls], [
+            (20, 1), (35, 0xFFFFFFFF), (36, 0xFFFFFFFF), (34, 0xFFFFFFFF),
+        ])
+        self.assertEqual([info["colors"][k]["value"] for k in ("caption", "text", "border")],
+                         ["default", "default", "default"])
+        self.assertTrue(info["repaint"])
 
-        fake_dwm = types.SimpleNamespace(DwmSetWindowAttribute=FakeDwm([-1, -1]))
-        with mock.patch.object(ctypes, "windll", types.SimpleNamespace(dwmapi=fake_dwm), create=True):
+        # Every DWM attribute rejected: helper reports the failure, never raises,
+        # and still asks for a frame repaint.
+        calls.clear()
+        fake_dwm = FakeDwmSet([-1, -1, -1, -1, -1])
+        fake_user32 = types.SimpleNamespace(SetWindowPos=FakeFn([1]), RedrawWindow=FakeFn([1]))
+        with mock.patch.object(ctypes, "windll", types.SimpleNamespace(
+                dwmapi=types.SimpleNamespace(DwmSetWindowAttribute=fake_dwm), user32=fake_user32), create=True):
             info = qt_theme.apply_titlebar_theme(Win(), "light")
         self.assertFalse(info["applied"])
         self.assertEqual(info["error"], -1)
+        self.assertEqual([c[1] for c in calls], [20, 19, 35, 36, 34])
+        self.assertTrue(all(not v["applied"] for v in info["colors"].values()))
+        self.assertTrue(info["repaint"])
+
+        # Old Windows/API lacking user32 repaint support still returns safely.
+        fake_dwm = FakeDwmSet([0, -1, -1, -1])
+        with mock.patch.object(ctypes, "windll", types.SimpleNamespace(
+                dwmapi=types.SimpleNamespace(DwmSetWindowAttribute=fake_dwm)), create=True):
+            info = qt_theme.apply_titlebar_theme(Win(), "light")
+        self.assertTrue(info["applied"])
+        self.assertEqual(info["attribute"], 20)
+        self.assertIsNone(info["error"])
+        self.assertFalse(info["repaint"])
+        self.assertTrue(info["colors"]["caption"]["applied"] is False)
 
         class BadWin:
             def winId(self):
@@ -323,6 +381,37 @@ class NativeThemeTests(unittest.TestCase):
         self.assertFalse(info["applied"])
         self.assertEqual(info["platform"], "linux")
         self.assertIsNone(info["error"])
+
+    def test_mainwindow_reapplies_dwm_titlebar_after_qpa_reset(self):
+        # Qt QPA can overwrite DWMWA_USE_IMMERSIVE_DARK_MODE shortly after an
+        # app palette/stylesheet swap.  MainWindow schedules delayed re-applies
+        # using the *current* theme; verify them on the real event loop.
+        w, _cfg = self._make_window("dark")
+        w.show()
+        _pump(self.app, 0.12)
+        seen = []
+        real = qt_theme.apply_titlebar_theme
+
+        def spy(win, theme):
+            seen.append((win, theme))
+            return real(win, theme)
+
+        with mock.patch.object(qt_theme, "apply_titlebar_theme", side_effect=spy):
+            w._theme_controller.set_theme("light")
+            _pump(self.app, 0.85)
+            light_calls = [theme for win, theme in seen if theme == "light"]
+            self.assertGreaterEqual(len(light_calls), 3, "immediate + delayed titlebar reapply")
+            self.assertTrue(all(win is w for win, _theme in seen))
+            # Flip back to dark while older light timers are still pending: they
+            # must re-read current state and never restore stale light.
+            seen.clear()
+            w._theme_controller.set_theme("dark")
+            _pump(self.app, 0.95)
+            self.assertGreaterEqual(len(seen), 4, "immediate + delayed dark reapply")
+            self.assertTrue(all(theme == "dark" for _win, theme in seen))
+            self.assertEqual(w._native_titlebar.get("theme"), "dark")
+        self.assertEqual(w._native_theme, "dark")
+        qt_theme.apply_app_theme(self.app, "dark")
 
     # -------------------------------------------------------------- MainWindow
     def test_dark_window_pixel_stable_across_light_roundtrip_and_live_roles(self):

@@ -427,6 +427,8 @@ class MainWindow(QMainWindow):
         self._theme_controller = theme_controller_for(self, owner=self)
         self._native_theme = _normalize_theme(self._theme_controller.current())
         self._native_titlebar: dict | None = None
+        self._titlebar: TitleBar | None = None
+        self._sidebar_frame: QFrame | None = None
         self._status_role: str | None = None
         self._gather_role: str | None = None
         self._admin_role: str = "amber"
@@ -590,6 +592,45 @@ class MainWindow(QMainWindow):
         self._style_role(getattr(self, "lbl_gather_status", None), self._gather_role)
         self._style_role(getattr(self, "lbl_combat_mode", None), self._combat_role, "font-size:12px;")
 
+    def _refresh_native_chrome(self) -> None:
+        """Repaint the always-visible top TitleBar and left Sidebar after a theme swap.
+
+        The page area is a child QWebEngineView (or the QStackedWidget) and gets
+        its own theme update.  The custom top chrome and the native sidebar sit
+        above/left of it in the same MainWindow, so they are repolished and
+        invalidated explicitly instead of relying only on app-wide stylesheet
+        propagation.  This does not touch geometry, child state or data.
+        """
+        widgets = [getattr(self, "_titlebar", None), getattr(self, "_sidebar_frame", None)]
+        widgets.extend(getattr(self, "nav_btns", []))
+        for widget in widgets:
+            if widget is None:
+                continue
+            try:
+                style = widget.style()
+                style.unpolish(widget)
+                style.polish(widget)
+                widget.update()
+            except Exception:
+                pass
+        try:
+            self.update()
+        except Exception:
+            pass
+
+    def _reapply_titlebar(self) -> None:
+        """Re-assert DWM attributes after Qt QPA's deferred style sync."""
+        try:
+            if not self.isVisible():
+                return
+            self._native_titlebar = qt_theme.apply_titlebar_theme(self, self._native_theme)
+        except Exception:  # noqa: BLE001 - best effort; never break the Qt shell
+            pass
+
+    def _schedule_titlebar_reapply(self) -> None:
+        for delay in qt_theme.TITLEBAR_REAPPLY_DELAYS_MS:
+            QTimer.singleShot(int(delay), self._reapply_titlebar)
+
     def _apply_native_theme(self, theme: str, *, initial: bool = False) -> None:
         """Apply dark/light to the whole native Qt shell (idempotent)."""
         theme = _normalize_theme(theme)
@@ -607,11 +648,12 @@ class MainWindow(QMainWindow):
             self._render_logs()
         if not initial and getattr(self, "_gacha_ready", False):
             self.refresh_gacha(_retheme=True)
+        self._refresh_native_chrome()
         try:
             self._native_titlebar = qt_theme.apply_titlebar_theme(self, theme)
         except Exception:  # noqa: BLE001 - DWM is best effort; custom title bar is QSS themed
             self._native_titlebar = None
-        self.update()
+        self._schedule_titlebar_reapply()
 
     def showEvent(self, event):  # noqa: N802
         super().showEvent(event)
@@ -619,6 +661,7 @@ class MainWindow(QMainWindow):
             self._native_titlebar = qt_theme.apply_titlebar_theme(self, self._native_theme)
         except Exception:  # noqa: BLE001
             pass
+        self._schedule_titlebar_reapply()
 
     # ------------------------------------------------------------ paint
     def paintEvent(self, e):
@@ -649,11 +692,13 @@ class MainWindow(QMainWindow):
         outer = QVBoxLayout(root)
         outer.setContentsMargins(10, 8, 10, 8)
         outer.setSpacing(6)
-        outer.addWidget(TitleBar(self))
+        self._titlebar = TitleBar(self)
+        outer.addWidget(self._titlebar)
         body = QHBoxLayout()
         body.setSpacing(12)
         outer.addLayout(body, 1)
-        body.addWidget(self._sidebar(), 0)
+        self._sidebar_frame = self._sidebar()
+        body.addWidget(self._sidebar_frame, 0)
         self.stack = QStackedWidget()
         body.addWidget(self.stack, 1)
         self._content_layout = body
