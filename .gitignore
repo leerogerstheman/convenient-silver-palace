@@ -77,3 +77,5 @@ __pycache__/
 
 !/tools/theme_build.py
 !/tools/theme_tokens.json
+
+!/tools/test_packaged_acceptance.py
