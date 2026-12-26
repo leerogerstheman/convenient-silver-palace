@@ -84,3 +84,5 @@ __pycache__/
 !/tools/setup_source_venv.ps1
 !/tools/theme_build.py
 !/tools/theme_tokens.json
+
+!/tools/test_packaged_acceptance.py
