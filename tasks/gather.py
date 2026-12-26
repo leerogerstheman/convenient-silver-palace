@@ -30,6 +30,9 @@ PICK_RE = re.compile(r"(金枝.{0,3}寄生|可回收白砂|小罐螺|短效电�
                      r"recyclable\s+white\s+sand|reclaimable\s+white\s+sand|"
                      r"short[- ]lived\s+electro\s+core|ephemeral\s+electro\s+core|"
                      r"jar\s+snail|white\s+sand)", re.IGNORECASE)
+ITEMS_Q = (r"(?:金枝.{0,3}寄生|可回收白砂|可回收白砂|小罐螺|短效电激核心|短效电击核心|"
+           r"golden(?:branch)?mistletoe|mistletoe|reclaimablewhitesand|whitesand|jarsnail|snail|"
+           r"shortlivedelectrocore|electrocore)")
 PICKUP_KEYS = ("金枝", "白砂", "小罐螺", "电激", "mistletoe", "white sand", "snail", "electro core")
 
 # 实机确认可达的图钉/花坛簇：桥前区 TP0202 附近 GM0205/GM0208/GM0211
@@ -76,6 +79,17 @@ def has_pickup_toast(text: str) -> bool:
         return True
     low = compact.lower()
     return "mistletoe" in low or "electrocore" in low
+
+
+def has_pickup_quantity_toast(text: str) -> bool:
+    """严格版获得提示：物品名后紧跟 ×N/xN（允许 OCR 在中间夹空格或把 × 读成 *）。
+
+    实机/玩家教程（BV1hFSbzzEju）提示小罐螺采集有几秒延迟才显示完成；严格版用于
+    在等待延迟时区分「常驻提示/地名」与真正的「物品名 x数量」获得行，避免把场景
+    OCR 或采集提示误当成已拾取。普通 has_pickup_toast 保留宽松语义供既有调用/测试。
+    """
+    compact = re.sub(r"\s+", "", text or "").replace("×", "x").replace("*", "x").replace("X", "x")
+    return bool(re.search(ITEMS_Q + r"x\d+", compact))
 
 
 def _region_of(name: str):
@@ -319,7 +333,10 @@ class GatherCollector:
             _stop.check()
             L.press("f")
             got = False
-            for _ in range(4):
+            # 小罐螺等采集有数秒动画/网络延迟才弹「物品名 xN」（B 站 BV1hFSbzzEju），
+            # 原来只等 2s 会把已触发但提示稍晚到来的拾取误判为失败。默认最多等 6s。
+            polls = max(1, int(getattr(self, "pickup_toast_polls", 12)))
+            for _ in range(polls):
                 time.sleep(0.5)
                 if has_pickup_toast(L.text()):
                     got = True

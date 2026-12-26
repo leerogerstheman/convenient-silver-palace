@@ -66,6 +66,40 @@ with mock.patch.object(gather.minimap, "locate", return_value=None):
     got = g._locate_fast((0.0, 0.0))
 check(got["source"] == "map", "小地图无匹配时回退大地图")
 
+
+# 2026-12-26：严格获得行（物品名后紧跟 xN），用于等待延迟提示并避免把场景 OCR 当拾取
+check(gather.has_pickup_quantity_toast("Alt | 金枝栅寄生X1 | 抓取"), "严格提示：金枝槲寄生 X1")
+check(gather.has_pickup_quantity_toast("小罐螺 x 1 | 护盾"), "严格提示：小罐螺 x 1（允许空格）")
+check(gather.has_pickup_quantity_toast("可回收白砂×2"), "严格提示：全角乘号")
+check(not gather.has_pickup_quantity_toast("金枝槲寄生 | 抓取 | 观察"), "只有物品名/常驻提示不算数量获得行")
+check(not gather.has_pickup_quantity_toast("代理的寻宝冒险 | 661m | 小罐螺"), "任务/场景文字不误报")
+
+# 城市地图 OCR 指纹：收集进度只认 /240，不能把菜单 215/4575 当地图
+from tasks import teleport as _teleport
+check(_teleport.map_page_visible("丰草区 | 探索度19.48% | 滨河公园"), "地图含探索度")
+check(_teleport.map_page_visible("福荣区 | 63/240+ | 及时报亭 | 美食"), "地图 OCR 漏读探索度但含 /240+")
+check(not _teleport.map_page_visible("4:59 | 危情等级 | 声望 | 215/4575 | 城中大事 | 待办事项"), "ESC 菜单不是地图")
+check(not _teleport.map_page_visible("召唤马匹V | 抓取 | 观察 | 跳跃"), "世界 HUD 不是地图")
+
+# 拾取提示延迟：模拟按 F 后前 4 次 OCR 尚未出现、第 5 次（约 2.5s）才出现 x1
+class _FakeG:
+    def key_down(self, *_): pass
+    def key_up(self, *_): pass
+class _DelayedLive:
+    def __init__(self):
+        self.g = _FakeG(); self.pressed = 0; self.after = 0
+    def press(self, k):
+        if k == "f": self.pressed += 1
+    def text(self):
+        if self.pressed == 0: return "Alt | 抓取 | 观察 | 召唤马匹V"
+        self.after += 1
+        return "Alt | 小罐螺 x1 | 抓取" if self.after >= 5 else "Alt | 抓取 | 观察"
+col = object.__new__(gather.GatherCollector)
+col.L = _DelayedLive(); col.log = lambda *a: None
+col._to_world = lambda *a, **k: True
+with mock.patch.object(gather.time, "sleep", lambda s: None):
+    check(col._pickup() is True and col.L.pressed == 1, "延迟 2.5s 的 x1 提示仍判定拾取成功（延长等待）")
+
 pts = gather.load_gather_points()
 check(len(pts) >= 390, f"自带采集点位 {len(pts)} 个")
 check(any(p["region"] == "桥前区" for p in pts), "包含桥前区采集物")

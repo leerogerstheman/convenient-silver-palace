@@ -12,6 +12,20 @@ import time
 from sc import stop as _stop
 
 
+
+def map_page_visible(text: str) -> bool:
+    """城市地图页的 OCR 指纹（2026-12-26 实机）。
+
+    部分城区/帧里 OCR 只读到右上角收集进度「63/240+」或地图地标（及时报亭），
+    读不到「探索度」。只认「探索度」会让 open_map / _ensure_city_map 误判失败，
+    尽管地图已经打开。进度分母只认城市地图的 /240，避免把菜单里的 215/4575 当地图。
+    """
+    import re
+    t = text or ""
+    compact = re.sub(r"\s+", "", t)
+    return ("探索度" in t or "/240" in compact or "及时报亭" in t
+            or ("快速移动" in t and "追踪目标" in t))
+
 class MapTeleport:
     def __init__(self, live, log=None):
         self.L = live
@@ -29,7 +43,7 @@ class MapTeleport:
         for _ in range(tries):
             _stop.check()
             t = L.text()
-            if "探索度" in t:
+            if map_page_visible(t):
                 return True
             if "点击空白区域关闭" in t or "已获得" in t:
                 L.click(768, 500)
@@ -37,8 +51,11 @@ class MapTeleport:
                 continue
             if "破幕" in t and "侦探行令" in t and "待办事项" in t:
                 L.dclick_text("地图")
-                if L.wait_text("探索度", timeout=8):
-                    return True
+                _end = time.time() + 8.0
+                while time.time() < _end:
+                    if map_page_visible(L.text()):
+                        return True
+                    time.sleep(0.4)
                 continue
             if "召唤马匹" in t or "功能轮盘" in t:
                 L.press("esc")
@@ -46,7 +63,7 @@ class MapTeleport:
                 continue
             L.press("esc")
             time.sleep(1.3)
-        return "探索度" in L.text()
+        return map_page_visible(L.text())
 
     # ---------------------------------------------------------- 找锚点
     @staticmethod
@@ -86,18 +103,18 @@ class MapTeleport:
         import re
         L = self.L
         t = L.text()
-        if "探索度" not in t:
+        if not map_page_visible(t):
             return False
         if re.search(r"[一二三四五六]层", t):
             self._log("地图处于室内/楼层视图，点左下角按钮切回城市地图")
             L.click(68, 776)
             time.sleep(1.3)
             t = L.text()
-        if "事件目标" in t or ("未知事件" in t and "探索度" in t):
+        if "事件目标" in t or ("未知事件" in t and map_page_visible(t)):
             L.click(1472, 22)
             time.sleep(0.7)
             t = L.text()
-        return "探索度" in t
+        return map_page_visible(t)
 
     @staticmethod
     def _close_panel(L) -> None:

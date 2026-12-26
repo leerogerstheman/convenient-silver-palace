@@ -1,5 +1,13 @@
 # 更新日志
 
+## 未发布 — 2026-12-26：采集物机制研究、实机复测与新发现（0 拾取；地图 OCR/延迟提示修复）
+
+- **实机（游戏 1.0.1.21 当天记录，14:19–16:25，`elev_run`+实机锁）**：没有新增拾取，0 个成功。`tools/job_gather_park.py` 在丰草区滨河公园步行到未试过的 GM0313/0314/0315（3.2/2.4/3.2/2.2/3.0 地图单位）按 F，均无 toast；`job_gather_sweep*` 在 GM0312 旁原地 30 个朝向环扫 F 无 toast；`job_gather_nav0516.py` 用新鼠标航向闭环从 TP0501 走到福荣区 CN0516 旁 (2651.15,3777.69)，距节点 1.4 单位，随后 F/俯视/30 朝向环扫仍 0；在暖金色店招光斑上按 F 并长按左键约 3.2s 也无数量 toast。没有把任何探针写入 `routes/`，内置预设与默认流程不变。
+- **研究更新（B 站教程/评论，详见 `docs/RESEARCH_GATHER.md` 第 0.7 节与 `F:\bsp\coordination\GATHER_LIVE_REPORT.md`）**：小罐螺主要吸附在楼房墙壁/栏杆、少数地面，实物很大且发金色光，夜间更易辨认；**长按鼠标左键可远程采集**，采集有**数秒延迟**才弹完成；图鉴的采集区域按整栋建筑计，2D 同坐标不代表同层，很多在楼上。可回收白砂在烟囱/屋顶，需飞马或高低差起飞；电激核心有地面故障电网解谜也有楼顶个例；Gucia 俯视图可见 GM 点落在树冠上。
+- **`tasks/teleport.py`**：新增 `map_page_visible(text)`；部分城区/帧 OCR 只读到 `63/240+` / `及时报亭` 而漏读「探索度」，旧版误报地图打不开。`open_map`/菜单双击等待/`_ensure_city_map` 改用 OCR 指纹（只认城市进度 `/240`，不会把菜单 `215/4575` 当地图）；实机修复 TP0501、TP0301 传送/定位。
+- **`tasks/gather.py`**：新增严格获得行 `has_pickup_quantity_toast`（物品名后紧跟 `xN/×N`，容忍空格/大小写/栅槲误读），宽松函数保留；`_pickup` 按 F 后轮询 2s→**6s**（`pickup_toast_polls` 可调），覆盖小罐螺数秒延迟，避免把已触发但提示晚到误判失败。
+- **离线**：`tools/test_gather_offline.py` 增严格提示正反例、地图 OCR 指纹正反例、模拟延迟 2.5s 的 `_pickup` 用例；统筹在全新隔离副本（不含本地 `config.json`）复跑 `test_gather_offline.py`、`test_routes_offline.py`、`test_p0_offline.py` 三项均 exit 0（gather 的复用副本当时 `test_p0_offline.py` 曾报两项与本改动无关的既有失败，位于默认流程/阶数标注断言，未复现）。新增实机探针在 `tools/`（gitignore）：`job_gather_state/look/camcal/sweep/sweep2/snail0516/nav0516/snailaim/trygrab/park/parkreturn/parkresume/tidy2.py`，其中 `job_gather_nav0516.py` 是首个经实机验证的纯鼠标航向闭环远距到达样例，但未集成进任务模块、不宣称可自动拾取。新测试若提交需跟踪 `tools/test_gather_offline.py`。
+
 ## 未发布 — 2026-12-26：历练多副本精力计划与按精力自动次数（v0.2 Beta 开发中）
 
 - **多副本计划**：`daily.stamina_plan` 支持有序条目列表（跨分类），每条含分类/副本/阶数/领奖档 30 或 60/次数规则（`fixed` 固定次数或 `auto` 按当前精力自动，`runs` 在 auto 下是上限 1–8）/启用状态；顶层含 `reserve` 保留精力、`on_short` 与 `on_fail`（`stop` 停止整个计划 / `skip` 跳过该条目）。旧 `daily.stamina` 在 `config.load()` 自动迁移为一条固定计划；第 1 条始终镜像回旧字段，旧配置/旧脚本兼容。
