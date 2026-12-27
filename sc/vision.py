@@ -95,17 +95,44 @@ class TemplateBank:
         return self.find(frame, name, threshold, **kw) is not None
 
 
+# RapidOCR/onnxruntime's CPU default uses every physical core per session.
+# Profiled on 2026-12-27 against the shipped 1.31 runtime: one 358x350 HUD crop
+# cost ~8.4 CPU-seconds on 8 worker threads (1.1 s wall), and a full 1538x870
+# frame ~10.7 CPU-seconds.  That is what saturated all 16 logical CPUs while
+# the status poll repeated it, and it left no headroom for the game during
+# tasks.  Two intra-op threads cut the CPU cost roughly 3x while keeping small
+# crop latency similar (~1.26 s vs ~1.23 s) and full-frame latency acceptable
+# (~2.0 s vs ~1.5 s).  It is intentionally an env-overridable cap, not a hard
+# assumption about the host's core count.
+DEFAULT_OCR_THREADS = 2
+
+
+def ocr_threads() -> int:
+    """Intra-op worker cap for RapidOCR ONNX sessions (default 2)."""
+    raw = (os.environ.get("CSP_OCR_THREADS") or "").strip()
+    try:
+        n = int(raw) if raw else DEFAULT_OCR_THREADS
+    except ValueError:
+        n = DEFAULT_OCR_THREADS
+    cpu = os.cpu_count() or 1
+    return max(1, min(n, cpu))
+
+
 class Ocr:
-    """Lazy RapidOCR wrapper (onnxruntime CPU)."""
+    """Lazy RapidOCR wrapper (onnxruntime CPU, bounded worker threads)."""
 
     def __init__(self):
         self._engine = None
+        self._threads = None
 
     @property
     def engine(self):
         if self._engine is None:
             from rapidocr_onnxruntime import RapidOCR
-            self._engine = RapidOCR()
+            threads = ocr_threads()
+            self._threads = threads
+            self._engine = RapidOCR(intra_op_num_threads=threads,
+                                    inter_op_num_threads=1)
         return self._engine
 
     def read(self, img: np.ndarray, min_score: float = 0.5) -> list[tuple[str, float, tuple[int, int, int, int]]]:

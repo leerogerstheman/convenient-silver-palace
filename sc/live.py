@@ -23,13 +23,23 @@ class Live:
         self.g = game if game is not None else Game().attach()
         self._auto_focus = bool(focus)
         if focus:
-            ok = bool(self.g.focus())
-            # Never send global input if the game is covered by another
-            # topmost window: SendInput/keys would go to that window.
-            try:
-                visible = bool(self.g.is_visible()) if hasattr(self.g, "is_visible") else True
-            except Exception:  # noqa: BLE001
-                visible = True
+            # Focus can be transiently stolen by launcher monitors/overlays.
+            # set_foreground already retries; give visibility one short second
+            # chance too before refusing input.
+            ok = False
+            visible = False
+            for attempt in range(2):
+                ok = bool(self.g.focus())
+                # Never send global input if the game is covered by another
+                # topmost window: SendInput/keys would go to that window.
+                try:
+                    visible = bool(self.g.is_visible()) if hasattr(self.g, "is_visible") else True
+                except Exception:  # noqa: BLE001
+                    visible = True
+                if ok and visible:
+                    break
+                if attempt == 0:
+                    time.sleep(0.15)
             if not ok or not visible:
                 raise RuntimeError("游戏窗口不在前台或不可见，拒绝发送输入（请把游戏切到前台后再试）")
         self._ocr = None

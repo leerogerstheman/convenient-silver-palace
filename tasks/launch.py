@@ -230,6 +230,13 @@ def _restart_launcher() -> bool:
         log("没找到启动器路径：到助手「设置 → 游戏启动器路径」填写 SilverPalaceLauncherGlobal.exe")
         return False
     _run(["taskkill", "/IM", os.path.basename(exe), "/F"], text=True)
+    # Launcher restart used to leave its old MonitorGlobal helper alive next
+    # to the new launcher's monitor (two copies observed 2026-12-27).  Only
+    # this explicit restart path cleans them; normal launch never kills them.
+    try:
+        _run(["taskkill", "/IM", "SilverPalaceMonitorGlobal.exe", "/F"], text=True)
+    except Exception:
+        pass
     time.sleep(3)
     subprocess.Popen([exe], cwd=os.path.dirname(exe), env=_clean_env())
     time.sleep(12)
@@ -365,7 +372,8 @@ def in_world(img, txt: str, hwnd: int | None = None) -> bool:
     return bool(TemplateBank().find(f, "world_minimap", 0.65))
 
 
-def main() -> None:
+def main() -> bool:
+    """Run the launch chain; return True only after the world HUD was seen."""
     import cv2
 
     os.makedirs(SHOT, exist_ok=True)
@@ -374,7 +382,7 @@ def main() -> None:
     while time.time() - t0 < 600:
         if _stop.is_set():
             log("收到停止请求，结束启动流程")
-            return
+            return False
         hwnd = game_hwnd()
         if not hwnd:
             if not game_running():
@@ -390,7 +398,7 @@ def main() -> None:
                     time.sleep(8)
                 if not started:
                     log("UIA 没找到「开始游戏」（启动器没开或窗口还没起来）")
-                    return
+                    return False
                 time.sleep(10)
             time.sleep(2)
             continue
@@ -428,7 +436,7 @@ def main() -> None:
         if in_world(img, txt, hwnd):
             log(f">>> 已进入游戏世界（t={time.time()-t0:.0f}s），完成！")
             cv2.imwrite(os.path.join(SHOT, "launch_world.png"), img)
-            return
+            return True
 
         # 登录画面（右上「登入」、右下「退出」、左下版本号）：点「登入」
         if ("登入" in txt or "登录" in txt) and "退出" in txt and "更新" not in txt:
@@ -465,6 +473,7 @@ def main() -> None:
                 w32.click(x + wd // 2, y + int(ht * 0.55))
         time.sleep(2.0)
     log("超时未进入世界")
+    return False
 
 
 if __name__ == "__main__":

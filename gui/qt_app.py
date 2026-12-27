@@ -403,9 +403,10 @@ class _RunnerCtx:
 
     def launch(self):
         from tasks.launch import main as launch_main
-        launch_main()
+        confirmed = bool(launch_main())
         g = self.win.ensure_game()
-        return bool(g)
+        # True only when the launch script itself confirmed the world HUD.
+        return bool(confirmed and g)
 
     def close_game(self):
         return self.win.close_game_process()
@@ -420,6 +421,8 @@ class MainWindow(QMainWindow):
         self.resize(1300, 880)
         self.setMinimumSize(1080, 700)
         self._status_running = False
+        self._status_ocr_result = None
+        self._preview_running = False
         self.cfg = config.load()
         # One shared ThemeController per window (also reused by every Web host):
         # pure native mode honours the saved ui.theme; web pages broadcast into
@@ -2766,14 +2769,37 @@ class MainWindow(QMainWindow):
             self.game = None
         return self.game
 
+    def _status_view_active(self) -> bool:
+        """True only when someone can actually see the status/preview output.
+
+        The timers used to OCR/capture even while the game covered the
+        assistant or the assistant sat minimised in the tray.  The 2.5 s HUD
+        OCR then ran for the whole idle day and burned multiple cores.  Tests
+        (SP_GUI_TEST=1) exercise the timer offscreen without a real desktop.
+        """
+        if os.environ.get("SP_GUI_TEST") == "1":
+            return True
+        try:
+            return bool(self.isVisible() and not self.isMinimized()
+                        and self.isActiveWindow())
+        except Exception:
+            return False
+
     def tick_status(self):
         if self._status_running:
             return
+        active = (not self.busy) and self._status_view_active()
+        if not active:
+            # A new viewing session may OCR the localised HUD once again.
+            self._status_ocr_result = None
+        allow_ocr = bool(active and self._status_ocr_result is None)
         self._status_running = True
-        threading.Thread(target=self._status_worker, daemon=True).start()
+        threading.Thread(target=self._status_worker,
+                         args=(active, allow_ocr), daemon=True).start()
 
-    def _status_worker(self):
-        payload = {"admin": is_admin(), "g": None, "wh": None, "screen": None, "occluded": False}
+    def _status_worker(self, allow_screen: bool = True, allow_ocr: bool = True):
+        payload = {"admin": is_admin(), "g": None, "wh": None, "screen": None,
+                   "occluded": False, "busy": bool(self.busy), "skipped": False}
         try:
             g = self.game
             if not (g and g.alive):
@@ -2789,22 +2815,32 @@ class MainWindow(QMainWindow):
                 except Exception:
                     payload["wh"] = (0, 0, 0, 0)
                 payload["g"] = g
-                try:
-                    if not g.is_visible():
-                        payload["occluded"] = True
-                    else:
-                        from sc.screens import detect, quick_world
-                        f = g.frame(focus=False)
-                        scr = detect(g, frame=f, ocr_fallback=False)
-                        if scr == "unknown":
-                            try:
-                                if quick_world(f):
+                if self.busy or not allow_screen:
+                    # Never compete with the task worker for CPU/OCR.
+                    payload["skipped"] = True
+                else:
+                    try:
+                        if not g.is_visible():
+                            payload["occluded"] = True
+                        else:
+                            from sc.screens import detect, quick_world
+                            f = g.frame(focus=False)
+                            scr = detect(g, frame=f, ocr_fallback=False)
+                            if scr == "unknown":
+                                if allow_ocr:
+                                    # Localised HUD check: once per viewing
+                                    # session, never on every idle timer tick.
+                                    try:
+                                        if quick_world(f):
+                                            scr = "world"
+                                    except Exception:
+                                        pass
+                                    self._status_ocr_result = scr
+                                elif self._status_ocr_result == "world":
                                     scr = "world"
-                            except Exception:
-                                pass
-                        payload["screen"] = scr
-                except Exception:
-                    payload["screen"] = "unknown"
+                            payload["screen"] = scr
+                    except Exception:
+                        payload["screen"] = "unknown"
         except Exception:
             pass
         finally:
@@ -2833,6 +2869,12 @@ class MainWindow(QMainWindow):
         if not g:
             self.c_screen.set("—", "", MUTED)
             return
+        if p.get("busy"):
+            self.c_screen.set(T("正在执行…"), "busy", GOLD)
+            return
+        if p.get("skipped"):
+            self.c_screen.set("—", "", MUTED)
+            return
         if p.get("occluded"):
             self.c_screen.set(T("窗口被遮挡"), T("移开助手或开启自动最小化"), MUTED)
             return
@@ -2847,9 +2889,16 @@ class MainWindow(QMainWindow):
         g = self.game
         if not g or not g.alive or self.busy:
             return
+        # One in-flight grab only; and none at all while the game covers the
+        # assistant/minimised window (nobody can see the image).
+        if getattr(self, "_preview_running", False):
+            return
+        if not self._status_view_active():
+            return
         if not g.is_visible():
             self.preview.setText(T("画面被窗口遮挡\n（把助手窗口移开，或开启“运行时最小化”）"))
             return
+        self._preview_running = True
 
         def grab():
             try:
@@ -2857,8 +2906,13 @@ class MainWindow(QMainWindow):
                 self.bridge.frame.emit(f)
             except Exception:
                 pass
+            finally:
+                self._preview_running = False
 
-        threading.Thread(target=grab, daemon=True).start()
+        try:
+            threading.Thread(target=grab, daemon=True).start()
+        except Exception:
+            self._preview_running = False
 
     def on_frame(self, f):
         try:

@@ -67,19 +67,42 @@ class Game:
         if self.is_foreground():
             return
         if not self.focus():
+            # set_foreground already retried with AttachThreadInput; do not
+            # send any further keystrokes/clicks unless it now verifies.
+            if self.is_foreground():
+                return
             raise RuntimeError("无法把游戏窗口切到前台，已停止发送输入")
 
     def is_visible(self) -> bool:
-        """True if the game is the window that would be captured at its centre."""
+        """True if the game (or an owned game-process window) is on top.
+
+        Checking only ``root == main_hwnd`` produced false "occluded" results
+        when the game showed its own popup/owned window over the client centre,
+        and raw ctypes defaults truncated handles.  What matters for safety is
+        that a different process is not the window receiving input at the
+        client centre; windows belonging to the game process are still game UI.
+        """
         if not self.alive:
             return False
-        x, y, w, h = self.client()
-        pt = w32.POINT(x + w // 2, y + h // 2)
-        hwnd = w32.user32.WindowFromPoint(pt)
-        if not hwnd:
+        try:
+            if not w32.user32.IsWindowVisible(self.hwnd) or w32.user32.IsIconic(self.hwnd):
+                return False
+            x, y, w, h = self.client()
+            if w <= 0 or h <= 0:
+                return False
+            pt = w32.POINT(x + w // 2, y + h // 2)
+            hwnd = int(w32.user32.WindowFromPoint(pt) or 0)
+            if not hwnd:
+                return False
+            root = w32.window_root(hwnd)
+            if not root:
+                return False
+            if root == int(self.hwnd):
+                return True
+            game_pid = w32.window_pid(self.hwnd)
+            return bool(game_pid and w32.window_pid(root) == game_pid)
+        except Exception:
             return False
-        root = w32.user32.GetAncestor(hwnd, 2)  # GA_ROOT
-        return root == self.hwnd
 
     # ------------------------------------------------------------ capture
     def raw(self, focus: bool = True) -> np.ndarray:

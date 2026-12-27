@@ -52,6 +52,7 @@ __pycache__/
 !/tools/test_map_waypoint.py
 !/tools/test_p0_offline.py
 !/tools/test_runner_offline.py
+!/tools/test_incident_20261227_offline.py
 !/tools/test_stamina_plan_offline.py
 !/tools/test_vine_offline.py
 !/tools/test_todo.py

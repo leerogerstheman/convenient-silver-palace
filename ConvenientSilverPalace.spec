@@ -35,6 +35,10 @@ def _release_vendor_datas(root):
     out = []
     vg = os.path.join(root, "vendor", "vgamepad-0.2.0")
     for dirpath, dirnames, filenames in os.walk(vg):
+        # Importing the bundled source during tests creates bytecode caches;
+        # they are build-host artifacts, never part of the vendor payload.
+        dirnames[:] = [d for d in dirnames if d != "__pycache__"]
+        filenames = [f for f in filenames if not f.endswith((".pyc", ".pyo"))]
         rel_dir = os.path.relpath(dirpath, vg).replace("\\", "/")
         if rel_dir == ".":
             dirnames[:] = [d for d in dirnames if d == "vgamepad"]

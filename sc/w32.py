@@ -15,6 +15,35 @@ user32 = ctypes.WinDLL("user32", use_last_error=True)
 gdi32 = ctypes.WinDLL("gdi32", use_last_error=True)
 kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
 
+# Explicit prototypes for the window-state calls: without them ctypes treats
+# HWND as a signed 32-bit int and silently truncates handles on 64-bit Python.
+user32.GetForegroundWindow.restype = wt.HWND
+user32.GetForegroundWindow.argtypes = []
+user32.SetForegroundWindow.argtypes = [wt.HWND]
+user32.SetForegroundWindow.restype = wt.BOOL
+user32.BringWindowToTop.argtypes = [wt.HWND]
+user32.BringWindowToTop.restype = wt.BOOL
+user32.ShowWindow.argtypes = [wt.HWND, ctypes.c_int]
+user32.ShowWindow.restype = wt.BOOL
+user32.IsWindow.argtypes = [wt.HWND]
+user32.IsWindow.restype = wt.BOOL
+user32.IsWindowVisible.argtypes = [wt.HWND]
+user32.IsWindowVisible.restype = wt.BOOL
+user32.IsIconic.argtypes = [wt.HWND]
+user32.IsIconic.restype = wt.BOOL
+user32.GetWindowThreadProcessId.argtypes = [wt.HWND, ctypes.POINTER(wt.DWORD)]
+user32.GetWindowThreadProcessId.restype = wt.DWORD
+user32.AttachThreadInput.argtypes = [wt.DWORD, wt.DWORD, wt.BOOL]
+user32.AttachThreadInput.restype = wt.BOOL
+user32.SetFocus.argtypes = [wt.HWND]
+user32.SetFocus.restype = wt.HWND
+user32.SetActiveWindow.argtypes = [wt.HWND]
+user32.SetActiveWindow.restype = wt.HWND
+user32.keybd_event.argtypes = [wt.BYTE, wt.BYTE, wt.DWORD, ctypes.c_void_p]
+user32.keybd_event.restype = None
+kernel32.GetCurrentThreadId.argtypes = []
+kernel32.GetCurrentThreadId.restype = wt.DWORD
+
 # ---------------------------------------------------------------- DPI
 try:
     user32.SetProcessDpiAwarenessContext
@@ -43,6 +72,12 @@ class RECT(ctypes.Structure):
 
 class POINT(ctypes.Structure):
     _fields_ = [("x", ctypes.c_long), ("y", ctypes.c_long)]
+
+
+user32.WindowFromPoint.argtypes = [POINT]
+user32.WindowFromPoint.restype = wt.HWND
+user32.GetAncestor.argtypes = [wt.HWND, ctypes.c_uint]
+user32.GetAncestor.restype = wt.HWND
 
 
 class BITMAPINFOHEADER(ctypes.Structure):
@@ -148,27 +183,110 @@ def client_rect(hwnd: int) -> tuple[int, int, int, int]:
 
 
 def is_foreground(hwnd: int) -> bool:
-    return user32.GetForegroundWindow() == hwnd
+    try:
+        hwnd = int(hwnd or 0)
+    except Exception:
+        return False
+    if not hwnd:
+        return False
+    return int(user32.GetForegroundWindow() or 0) == hwnd
 
 
-def set_foreground(hwnd: int, settle: float = 0.25) -> bool:
-    """Bring window to front (works even when it belongs to another thread)."""
-    # 最小化的窗口：IsWindowVisible 仍为 True、甚至可能已在"前台"，但 rc 是 (-32000,-32000)、
-    # BitBlt 抓到空图。先还原。
+def window_pid(hwnd: int) -> int:
+    """Process id owning a top-level window (0 when unknown)."""
+    try:
+        hwnd = int(hwnd or 0)
+        if not hwnd:
+            return 0
+        pid = wt.DWORD(0)
+        user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
+        return int(pid.value)
+    except Exception:
+        return 0
+
+
+def window_root(hwnd: int) -> int:
+    try:
+        hwnd = int(hwnd or 0)
+        if not hwnd:
+            return 0
+        return int(user32.GetAncestor(hwnd, 2) or 0)  # GA_ROOT
+    except Exception:
+        return 0
+
+
+def _alt_tap() -> None:
+    """A lone ALT tap is the traditional foreground-lock unlock hint."""
+    try:
+        user32.keybd_event(0x12, 0, 0, None)
+        time.sleep(0.01)
+        user32.keybd_event(0x12, 0, 2, None)
+    except Exception:
+        pass
+
+
+def set_foreground(hwnd: int, settle: float = 0.25, attempts: int = 3) -> bool:
+    """Bring *hwnd* to the foreground; verify with GetForegroundWindow.
+
+    SetForegroundWindow is subject to the Windows foreground lock and may
+    return before another window (a launcher monitor, tray helper or overlay)
+    has finished its own activation.  The old single-shot version tapped ALT
+    and gave up if one check 250 ms later still saw the other window.  Here we
+    briefly retry, attaching our input queue to both the foreground and target
+    threads while activating.  We never pretend success: the return value is
+    always the observed foreground state.
+    """
+    try:
+        hwnd = int(hwnd or 0)
+    except Exception:
+        return False
+    if not hwnd or not user32.IsWindow(hwnd):
+        return False
     try:
         if user32.IsIconic(hwnd):
             user32.ShowWindow(hwnd, 9)  # SW_RESTORE
-            time.sleep(0.25)
+            time.sleep(0.2)
+        if not user32.IsWindowVisible(hwnd):
+            # A hidden/tray window cannot be activated meaningfully; do not
+            # force-show unrelated windows behind the user's back.
+            return False
     except Exception:
         pass
     if is_foreground(hwnd):
         return True
-    # ALT trick defeats the foreground-lock on Windows.
-    user32.keybd_event(0x12, 0, 0, 0)  # ALT down
-    user32.keybd_event(0x12, 0, 2, 0)  # ALT up
-    user32.BringWindowToTop(hwnd)
-    user32.SetForegroundWindow(hwnd)
-    time.sleep(settle)
+    attempts = max(1, int(attempts))
+    pause = max(0.08, float(settle) / attempts)
+    cur_tid = int(kernel32.GetCurrentThreadId())
+    for attempt in range(attempts):
+        fg = int(user32.GetForegroundWindow() or 0)
+        tids = []
+        for h in (fg, hwnd):
+            if not h:
+                continue
+            tid = int(user32.GetWindowThreadProcessId(h, None) or 0)
+            if tid and tid != cur_tid and tid not in tids:
+                tids.append(tid)
+        attached = []
+        try:
+            for tid in tids:
+                if user32.AttachThreadInput(cur_tid, tid, True):
+                    attached.append(tid)
+            user32.ShowWindow(hwnd, 5)  # SW_SHOW; harmless when already shown
+            user32.BringWindowToTop(hwnd)
+            user32.SetForegroundWindow(hwnd)
+            try:
+                user32.SetActiveWindow(hwnd)
+                user32.SetFocus(hwnd)
+            except Exception:
+                pass
+        finally:
+            for tid in reversed(attached):
+                user32.AttachThreadInput(cur_tid, tid, False)
+        if is_foreground(hwnd):
+            return True
+        if attempt + 1 < attempts:
+            _alt_tap()
+            time.sleep(pause)
     return is_foreground(hwnd)
 
 

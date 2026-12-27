@@ -22,6 +22,8 @@ import os
 import time
 import traceback
 
+from sc import stop as _stop
+
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 STAGE_DEFS = [
@@ -59,6 +61,23 @@ def is_world_text(t: str) -> bool:
     return (("功能轮盘" in t or "召唤马匹" in t)
             and "会员特权" not in t
             and not ("进度" in t and ("层级" in t or "难度" in t)))
+
+
+# Text markers of known non-world pages.  Used only to decide whether an ESC
+# is likely to close a panel; unknown/transitional frames never trigger input.
+_NON_WORLD_MARKERS = ("城市地产", "协助报告", "协助总览", "城中大事", "待办事项",
+                      "银河商港", "能力映现", "线索板", "探索度", "声望与危情")
+_MENU_GRID_WORDS = ("城中大事", "待办事项", "阶段计划", "银河商港", "能力映现", "线索板")
+
+
+def looks_non_world(t: str) -> bool:
+    """True only for OCR text that clearly belongs to a non-world UI page."""
+    t = t or ""
+    if is_world_text(t):
+        return False
+    if sum(1 for w in _MENU_GRID_WORDS if w in t) >= 2:
+        return True
+    return any(w in t for w in _NON_WORLD_MARKERS)
 
 
 # ---------------------------------------------------------------- 选择/预期
@@ -209,22 +228,58 @@ class DailyRunner:
         return self.game
 
     def _ensure_world(self, g=None, tries: int = 8) -> bool:
+        """Wait until the game world HUD is confirmed, leaving panels safely.
+
+        The previous loop blindly pressed ESC after every unrecognised frame.
+        An OCR miss on the world HUD therefore opened the menu (and the next
+        ESC closed it again), looking like wild page flipping.  Now ESC is
+        sent only when the OCR text positively identifies a non-world panel,
+        at most three times; unknown/loading frames are simply re-read.
+        """
         from sc.live import Live
         g = g or self._get_game()
         if not g:
             return False
         try:
             L = Live(game=g)
-        except Exception:
+        except Exception as e:  # noqa: BLE001
+            self.log(f"回到世界前无法取得前台/可见的游戏窗口：{e}")
             return False
-        for _ in range(tries):
-            t = L.text()
-            if is_world_text(t):
+        esc = 0
+        last_t = ""
+        for _attempt in range(max(1, int(tries))):
+            try:
+                # One capture + one OCR per probe; template-only helpers and
+                # test doubles without frame()/texts() fall back to text().
+                if hasattr(L, "frame") and hasattr(L, "texts"):
+                    frame = L.frame()
+                    t = " | ".join(h[0] for h in L.texts(frame))
+                else:
+                    t = L.text()
+            except _stop.StopRequested:
+                raise
+            except Exception as e:  # noqa: BLE001
+                self.log(f"读取游戏画面失败：{e}")
+                time.sleep(0.35)
+                continue
+            last_t = t or ""
+            if is_world_text(last_t):
                 return True
-            # F2 页/菜单/其他界面统一 ESC 退回
-            L.press("esc")
-            time.sleep(1.0)
-        return is_world_text(L.text())
+            if looks_non_world(last_t) and esc < 3:
+                try:
+                    L.press("esc")
+                    esc += 1
+                    time.sleep(1.0)
+                except _stop.StopRequested:
+                    raise
+                except Exception as e:  # noqa: BLE001
+                    self.log(f"退回世界时发送 ESC 失败：{e}")
+                    time.sleep(0.35)
+            else:
+                # Loading/transition or an OCR miss: do not toggle the menu.
+                time.sleep(0.55)
+        self.log(f"未确认进入游戏世界（尝试 {tries} 次，ESC {esc} 次）：{last_t[:120]!r}")
+        return False
 
     # ------------------------------------------------ step impls
     def _run_launch(self):
@@ -235,22 +290,27 @@ class DailyRunner:
         if g and self._ensure_world(g, tries=1):
             self._result("launch", "ok", "游戏已在世界，无需启动")
             return True
-        ok = False
+        confirmed = False
         try:
             if g and not self._ensure_world(g):
                 # 已在游戏里（菜单/弹窗）时先不重新拉起
                 pass
-            ok = bool(self.ctx.launch())
+            # ctx.launch() returns True only when the launch flow itself
+            # observed the world HUD (see tasks.launch.main).  It no longer
+            # means merely "a game window exists".
+            confirmed = bool(self.ctx.launch())
         except Exception as e:  # noqa: BLE001
             self._result("launch", "fail", f"启动失败：{e}")
             return False
         g = self._get_game()
         world = bool(g and self._ensure_world(g, tries=6))
-        if ok and world:
-            self._result("launch", "ok", "已启动游戏并进入世界")
+        if g and (world or confirmed):
+            actual = ("已启动游戏并进入世界" if world else
+                      "启动流程已确认进入游戏世界（复检时画面识别暂未匹配）")
+            self._result("launch", "ok", actual)
             return True
         self._result("launch", "fail",
-                     "启动后未确认进入游戏世界" if ok else "启动游戏失败（看日志）")
+                     "启动后未确认进入游戏世界" if confirmed else "启动游戏失败（看日志）")
         return False
 
     def _run_stamina(self):
@@ -691,17 +751,32 @@ class DailyRunner:
             if item == "end.close_game":
                 # 关闭游戏后，后续（关闭脚本）仍可执行
                 pass
+        # Best-effort final cleanup: a failed/partial last step must not leave
+        # the user stranded on an assist report, hub or menu page.
+        cleanup_world = None
+        if not self.dry and self.game is not None and getattr(self.game, "alive", False):
+            try:
+                cleanup_world = self._ensure_world(self.game, tries=4)
+                self.log("收尾：已回到游戏世界" if cleanup_world
+                         else "收尾：未能确认回到游戏世界（保留当前画面）")
+            except _stop.StopRequested:
+                raise
+            except Exception as e:  # noqa: BLE001
+                cleanup_world = False
+                self.log(f"收尾回世界异常：{e}")
         ok = all(r.get("status") in ("ok", "skip", "planned") for r in self.results)
         close_script = bool((self.plan.get("end_sub") or {}).get("close_script")
                             and self.plan.get("end") and not self.dry)
         report = {"ok": ok, "results": self.results, "close_script": close_script,
-                  "items": items, "dry": self.dry, "elapsed": round(time.time() - self._t0, 1)}
+                  "items": items, "dry": self.dry, "cleanup_world": cleanup_world,
+                  "elapsed": round(time.time() - self._t0, 1)}
         path = self._write_report(report)
         report["report_path"] = path
         summary = self._summary(ok)
         self.emit({"type": "done", "ok": ok, "summary": summary,
                    "results": self.results, "close_script": close_script,
-                   "report_path": path, "elapsed": report["elapsed"]})
+                   "report_path": path, "cleanup_world": cleanup_world,
+                   "elapsed": report["elapsed"]})
         self.log(f"每日任务结束：{summary}（{report['elapsed']:.0f}s）", "ok" if ok else "warn")
         return report
 
@@ -732,7 +807,11 @@ class DailyRunner:
             path = os.path.join(d, f"daily_{ts}.md")
             lines = [f"# 每日任务报告 {time.strftime('%Y-%m-%d %H:%M:%S')}",
                      "", f"- 用时：{report.get('elapsed', 0):.0f}s",
-                     f"- 总结果：{'通过' if report.get('ok') else '有差异/失败'}", "",
+                     f"- 总结果：{'通过' if report.get('ok') else '有差异/失败'}"]
+            if report.get("cleanup_world") is not None:
+                lines.append("- 收尾画面：" + ("已回到游戏世界" if report.get("cleanup_world")
+                                               else "未确认回到游戏世界"))
+            lines += ["",
                      "| 步骤 | 状态 | 预期 | 实际 | 备注 |", "| --- | --- | --- | --- | --- |"]
             for r in self.results:
                 lines.append("| {t} | {s} | {e} | {a} | {d} |".format(

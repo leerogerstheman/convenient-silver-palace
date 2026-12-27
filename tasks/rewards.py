@@ -34,15 +34,25 @@ def parse_estate_status(text: str) -> dict:
 
 
 def parse_assist_overview(text: str) -> dict:
-    """Pure parser for 协助总览 (opened with the round X 2/2 icon)."""
+    """Pure parser for 协助总览 / 协助报告 (round X 2/2 icon).
+
+    2026-12-27 shipped game showed a completed-assist state titled
+    「协助报告」 (rows with rewards, 关闭 / 一键协助, no countdowns) instead of
+    the running 「协助总览」.  Treat both as the assist sub-page, while keeping
+    the two layouts distinguishable so the caller never probes A on a report.
+    """
     t = text or ""
+    view = "协助总览" in t
+    report = "协助报告" in t
     rows = []
-    for name in ("滨河公园", "仲夏夜宴会厅"):
+    for name in ("滨河公园", "仲夏夜宴会厅", "光见教堂"):
         if name in t:
             rows.append(name)
     countdowns = ASSIST_COUNTDOWN_RE.findall(t)
     return {
-        "assist": "协助总览" in t,
+        "assist": view or report,
+        "overview": view,
+        "report": report,
         "rows": rows,
         "countdowns": countdowns,
         "in_progress": bool(countdowns),
@@ -105,89 +115,115 @@ def _claim_estate_income(a: Actions, log) -> bool:
 
 
 def _claim_assist_helpers(a: Actions, log) -> dict:
-    """Open 协助总览 with the round X 2/2 icon and safely collect finished assists.
+    """Open the assist sub-page with X and safely collect finished assists.
 
-    Live 2026-12-25 01:23–01:24: the estate top-right round icon opens
-    「协助总览」 with two running rows (滨河公园 / 仲夏夜宴会厅), each showing a
-    countdown and a 「召回」 button. Pressing A *before* the countdown finishes
-    brings up 「召回协助角色将中止协助，无法获得奖励，是否召回？」 — confirming
-    would throw the reward away. Therefore: press A only as a probe, cancel on
-    that warning, and claim only when no warning appears. Never press A on a
-    warning screen.
+    Historical live behaviour (2026-12-25, 协助总览): running helpers show
+    countdowns; pressing A early warns 「召回协助角色将中止协助，无法获得
+    奖励，是否召回？」 — B cancels immediately and no reward is sacrificed.
+    Completed helpers could be claimed with A and the estate hint disappeared.
+
+    2026-12-27: with helpers completed, X showed 「协助报告」 (rows with reward
+    amounts + 关闭 / 一键协助) rather than the old countdown list.  We now
+    recognise it, never press A / click 一键协助 there (which could dispatch
+    new assists), close it with B and verify on 城市地产 whether the
+    「协助完成，可领取奖励」 hint disappeared.  If it still remains we report
+    "not confirmed" instead of claiming success or repeatedly clicking.
     """
-    out = {"opened": False, "claimed": 0, "in_progress": False, "detail": ""}
+    out = {"opened": False, "claimed": 0, "in_progress": False, "report": False,
+           "report_settled": False, "detail": ""}
     try:
         from sc.gp import Pad
         pad = Pad()
     except Exception as e:  # noqa: BLE001
         out["detail"] = f"手柄不可用：{e}"
         return out
+    st = {}
     for _ in range(2):
         _pad_press(pad, "x", log)
         time.sleep(1.5)
         t = _read_lines(a)
-        if "协助总览" in t:
+        st = parse_assist_overview(t)
+        if st.get("assist"):
             out["opened"] = True
+            out["report"] = bool(st.get("report"))
             break
     if not out["opened"]:
-        out["detail"] = "未打开协助总览（跳过）"
+        out["detail"] = "未打开协助总览/协助报告（跳过）"
         return out
-    st = parse_assist_overview(_read_lines(a))
-    out.update(in_progress=st["in_progress"],
-               detail=f"协助 {len(st['rows'])} 项；倒计时 {st['countdowns']}")
-    a.log(f"地产：协助总览 rows={st['rows']} countdowns={st['countdowns']}")
-    # Probe at most once per helper row. A warning means "not finished yet";
-    # cancel it immediately and stop probing, so a helper is never recalled early.
-    for _ in range(2):
-        _pad_press(pad, "a", log)
-        time.sleep(1.5)
-        t = _read_lines(a)
-        # Reward/claim popup after pressing A: dismiss and read on.
-        for _wait in range(3):
-            if "点击空白处关闭" in t or "点击空白区域关闭" in t:
-                a.log("地产：关闭协助奖励弹窗")
-                a.g.click(300, 300)
-                time.sleep(0.8)
-                t = _read_lines(a)
-            else:
+    title = "协助报告" if out["report"] else "协助总览"
+    out["in_progress"] = bool(st.get("in_progress"))
+    out["detail"] = f"{title} {len(st['rows'])} 项；倒计时 {st['countdowns']}"
+    a.log(f"地产：{title} rows={st['rows']} countdowns={st['countdowns']}")
+    saw_report = bool(out["report"])
+    if saw_report:
+        a.log("地产：检测到『协助报告』，只读关闭并回到地产页核对（不按 A、不点一键协助）")
+    else:
+        # Probe at most twice. A warning means "not finished yet": cancel and stop.
+        for _ in range(2):
+            _pad_press(pad, "a", log)
+            time.sleep(1.5)
+            t = _read_lines(a)
+            # Reward/claim popup after pressing A: dismiss and read on.
+            for _wait in range(3):
+                if "点击空白处关闭" in t or "点击空白区域关闭" in t:
+                    a.log("地产：关闭协助奖励弹窗")
+                    a.g.click(300, 300)
+                    time.sleep(0.8)
+                    t = _read_lines(a)
+                else:
+                    break
+            st2 = parse_assist_overview(t)
+            if st2["abort_warning"] or "是否召回" in t or "中止协助" in t:
+                _pad_press(pad, "b", log)
+                time.sleep(1.0)
+                out["in_progress"] = True
+                out["detail"] = "协助仍在进行中；已取消召回，未放弃奖励"
+                a.log("地产：协助仍在倒计时，按 B 取消召回（不放弃奖励）")
                 break
-        st2 = parse_assist_overview(t)
-        if st2["abort_warning"] or "是否召回" in t or "中止协助" in t:
-            _pad_press(pad, "b", log)
-            time.sleep(1.0)
-            out["in_progress"] = True
-            out["detail"] = "协助仍在进行中；已取消召回，未放弃奖励"
-            a.log("地产：协助仍在倒计时，按 B 取消召回（不放弃奖励）")
-            break
-        if "协助总览" in t:
-            # Claim succeeded if the set of countdowns/rows shrank.
-            if len(st2["countdowns"]) < len(st["countdowns"]):
-                out["claimed"] += 1
-                st = st2
-                a.log("地产：已领取 1 项协助奖励")
-                continue
+            if st2.get("report"):
+                # A completed claim opened the report/settlement screen.
+                saw_report = True
+                a.log("地产：出现『协助报告』，停止探测，返回地产页核对提示")
+                break
+            if st2.get("overview"):
+                if len(st2["countdowns"]) < len(st["countdowns"]):
+                    out["claimed"] += 1
+                    st = st2
+                    a.log("地产：已领取 1 项协助奖励")
+                    continue
+                out["detail"] = "已探测协助项；未确认可领取状态"
+                break
+            if "城市地产" in t:
+                if "协助完成，可领取奖励" not in t:
+                    out["claimed"] += 1
+                    out["in_progress"] = False
+                    out["detail"] = "已领取协助奖励（可领取提示消失）"
+                    a.log("地产：已领取协助奖励（页面返回地产，可领取提示消失）")
+                else:
+                    out["detail"] = "协助完成提示仍在；未重复点击"
+                break
             out["detail"] = "已探测协助项；未确认可领取状态"
             break
-        if "城市地产" in t:
-            # A ready assist may close the overview and show a reward; the
-            # main page's 「协助完成，可领取奖励」 hint should then disappear.
-            if "协助完成，可领取奖励" not in t:
-                out["claimed"] += 1
-                out["in_progress"] = False
-                out["detail"] = "已领取协助奖励（可领取提示消失）"
-                a.log("地产：已领取协助奖励（页面返回地产，可领取提示消失）")
-            else:
-                out["detail"] = "协助完成提示仍在；未重复点击"
-            break
-        out["detail"] = "已探测协助项；未确认可领取状态"
-        break
-    # Back out to 城市地产; if a confirmation somehow remains, B closes it first.
+    # Close report/overview with B until the estate main page is back.
     for _ in range(4):
         t = _read_lines(a)
-        if "协助总览" not in t and "城市地产" in t:
+        if "协助报告" not in t and "协助总览" not in t and "城市地产" in t:
             break
         _pad_press(pad, "b", log)
         time.sleep(1.0)
+    t = _read_lines(a)
+    if saw_report:
+        if "城市地产" in t and "协助完成，可领取奖励" not in t:
+            out["report_settled"] = True
+            out["in_progress"] = False
+            out["detail"] = "协助报告已结算（地产页可领取提示消失）"
+            a.log("地产：协助报告关闭后『协助完成，可领取奖励』已消失")
+        elif "城市地产" in t:
+            out["detail"] = ("已关闭协助报告；地产页仍显示『协助完成，可领取奖励』"
+                             "（未确认领取，未继续点击）")
+            a.log("地产：" + out["detail"])
+        else:
+            out["detail"] = "已关闭协助报告（未回到城市地产页）"
     return out
 
 
@@ -195,7 +231,7 @@ def estate_claim(g, log=print) -> dict:
     from tasks.daily import ensure_menu
     a = Actions(g)
     out = {"ok": False, "status": "error", "claimed": 0, "assist_claimed": 0,
-           "assist": "", "detail": ""}
+           "assist_report_settled": False, "assist": "", "detail": ""}
     if not ensure_menu(a):
         out["detail"] = "进不了主菜单"
         return out
@@ -227,6 +263,7 @@ def estate_claim(g, log=print) -> dict:
         log("地产：主页面显示『协助完成，可领取奖励』，进入协助总览领取")
     assist = _claim_assist_helpers(a, log)
     out["assist_claimed"] = assist.get("claimed", 0)
+    out["assist_report_settled"] = bool(assist.get("report_settled"))
     out["assist"] = assist.get("detail", "")
     a.shot("daily_estate_after")
     if claimed_income:
@@ -234,6 +271,8 @@ def estate_claim(g, log=print) -> dict:
                    detail="已领取地产收益（「当前可领取」标记消失）")
         if out["assist_claimed"]:
             out["detail"] += f"；并领取协助奖励 {out['assist_claimed']} 项"
+        elif out["assist_report_settled"]:
+            out["detail"] += "；协助报告已结算（可领取提示消失）"
         elif assist.get("in_progress"):
             out["detail"] += "；协助仍在倒计时，未召回（不放弃奖励）"
         elif assist.get("opened"):
@@ -241,6 +280,9 @@ def estate_claim(g, log=print) -> dict:
     elif out["assist_claimed"] > 0:
         out.update(ok=True, status="claimed", claimed=out["assist_claimed"],
                    detail=f"已领取协助奖励 {out['assist_claimed']} 项")
+    elif out["assist_report_settled"]:
+        out.update(ok=True, status="claimed", claimed=1,
+                   detail="协助报告已结算（地产页可领取提示消失）")
     elif "当前可领取" in txt:
         out["detail"] = "重试后「当前可领取」仍在，可能未领到（已留截图）"
     else:
