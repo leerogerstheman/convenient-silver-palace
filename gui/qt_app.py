@@ -34,6 +34,8 @@ from tasks.gacha import BANNERS as GACHA_POOLS  # noqa: E402
 from tasks.vine import ROLE_ORDER as VINE_ROLES  # noqa: E402
 from gui.qt_i18n import localize_widget_tree  # noqa: E402
 from gui import qt_theme  # noqa: E402
+from gui.qt_value_dropdown import (NumericDropdown, TimeSelect,  # noqa: E402
+                                   coerce_bounded_int)
 from gui.web_theme import normalize_theme as _normalize_theme, theme_controller_for  # noqa: E402
 
 ASSETS = os.path.join(ROOT, "gui", "assets")
@@ -1516,13 +1518,15 @@ class MainWindow(QMainWindow):
         sch = QHBoxLayout()
         self.chk_sched = QCheckBox("每天定时执行")
         self.chk_sched.toggled.connect(self.on_sched)
-        self.time_edit = QTimeEdit()
-        self.time_edit.setDisplayFormat("HH:mm")
-        _sched = self.cfg.get("daily", {}).get("schedule") or {}
-        _parts = (_sched.get("time") or "08:00").split(":")
-        hh = int(_parts[0]) if _parts else 8
-        mm = int(_parts[1]) if len(_parts) > 1 else 0
-        self.time_edit.setTime(QTime(hh, mm))
+        _daily_cfg = self.cfg.get("daily")
+        _sched = _daily_cfg.get("schedule") if isinstance(_daily_cfg, dict) else None
+        if not isinstance(_sched, dict):
+            _sched = {}
+        # Schedule is two visible dropdowns (hours 00–23, minutes 00–59);
+        # invalid legacy text falls back to 08:00 instead of raising.
+        self.time_edit = TimeSelect(_sched.get("time", "08:00"))
+        self.time_hour_combo = self.time_edit.hour_combo
+        self.time_minute_combo = self.time_edit.minute_combo
         self.time_edit.timeChanged.connect(lambda _=None: self.on_sched(self.chk_sched.isChecked()))
         self.chk_sched.setChecked(bool(_sched.get("enabled", False)))
         sch.addWidget(self.chk_sched)
@@ -1591,9 +1595,7 @@ class MainWindow(QMainWindow):
             self.tr_stage.addItem(T(_st) + T("（未实机验证）"), _st)
         row.addWidget(self.tr_stage)
         row.addWidget(QLabel("轮数"))
-        self.tr_runs = QSpinBox()
-        self.tr_runs.setRange(1, 8)
-        self.tr_runs.setValue(1)
+        self.tr_runs = NumericDropdown(1, 8, 1)   # complete 1–8 choices
         row.addWidget(self.tr_runs)
         row.addWidget(QLabel("领奖"))
         self.tr_reward = QComboBox()
@@ -1621,9 +1623,7 @@ class MainWindow(QMainWindow):
         for _b in (self.btn_tr_add, self.btn_tr_remove, self.btn_tr_up, self.btn_tr_down):
             brow.addWidget(_b)
         brow.addWidget(QLabel("保留精力"))
-        self.tr_reserve = QSpinBox()
-        self.tr_reserve.setRange(0, 240)
-        self.tr_reserve.setValue(0)
+        self.tr_reserve = NumericDropdown(0, 240, 0)   # complete 0–240 choices
         self.tr_reserve.setToolTip(T("不参与分配/守卫的精力；自动次数会先扣除它，固定条目也不能把它花掉"))
         brow.addWidget(self.tr_reserve)
         brow.addWidget(QLabel("精力不足时"))
@@ -1679,10 +1679,7 @@ class MainWindow(QMainWindow):
         self.cb_vine_role.setToolTip("自动在大厅切换到所选角色，并按角色机制调整出牌与商店策略")
         row.addWidget(self.cb_vine_role)
         row.addWidget(QLabel("领奖次数"))
-        self.sp_vine_claims = QSpinBox()
-        self.sp_vine_claims.setRange(0, 10)
-        self.sp_vine_claims.setValue(1)
-        self.sp_vine_claims.setSuffix(" 次")
+        self.sp_vine_claims = NumericDropdown(0, 10, 1, suffix=" 次")
         row.addWidget(self.sp_vine_claims)
         vhint = QLabel("自动打一局（约 10–15 分钟）；每次领奖消耗结算道具数×5 空闲行程。0=只玩不领。")
         vhint.setObjectName("Muted")
@@ -1695,10 +1692,7 @@ class MainWindow(QMainWindow):
         self.ck_coffee = QCheckBox("咖啡工坊")
         row.addWidget(self.ck_coffee)
         row.addWidget(QLabel("领奖次数"))
-        self.sp_coffee_claims = QSpinBox()
-        self.sp_coffee_claims.setRange(0, 10)
-        self.sp_coffee_claims.setValue(1)
-        self.sp_coffee_claims.setSuffix(" 次")
+        self.sp_coffee_claims = NumericDropdown(0, 10, 1, suffix=" 次")
         row.addWidget(self.sp_coffee_claims)
         chint = QLabel("自动完成一局日常营业（约 3–5 分钟，可出 60+ 单）；领奖消耗按结算页显示。0=只玩不领。")
         chint.setObjectName("Muted")
@@ -1769,14 +1763,10 @@ class MainWindow(QMainWindow):
             self.cb_hotel_diff.addItem(("难度 I", "难度 II", "难度 III", "难度 IV")[i - 1], i)
         row.addWidget(self.cb_hotel_diff)
         row.addWidget(QLabel("每次房间数"))
-        self.sp_hotel_rooms = QSpinBox()
-        self.sp_hotel_rooms.setRange(1, 12)
-        self.sp_hotel_rooms.setValue(1)
+        self.sp_hotel_rooms = NumericDropdown(1, 12, 1)   # complete 1–12 choices
         row.addWidget(self.sp_hotel_rooms)
         row.addWidget(QLabel("次数"))
-        self.sp_hotel_runs = QSpinBox()
-        self.sp_hotel_runs.setRange(1, 5)
-        self.sp_hotel_runs.setValue(1)
+        self.sp_hotel_runs = NumericDropdown(1, 5, 1)     # complete 1–5 choices
         row.addWidget(self.sp_hotel_runs)
         self.ck_hotel_cap = QCheckBox("周积分满 3000 即停")
         row.addWidget(self.ck_hotel_cap)
@@ -1932,7 +1922,7 @@ class MainWindow(QMainWindow):
             self.tr_kind.setCurrentIndex(i if i >= 0 else 0)
             i = self.tr_stage.findData(e.get("stage", "一阶"))
             self.tr_stage.setCurrentIndex(i if i >= 0 else 0)
-            self.tr_runs.setValue(int(e.get("runs", 1) or 1))
+            self.tr_runs.setValue(coerce_bounded_int(e.get("runs", 1), 1, 1, 8))
             i = self.tr_reward.findData(int(e.get("cost", 30) or 30))
             self.tr_reward.setCurrentIndex(i if i >= 0 else 0)
             i = self.tr_mode.findData(e.get("mode", "fixed"))
@@ -2046,17 +2036,19 @@ class MainWindow(QMainWindow):
             plan = stamina_sp.plan_from_config(d)
             self._tr_entries = [dict(e) for e in plan["entries"]]
             self._tr_sel = 0
-            self.tr_reserve.setValue(int(plan.get("reserve", 0) or 0))
+            self.tr_reserve.setValue(coerce_bounded_int(plan.get("reserve", 0), 0, 0, 240))
             i = self.tr_on_short.findData(plan.get("on_short", "stop"))
             self.tr_on_short.setCurrentIndex(i if i >= 0 else 0)
             i = self.tr_on_fail.findData(plan.get("on_fail", "stop"))
             self.tr_on_fail.setCurrentIndex(i if i >= 0 else 0)
             self._tr_refresh_table()
             self._tr_load_entry(0)
-            self.sp_vine_claims.setValue(int((d.get("vine") or {}).get("claims", 1) or 0))
-            i = self.cb_vine_role.findData(str((d.get("vine") or {}).get("role") or "红蔷薇"))
+            vine_cfg = d.get("vine") if isinstance(d.get("vine"), dict) else {}
+            coffee_cfg = d.get("coffee") if isinstance(d.get("coffee"), dict) else {}
+            self.sp_vine_claims.setValue(coerce_bounded_int(vine_cfg.get("claims", 1), 1, 0, 10))
+            i = self.cb_vine_role.findData(str(vine_cfg.get("role") or "红蔷薇"))
             self.cb_vine_role.setCurrentIndex(i if i >= 0 else 0)
-            self.sp_coffee_claims.setValue(int((d.get("coffee") or {}).get("claims", 1) or 0))
+            self.sp_coffee_claims.setValue(coerce_bounded_int(coffee_cfg.get("claims", 1), 1, 0, 10))
             self.ck_gift.setChecked(bool(d.get("gift", True)))
             gp = self.cfg.get("gift_pref") or d.get("gift_pref") or {}
             i = self.cb_gift_mode.findData(gp.get("mode", "lowest"))
@@ -2067,7 +2059,7 @@ class MainWindow(QMainWindow):
             self.ck_estate.setChecked(bool(rsub.get("estate", True)))
             self.ck_roaming.setChecked(bool(rsub.get("roaming", True)))
             self.ck_hotel.setChecked(bool(d.get("hotel", True)))
-            hc = d.get("hotel_cfg") or {}
+            hc = d.get("hotel_cfg") if isinstance(d.get("hotel_cfg"), dict) else {}
             tiers = hc.get("tiers")
             if not tiers:
                 tiers = [hc.get("tier", 1)]
@@ -2079,8 +2071,9 @@ class MainWindow(QMainWindow):
                 cb.isChecked() for cb in (self.ck_hotel_t1, self.ck_hotel_t2, self.ck_hotel_t3)))
             i = self.cb_hotel_diff.findData(max(0, min(4, int(hc.get("difficulty", 0) or 0))))
             self.cb_hotel_diff.setCurrentIndex(i if i >= 0 else 0)
-            self.sp_hotel_rooms.setValue(12 if len(tiers) > 1 else int(hc.get("rooms", 1) or 1))
-            self.sp_hotel_runs.setValue(int(hc.get("runs", 1) or 1))
+            self.sp_hotel_rooms.setValue(coerce_bounded_int(
+                12 if len(tiers) > 1 else hc.get("rooms", 1), 1, 1, 12))
+            self.sp_hotel_runs.setValue(coerce_bounded_int(hc.get("runs", 1), 1, 1, 5))
             self.ck_hotel_cap.setChecked(bool(hc.get("cap_stop", True)))
             self.ck_hotel_support.setChecked(bool(hc.get("support_skills", True)))
             self.ck_end.setChecked(bool(d.get("end", True)))
@@ -2097,12 +2090,8 @@ class MainWindow(QMainWindow):
                 blk_time = QSignalBlocker(self.time_edit)
                 try:
                     self.chk_sched.setChecked(bool(sched.get("enabled", False)))
-                    parts = str(sched.get("time") or "08:00").split(":")
-                    qt_time = QTime(int(parts[0]), int(parts[1])) if len(parts) == 2 else QTime(8, 0)
-                    if qt_time.isValid():
-                        self.time_edit.setTime(qt_time)
-                except Exception:  # noqa: BLE001
-                    pass
+                    # TimeSelect normalises legacy HH:mm (or falls back to 08:00).
+                    self.time_edit.setTime(sched.get("time", "08:00"))
                 finally:
                     del blk_time
                     del blk_sched
@@ -3216,13 +3205,10 @@ class MainWindow(QMainWindow):
         self.chk_shots.setChecked(bool((self.cfg.get("shots") or {}).get("auto_cleanup", True)))
         self.chk_shots.toggled.connect(lambda _=False: self.on_shots_cfg())
         row_s.addWidget(self.chk_shots)
-        self.sp_shot_days = QSpinBox()
-        self.sp_shot_days.setRange(1, 90)
-        self.sp_shot_days.setSuffix(" 天")
-        try:
-            self.sp_shot_days.setValue(int((self.cfg.get("shots") or {}).get("keep_days", 7) or 7))
-        except Exception:
-            self.sp_shot_days.setValue(7)
+        self.sp_shot_days = NumericDropdown(1, 90, 7, suffix=" 天")
+        _shots_cfg = self.cfg.get("shots") if isinstance(self.cfg.get("shots"), dict) else {}
+        self.sp_shot_days.setValue(coerce_bounded_int(
+            _shots_cfg.get("keep_days", 7), 7, 1, 90))
         self.sp_shot_days.valueChanged.connect(lambda _=0: self.on_shots_cfg())
         row_s.addWidget(self.sp_shot_days)
         row_s.addWidget(QLabel("；只清理本程序生成的截图）"))

@@ -144,6 +144,8 @@ EN: dict[str, str] = {
     "开始每日 = 已勾选的日常步骤 → 已勾选的采集路线。":
         "Run Daily = ticked daily steps → ticked gathering routes.",
     "每天定时执行": "Run on schedule",
+    "选择定时小时（00–23）": "Choose scheduled hour (00–23)",
+    "选择定时分钟（00–59）": "Choose scheduled minute (00–59)",
     "· 勾选结果会保存，下次打开仍保留；只执行勾选的项目。\n"
     "· 干跑只做识别与计划分析，不点击、不移动；会验证已选路线文件但不会进入游戏执行。\n"
     "· 运行日志、截图和 report_*.md 报告保存在 logs/ 与 shots/。":
