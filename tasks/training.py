@@ -30,6 +30,7 @@ import time
 from sc import stop as _stop
 from sc import w32
 from tasks import stamina_plan as sp
+from tasks.stamina_cost import LEGAL_COST_TIERS, parse_settlement_reading, write_settlement_evidence
 
 STAMINA_CAP = 240
 COST = 30
@@ -195,6 +196,7 @@ class Trainer:
         self.L = live
         self.log = log or live.log
         self.last_settlement_cost = None
+        self.last_settlement = None
 
     def _log(self, *a):
         """多参数日志：兼容 GUI 的单参数 log 回调。"""
@@ -632,6 +634,49 @@ class Trainer:
             hit = new
         return hit if abs(float(hit.get("cx", 0)) - HOURGLASS_CENTER_X) <= 150 else None
 
+    def _record_settlement(self, t: str, planned_cost: int) -> dict:
+        """解析结算页消耗并留存同一次 OCR 快照（原文/框/未遮挡前的帧由 Live.save 脱敏）。"""
+        raw_t = str(t or "")
+        snap = getattr(self.L, "last_ocr", None)
+        items = None
+        frame = None
+        if isinstance(snap, dict):
+            snap_items = snap.get("items")
+            if snap_items:
+                try:
+                    joined = " | ".join(str(h[0]) for h in snap_items)
+                except Exception:  # noqa: BLE001
+                    joined = None
+                if joined is not None and joined == raw_t:
+                    items = snap_items
+                    frame = snap.get("frame")
+        parsed = parse_settlement_reading(raw_t, items)
+        reading = parsed.get("reading")
+        if not isinstance(reading, int) or isinstance(reading, bool):
+            reading = None
+        planned_cost = int(planned_cost)
+        suspicious = bool(parsed.get("status") != "ok" or not parsed.get("valid_tier")
+                          or parsed.get("repaired") or reading != planned_cost)
+        info = {"status": str(parsed.get("status") or ""),
+                "reason": str(parsed.get("reason") or ""),
+                "reading": reading, "valid_tier": bool(parsed.get("valid_tier")),
+                "repaired": bool(parsed.get("repaired")),
+                "planned_cost": planned_cost, "suspicious": suspicious,
+                "ocr_text": raw_t, "items": items,
+                "frame": None, "json": None}
+        if frame is not None:
+            saved = write_settlement_evidence(self.L, frame, raw_t, items, parsed,
+                                              planned_cost, suspicious=suspicious)
+            info.update(saved)
+            if saved.get("frame"):
+                self._log("结算取证已保存：", saved.get("json") or saved.get("frame"))
+        if suspicious:
+            self._log(f"结算消耗读数可疑：OCR={reading!r}（{info['status']}；合法档位仅 30/60），"
+                      f"计划 {planned_cost}")
+        self.last_settlement_cost = reading
+        self.last_settlement = info
+        return info
+
     def claim_reward(self, open_panel: bool = False, cost: int = COST) -> bool:
         """沙漏处领奖：面板选「消耗x30获取奖励」或「消耗x60获取2倍奖励」→ 点右下「领取奖励」→ 处理确认。
 
@@ -641,6 +686,7 @@ class Trainer:
         from sc.vision import Ocr
         cost = 60 if int(cost) == 60 else COST
         self.last_settlement_cost = None
+        self.last_settlement = None
         if open_panel:
             t = self.text()
         else:
@@ -712,9 +758,7 @@ class Trainer:
         t = self.wait_until(lambda s: "历练成功" in s, timeout=6)
         if "历练成功" in t:
             self._log("结算页「历练成功」：", t[:180])
-            m = re.search(r"消耗[:：]?\s*(\d{1,3})", t.replace(" ", ""))
-            if m:
-                self.last_settlement_cost = int(m.group(1))
+            self._record_settlement(t, cost)
             if self.L.click_text("退出历练"):
                 self._log("点「退出历练」")
                 time.sleep(0.8)
@@ -965,6 +1009,7 @@ class Trainer:
         """
         results = []
         claimed_costs = []
+        claimed_cost_evidence = []
         t0 = time.time()
         mode_checked = None
         if plan is None:
@@ -1149,9 +1194,41 @@ class Trainer:
                     results.append("claim:error")
                 if r2 == "claimed":
                     er["claimed"] += 1
-                    sc_cost = getattr(self, "last_settlement_cost", None)
-                    c_cost = sc_cost if sc_cost is not None else e["cost"]
+                    expected_cost = int(e["cost"])
+                    info = getattr(self, "last_settlement", None)
+                    if isinstance(info, dict):
+                        reading = info.get("reading")
+                        if not isinstance(reading, int) or isinstance(reading, bool):
+                            reading = None
+                        trusted = bool(info.get("valid_tier")) and reading in LEGAL_COST_TIERS
+                        # A trusted legal-tier OCR reading is authoritative for the
+                        # amount charged; an anomalous/missing reading is only a
+                        # provisional expected cost that the runner must confirm
+                        # against the measured stamina delta.
+                        c_cost = reading if trusted else expected_cost
+                        ev = {"entry": ei, "round": i + 1, "expected": expected_cost,
+                              "reading": reading, "trusted": trusted,
+                              "repaired": bool(info.get("repaired")),
+                              "status": str(info.get("status") or ("ok" if trusted else "untrusted")),
+                              "suspicious": bool(info.get("suspicious")),
+                              "frame": info.get("frame"), "evidence_json": info.get("json")}
+                    else:
+                        # Legacy/monkeypatched callers that only set last_settlement_cost.
+                        sc_cost = getattr(self, "last_settlement_cost", None)
+                        if isinstance(sc_cost, int) and not isinstance(sc_cost, bool):
+                            reading = sc_cost
+                            trusted = reading in LEGAL_COST_TIERS
+                            c_cost = reading if trusted else expected_cost
+                            status = "legacy_ok" if trusted else "legacy_invalid"
+                        else:
+                            reading, trusted, c_cost, status = None, False, expected_cost, "legacy_missing"
+                        ev = {"entry": ei, "round": i + 1, "expected": expected_cost,
+                              "reading": reading, "trusted": trusted,
+                              "repaired": False, "status": status,
+                              "suspicious": not trusted,
+                              "frame": None, "evidence_json": None}
                     claimed_costs.append(c_cost)
+                    claimed_cost_evidence.append(ev)
                     er["cost_settled"] += c_cost
                 else:
                     entry_failed = True
@@ -1187,6 +1264,7 @@ class Trainer:
         out = {"results": results, "stamina_before": stamina_before,
                "elapsed": round(time.time() - t0, 1), "cost": legacy_cost,
                "claimed_costs": claimed_costs,
+               "claimed_cost_evidence": claimed_cost_evidence,
                "planned_cost": alloc["planned_cost"],
                "planned_runs": alloc["planned_runs"],
                "runs_done": sum(er["done"] for er in entry_results),

@@ -397,19 +397,60 @@ class DailyRunner:
                          f"当前精力 {before}，保留 {plan.get('reserve', 0)}；"
                          "按规则没有可执行轮次")
             return
+        cost_detail = ""
         if claimed_costs:
-            # 结算页 OCR 的「消耗：N」最可靠；原始精力差会被自然恢复干扰。
-            total_settled = sum(claimed_costs)
-            cost_ok = total_settled == exp_cost
-            cost_txt = f"结算页确认消耗 {total_settled}（预期 {exp_cost}）"
-            if delta is not None and delta != total_settled:
-                regen = total_settled - delta
-                if 0 < regen <= 15:
+            # 交叉核对：合法档位的结算 OCR 读数 + 计划档位 + 实测精力差。
+            # 异常 OCR（如 30 读成 3）不能一票否决实测确认的正确扣减；
+            # 但读数与实测相符的少扣/多扣、读数不符所选档位仍判失败。
+            from tasks.stamina_cost import MAX_REGEN, reconcile_stamina_cost
+            rec = reconcile_stamina_cost(exp_cost, claimed_costs, delta,
+                                         evidence=res.get("claimed_cost_evidence"))
+            cost_ok = bool(rec.get("ok"))
+            cost_detail = str(rec.get("detail") or "")
+            mode = rec.get("mode")
+            regen = rec.get("regen")
+            if mode == "ocr":
+                cost_txt = f"结算页确认消耗 {rec.get('total')}（预期 {exp_cost}）"
+                if rec.get("repaired"):
+                    cost_txt += "；OCR拆位读数已按相邻字框还原"
+                if delta is not None:
+                    if cost_ok and isinstance(regen, int) and 0 < regen <= MAX_REGEN:
+                        cost_txt += f"；期间自然恢复约 +{regen}"
+                    elif not cost_ok:
+                        cost_txt += f"；精力读数 {before}→{after}"
+            elif mode == "delta_bad_ocr":
+                raws = "/".join(str(v) for v in (rec.get("raw_values") or []))
+                cost_txt = (f"结算页OCR读数 {raws} 异常（合法档位仅30/60）；"
+                            f"实测精力 {before}→{after}（扣除 {delta}）"
+                            f"确认消耗 {exp_cost}（预期 {exp_cost}）")
+                if isinstance(regen, int) and regen > 0:
                     cost_txt += f"；期间自然恢复约 +{regen}"
-                else:
+            elif mode == "delta_overrode_ocr":
+                # Legal-tier OCR reading conflicted with both the plan and the
+                # measured drop; delta uniquely confirms the planned cost.
+                ocr_txt = "/".join(str(v) for v in (rec.get("ocr_readings") or [])) \
+                    or str(rec.get("trusted_total"))
+                cost_txt = (f"结算页OCR读数 {ocr_txt} 与实测不符；"
+                            f"实测精力 {before}→{after}（扣除 {delta}）"
+                            f"确认消耗 {exp_cost}（预期 {exp_cost}）")
+                if isinstance(regen, int) and regen > 0:
+                    cost_txt += f"；期间自然恢复约 +{regen}"
+            elif mode == "delta_missing_ocr":
+                cost_txt = (f"结算页未读到消耗；实测精力 {before}→{after}（扣除 {delta}）"
+                            f"确认消耗 {exp_cost}（预期 {exp_cost}）")
+                if isinstance(regen, int) and regen > 0:
+                    cost_txt += f"；期间自然恢复约 +{regen}"
+            elif mode == "missing_unverified":
+                cost_txt = f"结算页未读到消耗，精力读数不可用（未能交叉验证，预期 {exp_cost}）"
+            else:
+                # Never present an anomalous/provisional OCR number as confirmed.
+                cost_txt = cost_detail or "消耗无法确认"
+                if delta is not None and before is not None and after is not None \
+                        and f"{before}→{after}" not in cost_txt:
                     cost_txt += f"；精力读数 {before}→{after}"
         else:
             cost_ok = delta is None or delta == exp_cost
+            cost_detail = f"精力消耗 {delta}，预期 {exp_cost}"
             if delta is None:
                 cost_txt = "精力 未读到"
             elif delta >= 0:
@@ -447,8 +488,7 @@ class DailyRunner:
             if claims < planned_runs:
                 detail.append(f"领奖 {claims}/{planned_runs}")
             if not cost_ok:
-                detail.append(f"结算页确认消耗 {sum(claimed_costs)}，预期 {exp_cost}"
-                              if claimed_costs else f"精力消耗 {delta}，预期 {exp_cost}")
+                detail.append(cost_detail)
             self._result("auto.stamina", "warn", actual, "；".join(detail))
         else:
             detail = []
@@ -457,10 +497,7 @@ class DailyRunner:
             if claims < planned_runs:
                 detail.append(f"领奖 {claims}/{planned_runs}")
             if not cost_ok:
-                if claimed_costs:
-                    detail.append(f"结算页确认消耗 {sum(claimed_costs)}，预期 {exp_cost}")
-                else:
-                    detail.append(f"精力消耗 {delta}，预期 {exp_cost}")
+                detail.append(cost_detail)
             if stop:
                 detail.append(f"停止原因 {stop}")
             self._result("auto.stamina", "mismatch", actual,

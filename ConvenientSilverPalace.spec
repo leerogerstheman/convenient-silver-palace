@@ -146,7 +146,7 @@ hiddenimports += [
     "tasks.gather", "tasks.gather_route", "tasks.gift", "tasks.gucia",
     "tasks.hotel", "tasks.hotel_strategy", "tasks.hub", "tasks.rewards", "tasks.runner",
     "tasks.launch", "tasks.launch_task", "tasks.roaming", "tasks.teleport",
-    "tasks.todo", "tasks.training", "tasks.vine",
+    "tasks.stamina_cost", "tasks.todo", "tasks.training", "tasks.vine",
     "sc.actions", "sc.config", "sc.fightdsl", "sc.game_lang", "sc.gp",
     "sc.hotkey", "sc.i18n", "sc.i18n_catalog", "sc.live", "sc.logbus",
     "sc.macro", "sc.mapsite", "sc.padnav", "sc.record", "sc.routelib",

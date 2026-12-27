@@ -1,5 +1,17 @@
 # 更新日志
 
+## 未发布 — 每日任务结算消耗误读修复（2026-12-27 17:40 事故）
+
+> 仅在源码工作区完成与离线验证；未构建、未替换正式 exe、未推送、未消耗真实精力。
+
+- **现象与根因：** 2026-12-27 17:40 一轮实际精力 59→29（正好扣 30）、计划 30、战斗/领奖均 1/1，结算 OCR 却得到 3。旧 `Trainer.claim_reward` 在 `Live.text()` 用 `" | "` 拼接的全文上跑单条正则且接受任意 1–3 位数为权威，`Trainer.run` 把 3 直接写进 `claimed_costs`，`runner` 因 3≠30 判 mismatch。原始帧当时未保存，故无法区分 OCR 把 30 误识别成 3，还是把 `3`/`0` 拆成两个 token 被正则截成 3；两种触发都已覆盖。
+- **解析（`tasks/stamina_cost.py`，纯函数）：** `parse_settlement_reading` 支持单 token、全角数字/空白、相邻字框数字拆位（同一行、水平间距阈值内、纯数字续片，最多 3 位）及纯文本 `" | "` 回退；非相邻/不同行/混合数值不拼接；缺失、多个不同读数（ambiguous）、非法值分别返回，不猜测。
+- **交叉校验：** `Trainer.claim_reward` 保存结构化 `last_settlement` 证据（原始读数、是否合法档位 30/60、是否拆位还原、计划档位、可疑标记）。`Trainer.run` 对合法档位读数默认按实扣记账；异常/缺失读数不再当作已确认消耗，只把该轮计划值作为暂估并标 `trusted=false`，随 `claimed_cost_evidence` 交给 runner。`reconcile_stamina_cost` 同时核对每轮档位、合计预期与实测精力差（自然恢复容差 0–15）：① 异常 OCR `3` + 实测扣 30 判 ok，并按实测文案说明，不再写「结算页确认消耗 3」；② 异常读数自身与实测相符（如 OCR 20 且实扣 20，或 OCR 3 且实扣约 3/0）仍失败；③ 合法 OCR 与计划合计不符时，只有实测精力差唯一吻合计划、且与 OCR 合计不相容才按实测覆盖（如计划 30、OCR 误读 60、实扣 30 → ok；实扣 45–60 → 仍按错档/多扣失败）；④ 合法 OCR 与计划相符但实扣多/少超过容差、单轮读数对调（合计相同无法区分）仍失败；⑤ 完全没读到结算数字时不放宽容差，仅实扣恰好等于计划才确认。无法核对时如实报 mismatch。
+- **取证：** 每次领到奖励保存结算帧到 `shots/settle_cost_{ok|suspect}_*.png`（沿用 `Live.save` 的 UID 遮挡设置与截图清理前缀 `settle_`），并写同名 `.json`：原始 OCR 文本、每条文本/分数/框、解析候选、是否可疑。JSON 中命中左下角 UID 遮挡条带的文字同样脱敏；保存失败不影响领奖流程。正常轮次也留存，故 runner 事后才发现的多扣/少扣冲突同样有原始帧。
+- **兼容范围：** 未改配置格式、游戏操作、任务顺序或版本号；旧 `last_settlement_cost` / 无 `claimed_cost_evidence` 的调用仍可用。原始 17:40/17:32 日志未改，证据副本固定在 `F:\bsp\_research\v1-release\evidence\incident-20261227-1740\`。
+- **离线回归：** 新增 `tools/test_stamina_cost_offline.py`（解析、交叉校验、真实 `Trainer.claim_reward→Trainer.run→DailyRunner` 假 OCR/假帧集成、取证脱敏与保存失败容错）；既有 `test_runner_offline.py`、`test_stamina_plan_offline.py`、`test_incident_20261227_offline.py` 通过。`test_p0_offline.py` 90 项 PASS、1 项「阶数带实测/未验证标注」FAIL；该 FAIL 在干净 `5b6ea94` 检出配同一工作区 `config.json`（`stage=auto`）时同样出现，与本次改动无关。17:32 城中漫游的切前台失败属相邻未修问题，本轮未改其代码。
+- **待实机/发布：** 需在另行授权后构建测试包，用真实胜场结算页核对实机 OCR 的 token/框分布、JSON 证据与普通/异常路径文案；未经同意不花真实精力探测，不替换运行中的 v1.1.0（PID 40172），不 push。
+
 ## v1.1.0 — 2026-12-27
 
 稳定性与资源占用修复版本。功能范围与 v1.0.0 相同，不新增游戏内自动化玩法；重点修复真实运行中“点每日任务后开很多页面、整机像卡死且报告误判失败”的事故。完整交付证据见维护记录 `reports/delivery-20261227-daily-freeze-fix.md`（不随公开包分发）。

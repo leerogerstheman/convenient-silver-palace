@@ -43,6 +43,7 @@ class Live:
             if not ok or not visible:
                 raise RuntimeError("游戏窗口不在前台或不可见，拒绝发送输入（请把游戏切到前台后再试）")
         self._ocr = None
+        self.last_ocr = None
 
     # ------------------------------------------------------------ 基础
     def log(self, *args) -> None:
@@ -83,10 +84,16 @@ class Live:
 
     def texts(self, img=None, min_score: float = 0.5):
         from sc.game_lang import canonicalize_text
-        raw = self.ocr.read(img if img is not None else self.frame(), min_score=min_score)
+        used = img if img is not None else self.frame()
+        raw = self.ocr.read(used, min_score=min_score)
         # English client OCR is normalised to the canonical Chinese labels the
         # task code already understands; Chinese results are unchanged.
-        return [(canonicalize_text(t), s, box) for t, s, box in raw]
+        items = [(canonicalize_text(t), s, box) for t, s, box in raw]
+        # Evidence cache: the exact frame + text + boxes of the latest OCR call.
+        # ``Trainer.claim_reward`` uses this to parse the settlement cost from
+        # the same snapshot and to persist the original frame when suspect.
+        self.last_ocr = {"frame": used, "items": items, "ts": time.time()}
+        return items
 
     def text(self, img=None, min_score: float = 0.5) -> str:
         return " | ".join(h[0] for h in self.texts(img, min_score))
