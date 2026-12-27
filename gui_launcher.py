@@ -36,7 +36,8 @@ def _selftest() -> int:
             "tasks.gather_route", "tasks.gift", "tasks.gucia", "tasks.estate", "tasks.launch",
             "tasks.launch_task", "tasks.combat", "tasks.combat_oksp", "tasks.vine",
             "tasks.coffee", "tasks.hotel", "tasks.hub", "tasks.rewards", "tasks.runner",
-            "sc.shots_cleanup"]
+            "sc.shots_cleanup", "sc.route_schema", "sc.pickup_evidence", "sc.route_session",
+            "sc.input_lease", "tasks.gather_v2_engine"]
     for m in mods:
         try:
             importlib.import_module(m)

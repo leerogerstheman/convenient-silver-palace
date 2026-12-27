@@ -290,6 +290,14 @@ def validate_route(route: Any) -> list[str]:
     errs: list[str] = []
     if not isinstance(route, dict):
         return ["route 不是 JSON 对象"]
+    if route.get("schema") == 2:
+        # v2 is defined/validated in sc.route_schema (pure module).  Keep v1
+        # behavior below untouched so existing route files/tests remain valid.
+        try:
+            from sc import route_schema
+            return list(route_schema.validate_route_v2(route))
+        except Exception as e:  # noqa: BLE001
+            return [f"route v2 校验失败: {e}"]
     if int(route.get("schema", SCHEMA)) != SCHEMA:
         errs.append(f"schema 应为 {SCHEMA}")
     rid = route.get("id")
@@ -358,6 +366,21 @@ def save_route(route: dict, path: str | None = None) -> str:
 
 
 def route_summary(route: dict, lang: str = "zh") -> str:
+    if route.get("schema") == 2:
+        targets = route.get("targets") or []
+        picks = sum(1 for t in targets if isinstance(t, dict)
+                    for s in (t.get("steps") or []) if isinstance(s, dict)
+                    and s.get("op") == "pickup")
+        tp = ((route.get("start") or {}).get("teleport") or {}).get("pin_id") or "无"
+        ver = (route.get("verification") or {}).get("auto") or {}
+        st = ver.get("status") if isinstance(ver, dict) else None
+        if lang == "en":
+            status = {"passed": "auto replay verified",
+                      "failed": "auto replay failed"}.get(st, "auto replay not verified")
+            return f"{picks} pickups · {len(targets)} targets · teleport {tp} · {status}"
+        status = {"passed": "自动回放已验证",
+                  "failed": "自动回放未通过"}.get(st, "尚未自动验证")
+        return f"{picks} 个拾取动作 · {len(targets)} 个目标 · 传送 {tp} · {status}"
     n = len(route.get("waypoints", []))
     picks = sum(1 for w in route.get("waypoints", []) if w.get("action") == "pickup")
     tp = (route.get("teleport") or {}).get("pin_id", "?")

@@ -286,12 +286,19 @@ def plan_route(route_id: str, material: str, region: str, source: str = "both",
 def run_routes(g=None, route_ids=None, dry: bool = False, log=None, live=None,
                need: int | None = None, collect: bool = True,
                use_teleport: bool = True, fast: bool = False,
-               recalibrate: bool = False) -> dict:
+               recalibrate: bool = False, resume: str | None = None,
+               session_root: str | None = None) -> dict:
     """Execute one or more saved presets in order.
 
     ``route_ids`` may be a single id, a list of ids, or route dicts.  With
     ``dry=True`` nothing is sent to the game; the selected presets are just
     validated and summarized.
+
+    Since v1.3.0-v2, live execution goes through ``tasks.gather_v2_engine``:
+    schema 1 routes are compiled in memory, schema 2 routes run directly.
+    ``collect=False`` retains the legacy walk-only behavior.  ``resume`` is a
+    run directory/run id for an explicitly resumed v2 single-route run and is
+    never automatic.  ``session_root`` defaults to logs/route_runs.
     """
     cb = _log_from(log)
     routes: list[dict] = []
@@ -306,7 +313,12 @@ def run_routes(g=None, route_ids=None, dry: bool = False, log=None, live=None,
                 routes.append(item)
                 continue
             try:
-                routes.append(routelib.load_route(item))
+                r = routelib.load_route(item)
+                # Keep the source path on the in-memory dict so route assets
+                # (look anchor templates) resolve next to the route file.
+                if not r.get("_path"):
+                    r["_path"] = item if os.path.isfile(item) else routelib.route_path(item)
+                routes.append(r)
             except Exception as e:  # noqa: BLE001 — report one bad preset, keep others
                 load_errors.append(f"{item}: {e}")
                 cb(tr("路线：读取预设失败：{err}", err=e))
@@ -315,24 +327,72 @@ def run_routes(g=None, route_ids=None, dry: bool = False, log=None, live=None,
         return {"ok": False, "routes": [], "error": "no_routes", "load_errors": load_errors}
     ui_lang = _i18n.LANG
     if dry:
+        from sc import route_schema
+        dry_rows = []
         for r in routes:
+            try:
+                route_schema.compile_route(r)
+            except Exception as e:  # noqa: BLE001
+                load_errors.append(f"{r.get('id', '?')}: {e}")
+                cb(tr("路线：读取预设失败：{err}", err=e))
+                continue
             cb(tr("路线（干跑）：{name} · {summary}",
                   name=routelib.route_name(r, ui_lang),
                   summary=routelib.route_summary(r, ui_lang)))
+            dry_rows.append({"id": r.get("id"), "name": r.get("name"), "ok": True})
         return {"ok": not load_errors, "dry": True, "load_errors": load_errors, "routes": [
-            {"id": r.get("id"), "name": r.get("name"), "ok": True} for r in routes]}
+            x for x in dry_rows]}
+    if resume and len(routes) != 1:
+        return {"ok": False, "routes": [], "load_errors": load_errors,
+                "error": "resume_requires_single_route", "collected": 0, "elapsed": 0.0}
+    if not collect:
+        # Legacy walk-only behavior is intentionally left on the old runner.
+        live_obj = live
+        if live_obj is None:
+            from sc.live import Live
+            live_obj = Live(game=g) if g is not None else Live()
+        results: list[dict] = []
+        for r in routes:
+            _stop.check()
+            res = RouteRunner(live_obj, log=cb, fast=fast,
+                              recalibrate=recalibrate).run_route(
+                                  r, need=need, collect=False,
+                                  use_teleport=use_teleport)
+            results.append(res)
+        return {"ok": (not load_errors) and all(x.get("ok") for x in results),
+                "routes": results, "load_errors": load_errors,
+                "collected": 0, "elapsed": round(sum(x.get("elapsed", 0.0) for x in results), 1)}
     results: list[dict] = []
     live_obj = live
     if live_obj is None:
         from sc.live import Live
         live_obj = Live(game=g) if g is not None else Live()
+    from tasks.gather_v2_engine import RouteEngine
     for r in routes:
         _stop.check()
         cb(tr("路线：开始预设 {name}", name=routelib.route_name(r, ui_lang)))
-        res = RouteRunner(live_obj, log=cb, fast=fast,
-                          recalibrate=recalibrate).run_route(
-                              r, need=need, collect=collect,
-                              use_teleport=use_teleport)
+        route_for_engine = r
+        if not use_teleport:
+            route_for_engine = copy.deepcopy(r)
+            if route_for_engine.get("schema") == 2:
+                (route_for_engine.get("start") or {}).pop("teleport", None)
+            else:
+                route_for_engine.pop("teleport", None)
+        try:
+            engine = RouteEngine.from_live(
+                live_obj, route_for_engine, need=need, log=cb,
+                session_root=session_root, restore_dir=resume)
+            res = engine.run()
+        except Exception as e:  # noqa: BLE001 — one bad route must not kill the batch
+            cb(tr("路线：执行异常：{err}", err=e))
+            res = {"ok": False, "id": r.get("id"), "route_name": r.get("name"),
+                   "status": "failed", "reason": "invalid_route",
+                   "error": f"invalid_route: {type(e).__name__}: {e}",
+                   "collected": 0, "need": need or 0,
+                   "expected": sum(int(t.get("expected_units", 0))
+                                   for t in (r.get("targets") or []) if isinstance(t, dict)),
+                   "picked": [], "missed": [], "failed": [], "targets": [],
+                   "evidence_dir": None, "run_id": None, "elapsed": 0.0}
         results.append(res)
     ok = (not load_errors) and all(x.get("ok") for x in results)
     return {"ok": ok, "routes": results, "load_errors": load_errors,
