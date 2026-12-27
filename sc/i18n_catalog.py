@@ -11,6 +11,8 @@ EN: dict[str, str] = {
     "显示窗口": "Show window",
     "立即每日": "Run Daily Now",
     "退出": "Exit",
+    "拖动此处或窗口边缘可调整大小": "Drag here or a window edge to resize",
+    "调整窗口大小": "Resize window",
     "概览": "Overview", "每日": "Daily", "任务": "Tasks", "抽卡": "Gacha",
     "工具": "Tools", "地图": "Map", "日志": "Logs", "设置": "Settings",
     "常规": "General",

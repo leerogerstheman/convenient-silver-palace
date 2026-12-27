@@ -201,9 +201,25 @@ QLineEdit, QTimeEdit {{
 }}
 QTimeEdit::up-button, QTimeEdit::down-button {{ width: 0px; border: none; height: 0px; }}
 QTimeEdit::drop-down {{ width: 0px; border: none; }}
-QScrollBar:vertical {{ background: transparent; width: 8px; }}
-QScrollBar::handle:vertical {{ background: rgba(255,255,255,0.15); border-radius: 4px; }}
-QScrollBar::add-line, QScrollBar::sub-line {{ height: 0; }}
+QScrollBar:vertical {{
+    background: rgba(255,255,255,0.07); width: 10px; margin: 0; border-radius: 5px;
+}}
+QScrollBar::handle:vertical {{
+    background: rgba(214,222,235,0.46); border-radius: 4px; min-height: 28px; margin: 1px;
+}}
+QScrollBar::handle:vertical:hover {{ background: rgba(214,222,235,0.68); }}
+QScrollBar::handle:vertical:pressed {{ background: {GOLD}; }}
+QScrollBar:horizontal {{
+    background: rgba(255,255,255,0.07); height: 10px; margin: 0; border-radius: 5px;
+}}
+QScrollBar::handle:horizontal {{
+    background: rgba(214,222,235,0.46); border-radius: 4px; min-width: 28px; margin: 1px;
+}}
+QScrollBar::handle:horizontal:hover {{ background: rgba(214,222,235,0.68); }}
+QScrollBar::handle:horizontal:pressed {{ background: {GOLD}; }}
+QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {{ height: 0; background: transparent; border: none; }}
+QScrollBar::add-line:horizontal, QScrollBar::sub-line:horizontal {{ width: 0; background: transparent; border: none; }}
+QScrollBar::add-page, QScrollBar::sub-page {{ background: transparent; }}
 QComboBox, QSpinBox {{
     background: rgba(0, 0, 0, 0.35); border: 1px solid rgba(255, 255, 255, 0.12);
     border-radius: 8px; padding: 5px 10px; font-size: 13px; min-height: 20px;
@@ -370,15 +386,34 @@ QLineEdit:disabled, QTimeEdit:disabled {{ color: {disabled}; background: #EFEFEA
 QLineEdit:read-only {{ background: #F4F3EE; }}
 QTimeEdit::up-button, QTimeEdit::down-button {{ width: 0px; border: none; height: 0px; }}
 QTimeEdit::drop-down {{ width: 0px; border: none; }}
-QScrollBar:vertical {{ background: transparent; width: 8px; margin: 0; }}
-QScrollBar::handle:vertical {{ background: rgba(40, 46, 56, 0.34); border-radius: 4px; min-height: 24px; }}
-QScrollBar::handle:vertical:hover {{ background: rgba(40, 46, 56, 0.52); }}
-QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {{ height: 0; }}
-QScrollBar:horizontal {{ background: transparent; height: 8px; margin: 0; }}
-QScrollBar::handle:horizontal {{ background: rgba(40, 46, 56, 0.34); border-radius: 4px; min-width: 24px; }}
-QScrollBar::handle:horizontal:hover {{ background: rgba(40, 46, 56, 0.52); }}
-QScrollBar::add-line:horizontal, QScrollBar::sub-line:horizontal {{ width: 0; }}
+QScrollBar:vertical {{
+    background: rgba(40,46,56,0.09); width: 10px; margin: 0; border-radius: 5px;
+}}
+QScrollBar::handle:vertical {{
+    background: rgba(40,46,56,0.46); border-radius: 4px; min-height: 28px; margin: 1px;
+}}
+QScrollBar::handle:vertical:hover {{ background: rgba(40,46,56,0.64); }}
+QScrollBar::handle:vertical:pressed {{ background: #806A2F; }}
+QScrollBar:horizontal {{
+    background: rgba(40,46,56,0.09); height: 10px; margin: 0; border-radius: 5px;
+}}
+QScrollBar::handle:horizontal {{
+    background: rgba(40,46,56,0.46); border-radius: 4px; min-width: 28px; margin: 1px;
+}}
+QScrollBar::handle:horizontal:hover {{ background: rgba(40,46,56,0.64); }}
+QScrollBar::handle:horizontal:pressed {{ background: #806A2F; }}
+QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {{ height: 0; background: transparent; border: none; }}
+QScrollBar::add-line:horizontal, QScrollBar::sub-line:horizontal {{ width: 0; background: transparent; border: none; }}
 QScrollBar::add-page, QScrollBar::sub-page {{ background: transparent; }}
+QPlainTextEdit QScrollBar:vertical, QPlainTextEdit QScrollBar:horizontal {{
+    background: rgba(255,255,255,0.08); border-radius: 5px;
+}}
+QPlainTextEdit QScrollBar::handle:vertical, QPlainTextEdit QScrollBar::handle:horizontal {{
+    background: rgba(226,232,240,0.52); border-radius: 4px; margin: 1px;
+}}
+QPlainTextEdit QScrollBar::handle:vertical:hover, QPlainTextEdit QScrollBar::handle:horizontal:hover {{
+    background: rgba(226,232,240,0.74);
+}}
 QComboBox, QSpinBox {{
     background: #FFFFFF; border: 1px solid rgba(90, 98, 112, 0.55);
     border-radius: 8px; padding: 5px 10px; font-size: 13px; min-height: 20px;

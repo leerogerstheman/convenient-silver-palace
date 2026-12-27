@@ -15,15 +15,16 @@ from collections import deque
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 
-from PySide6.QtCore import QObject, QRectF, QSize, QTime, QTimer, Qt, Signal  # noqa: E402
-from PySide6.QtGui import (QBrush, QColor, QFont, QIcon, QImage, QLinearGradient,  # noqa: E402
-                           QPainter, QPainterPath, QPen, QPixmap)
+from PySide6.QtCore import QObject, QRect, QRectF, QSize, QTime, QTimer, Qt, Signal  # noqa: E402
+from PySide6.QtGui import (QBrush, QColor, QCursor, QFont, QIcon, QImage,  # noqa: E402
+                           QLinearGradient, QPainter, QPainterPath, QPen, QPixmap)
 from PySide6.QtWidgets import (QAbstractItemView, QApplication, QCheckBox, QComboBox,  # noqa: E402
                                QFileDialog, QFrame, QHBoxLayout, QHeaderView, QLabel,
-                               QLineEdit, QMainWindow, QMenu, QPlainTextEdit, QProgressBar,
-                               QPushButton, QScrollArea, QSizePolicy, QSpinBox,
-                               QStackedWidget, QSystemTrayIcon, QTableWidget,
-                               QTableWidgetItem, QTimeEdit, QVBoxLayout, QWidget)
+                               QLayout, QLineEdit, QMainWindow, QMenu, QPlainTextEdit,
+                               QProgressBar, QPushButton, QScrollArea, QSizeGrip,
+                               QSizePolicy, QSpinBox, QStackedWidget, QSystemTrayIcon,
+                               QTableWidget, QTableWidgetItem, QTimeEdit, QVBoxLayout,
+                               QWidget)
 
 from sc import config, i18n, logbus, w32  # noqa: E402
 from sc.game import Game  # noqa: E402
@@ -93,6 +94,184 @@ def bgr_to_qimage(frame) -> QImage:
     return QImage(rgb.data, w, h, 3 * w, QImage.Format_RGB888).copy()
 
 
+# Frameless windows have no native sizing frame; these are the standard Win32
+# HT* hit-test results returned for the thin invisible resize border.
+RESIZE_BORDER = 6
+_HT_LEFT, _HT_RIGHT, _HT_TOP, _HT_TOPLEFT, _HT_TOP_RIGHT = 10, 11, 12, 13, 14
+_HT_BOTTOM, _HT_BOTTOMLEFT, _HT_BOTTOMRIGHT = 15, 16, 17
+
+
+def resize_hit_code(width: int, height: int, x: int, y: int,
+                    border: int = RESIZE_BORDER, *, maximized: bool = False) -> int:
+    """Return the Win32 HT* code for a window-local point, or 0 for client area.
+
+    Kept as a pure function so the edge/corner mapping is covered by the
+    offscreen regression; the real pointer drag is a thin nativeEvent wrapper.
+    """
+    if maximized or width <= 0 or height <= 0:
+        return 0
+    b = max(1, min(int(border), width // 3, height // 3))
+    left, right = x < b, x >= width - b
+    top, bottom = y < b, y >= height - b
+    if not (left or right or top or bottom):
+        return 0
+    if left and top:
+        return _HT_TOPLEFT
+    if right and top:
+        return _HT_TOP_RIGHT
+    if left and bottom:
+        return _HT_BOTTOMLEFT
+    if right and bottom:
+        return _HT_BOTTOMRIGHT
+    if left:
+        return _HT_LEFT
+    if right:
+        return _HT_RIGHT
+    if top:
+        return _HT_TOP
+    return _HT_BOTTOM
+
+
+class FlowLayout(QLayout):
+    """Left-to-right layout that wraps whole controls onto the next line.
+
+    Unlike blindly shrinking a row, every button/field keeps its preferred
+    width (nothing becomes unreadable); the row only grows taller.  The
+    parent QVBoxLayout sees hasHeightForWidth()/heightForWidth(), so the page
+    scroll area gets the real content height.  Items are vertically centred
+    inside each line so short labels align with combo boxes/spin boxes.
+    """
+
+    def __init__(self, parent=None, hspacing: int = 6, vspacing: int = 6):
+        super().__init__(parent)
+        self._items = []
+        self._hspacing = max(0, int(hspacing))
+        self._vspacing = max(0, int(vspacing))
+        self.setContentsMargins(0, 0, 0, 0)
+
+    def __del__(self):
+        while self.count():
+            self.takeAt(0)
+
+    def addItem(self, item):  # noqa: N802 - Qt API
+        self._items.append(item)
+
+    def count(self):
+        return len(self._items)
+
+    def itemAt(self, index):  # noqa: N802
+        if 0 <= index < len(self._items):
+            return self._items[index]
+        return None
+
+    def takeAt(self, index):  # noqa: N802
+        if 0 <= index < len(self._items):
+            return self._items.pop(index)
+        return None
+
+    def expandingDirections(self):  # noqa: N802
+        return Qt.Orientation(0)
+
+    def hasHeightForWidth(self):  # noqa: N802
+        return True
+
+    def heightForWidth(self, width):  # noqa: N802
+        return self._arrange(QRect(0, 0, int(width), 0), True)
+
+    def setGeometry(self, rect):  # noqa: N802
+        super().setGeometry(rect)
+        self._arrange(rect, False)
+
+    def sizeHint(self):  # noqa: N802
+        return self.minimumSize()
+
+    def minimumSize(self):  # noqa: N802
+        size = QSize(0, 0)
+        for item in self._items:
+            size = size.expandedTo(item.sizeHint())
+        m = self.contentsMargins()
+        size += QSize(m.left() + m.right(), m.top() + m.bottom())
+        return size
+
+    def _lines(self, available: int):
+        lines = []
+        line = []
+        x = 0
+        line_h = 0
+        for item in self._items:
+            hint = item.sizeHint()
+            iw, ih = max(0, hint.width()), max(0, hint.height())
+            if line and x + iw > available:
+                lines.append((line, line_h))
+                line, x, line_h = [], 0, 0
+            line.append((item, x, iw, ih))
+            x += iw + self._hspacing
+            line_h = max(line_h, ih)
+        if line:
+            lines.append((line, line_h))
+        return lines
+
+    def _arrange(self, rect: QRect, test_only: bool) -> int:
+        m = self.contentsMargins()
+        eff = rect.adjusted(m.left(), m.top(), -m.right(), -m.bottom())
+        available = max(0, eff.width())
+        y = 0
+        lines = self._lines(available)
+        for line, line_h in lines:
+            for item, ix, iw, ih in line:
+                if not test_only:
+                    item.setGeometry(QRect(eff.x() + ix, eff.y() + y + (line_h - ih) // 2,
+                                           iw, ih))
+            y += line_h + self._vspacing
+        if lines:
+            y -= self._vspacing
+        return y + m.top() + m.bottom()
+
+
+class WrappingTable(QTableWidget):
+    """Table whose wrapped cells always get enough row height.
+
+    Qt wraps item text but does not recompute row heights when the viewport
+    or a stretched column changes width.  Refitting on resize and on header
+    section changes keeps every cell fully readable instead of clipping the
+    second line of a long status/result/detail.  A minimum row height keeps
+    the original compact rhythm for one-line rows.
+    """
+
+    def __init__(self, rows: int, cols: int, parent=None):
+        super().__init__(rows, cols, parent)
+        self._refitting = False
+        self._min_row_height = 0
+        self.setHorizontalScrollMode(QAbstractItemView.ScrollPerPixel)
+        self.setVerticalScrollMode(QAbstractItemView.ScrollPerPixel)
+        self.horizontalHeader().sectionResized.connect(lambda *_: self.refit_rows())
+
+    def set_min_row_height(self, height: int) -> None:
+        self._min_row_height = max(0, int(height))
+
+    def refit_rows(self) -> None:
+        if getattr(self, "_refitting", False):
+            return
+        self._refitting = True
+        try:
+            self.resizeRowsToContents()
+            floor = getattr(self, "_min_row_height", 0)
+            if floor:
+                for r in range(self.rowCount()):
+                    if self.rowHeight(r) < floor:
+                        self.setRowHeight(r, floor)
+        finally:
+            self._refitting = False
+
+    def resizeEvent(self, e):  # noqa: N802
+        super().resizeEvent(e)
+        self.refit_rows()
+
+    def showEvent(self, e):  # noqa: N802
+        super().showEvent(e)
+        self.refit_rows()
+
+
 class Bridge(QObject):
     log = Signal(str, str)
     busy = Signal(bool)
@@ -120,11 +299,13 @@ class StatCard(QFrame):
         lay.setSpacing(4)
         t = QLabel(title)
         t.setObjectName("Muted")
+        t.setWordWrap(True)
         self.val = QLabel(value)
         self.val.setObjectName("Big")
         self.val.setStyleSheet(f"color: {self._accent_text};")
         self.sub = QLabel("")
         self.sub.setObjectName("Muted")
+        self.sub.setWordWrap(True)
         lay.addWidget(t)
         lay.addWidget(self.val)
         lay.addWidget(self.sub)
@@ -262,14 +443,21 @@ class ThemeSwitch(QWidget):
         self.setObjectName("ThemeSwitch")
         self._controller = controller
         self._buttons: dict[str, QPushButton] = {}
-        lay = QHBoxLayout(self)
+        # One horizontal row (caption + Day + Night); a save failure is shown
+        # on its own line underneath instead of squeezing the caption or
+        # pushing the window buttons out of the title bar.
+        lay = QVBoxLayout(self)
         lay.setContentsMargins(0, 0, 0, 0)
-        lay.setSpacing(6)
+        lay.setSpacing(2)
+        row = QHBoxLayout()
+        row.setContentsMargins(0, 0, 0, 0)
+        row.setSpacing(6)
+        lay.addLayout(row)
         self.caption: QLabel | None = None
         if with_caption:
             self.caption = QLabel(T("外观主题："))
             self.caption.setObjectName("ThemeCaption")
-            lay.addWidget(self.caption)
+            row.addWidget(self.caption)
         for theme, label, accessible, tip in self._CHOICES:
             b = QPushButton(T(label))
             b.setObjectName("ThemeChoice")
@@ -280,12 +468,13 @@ class ThemeSwitch(QWidget):
             b.setAccessibleName(T(accessible))
             b.setToolTip(T(tip))
             b.clicked.connect(lambda _checked=False, value=theme: self._choose(value))
-            lay.addWidget(b)
+            row.addWidget(b)
             self._buttons[theme] = b
         self.btn_light = self._buttons["light"]
         self.btn_dark = self._buttons["dark"]
         self.error = QLabel("")
         self.error.setObjectName("ThemeError")
+        self.error.setMinimumHeight(18)
         self.error.setVisible(False)
         lay.addWidget(self.error)
         self._on_controller_changed(_normalize_theme(self._controller.current()))
@@ -313,6 +502,9 @@ class ThemeSwitch(QWidget):
     def _set_error(self, message: str) -> None:
         self.error.setText(message)
         self.error.setVisible(bool(message))
+        parent = self.parentWidget()
+        if parent is not None and hasattr(parent, "_schedule_fit"):
+            parent._schedule_fit()
 
     def _choose(self, theme: str) -> None:
         result = self._controller.set_theme(theme)
@@ -402,6 +594,7 @@ class TitleBar(QWidget):
         super().__init__(win)
         self.win = win
         self._drag = None
+        self._fitting = False
         lay = QHBoxLayout(self)
         lay.setContentsMargins(18, 10, 12, 6)
         self.brand_icon = BrandIcon(24, self)
@@ -409,6 +602,7 @@ class TitleBar(QWidget):
         lay.addWidget(self.brand_icon, 0, Qt.AlignVCenter)
         dot = QLabel("◆")
         dot.setObjectName("TitleDot")
+        self.dot = dot
         self.title = QLabel("CSP · CONVENIENT SILVER PALACE")
         self.title.setObjectName("H2")
         lay.addWidget(dot)
@@ -419,6 +613,7 @@ class TitleBar(QWidget):
         self.theme_switch = ThemeSwitch(self.win._theme_controller, self)
         lay.addWidget(self.theme_switch)
         lay.addSpacing(10)
+        self.window_buttons = []
         for text, fn in [("—", self.win.showMinimized),
                          ("□", self.win.toggle_max),
                          ("✕", self.win.close)]:
@@ -427,6 +622,54 @@ class TitleBar(QWidget):
             b.setFixedSize(30, 26)
             b.clicked.connect(fn)
             lay.addWidget(b)
+            self.window_buttons.append(b)
+        self._fitting = False
+
+    def _schedule_fit(self):
+        # Synchronous: a deferred timer could outlive a closed window.
+        if getattr(self, "_fitting", False):
+            return
+        self._fit_compact()
+
+    def resizeEvent(self, e):  # noqa: N802
+        super().resizeEvent(e)
+        self._fit_compact()
+
+    def _fit_compact(self):
+        """Keep the theme switch and window buttons whole at narrow widths.
+
+        At normal sizes the brand title and theme caption stay untouched.  Only
+        when the row would otherwise squeeze its controls do we drop the purely
+        decorative brand first, then the caption; the theme buttons, their
+        tooltips/accessible names and all three window buttons always remain.
+        """
+        if getattr(self, "_fitting", False):
+            return
+        lay = self.layout()
+        if lay is None or not self.isVisible():
+            return
+        self._fitting = True
+        try:
+            caption = self.theme_switch.caption
+            # Preferred state first; measure, then shed decoration only if needed.
+            self.dot.setVisible(True)
+            self.title.setVisible(True)
+            if caption is not None:
+                caption.setVisible(True)
+            for _ in range(3):
+                lay.invalidate()
+                lay.activate()
+                if lay.sizeHint().width() <= self.width():
+                    break
+                if self.title.isVisible():
+                    self.title.setVisible(False)
+                    self.dot.setVisible(False)
+                elif caption is not None and caption.isVisible():
+                    caption.setVisible(False)
+                else:
+                    break
+        finally:
+            self._fitting = False
 
     def mousePressEvent(self, e):
         if e.button() == Qt.LeftButton:
@@ -456,19 +699,22 @@ class StatusPanel(QFrame):
         self.compact = compact
         lay = QVBoxLayout(self)
         lay.setContentsMargins(10, 8, 10, 8)
-        self.table = QTableWidget(0, 4)
+        self.table = WrappingTable(0, 4)
         self.table.setHorizontalHeaderLabels([T("步骤"), T("状态"), T("预期"), T("实际 / 说明")])
         self.table.verticalHeader().setVisible(False)
         self.table.setEditTriggers(QAbstractItemView.NoEditTriggers)
         self.table.setSelectionMode(QAbstractItemView.NoSelection)
         self.table.setFocusPolicy(Qt.NoFocus)
         self.table.setShowGrid(False)
+        self.table.setWordWrap(True)
+        self.table.setTextElideMode(Qt.ElideNone)
         hh = self.table.horizontalHeader()
         hh.setSectionResizeMode(0, QHeaderView.ResizeToContents)
         hh.setSectionResizeMode(1, QHeaderView.ResizeToContents)
         hh.setSectionResizeMode(2, QHeaderView.Stretch)
         hh.setSectionResizeMode(3, QHeaderView.Stretch)
         self.table.verticalHeader().setDefaultSectionSize(30 if compact else 38)
+        self.table.set_min_row_height(30)
         self.table.setMinimumHeight(8 if compact else 60)
         lay.addWidget(self.table)
         self.rows: dict[str, int] = {}
@@ -492,7 +738,7 @@ class StatusPanel(QFrame):
         else:
             self.table.setMinimumHeight(min(360, max(90 if self.compact else 140,
                                                      42 + 32 * len(rows))))
-        self.table.resizeRowsToContents()
+        self.table.refit_rows()
 
     def _set_cell(self, row, col, text, role):
         self._roles[(row, col)] = role
@@ -559,6 +805,9 @@ class StatusPanel(QFrame):
             if ev.get("detail"):
                 actual = f"{actual}（{ev['detail']}）"
             self._set_cell(i, 3, actual, STATUS_ROLE.get(st, "text"))
+        # Result/detail text may be longer than the single-line default row;
+        # grow the row so the whole wrapped text stays readable.
+        self.table.refit_rows()
 
 
 
@@ -589,7 +838,10 @@ class MainWindow(QMainWindow):
         self.setWindowFlags(Qt.FramelessWindowHint | Qt.Window)
         self.setAttribute(Qt.WA_TranslucentBackground, True)
         self.resize(1300, 880)
-        self.setMinimumSize(1080, 700)
+        # Explicit, reachable bounds: fits 1366x768 / 1024-class non-fullscreen
+        # desktops; content never needs to shrink below readable type because
+        # pages scroll (both axes as needed) inside this window minimum.
+        self.setMinimumSize(900, 600)
         self._status_running = False
         self._status_ocr_result = None
         self._preview_running = False
@@ -848,6 +1100,31 @@ class MainWindow(QMainWindow):
             pass
         self._schedule_titlebar_reapply()
 
+    # ------------------------------------------------------------ native resize
+    def nativeEvent(self, eventType, message):  # noqa: N802 - Qt API
+        """Give the frameless window invisible resize borders on Windows.
+
+        Qt.Windows with FramelessWindowHint|WA_TranslucentBackground have
+        WS_THICKFRAME cleared (DWM sees an exact-border window), so Windows
+        never starts a resize drag on its own.  Answering WM_NCHITTEST with
+        HTLEFT/HTRIGHT/HTTOP/HTBOTTOM and the four corners restores ordinary
+        edge dragging in both axes without adding a native title bar.
+        """
+        if sys.platform == "win32" and eventType in (b"windows_generic_MSG",
+                                                     b"windows_dispatcher_MSG"):
+            try:
+                import ctypes
+                from ctypes import wintypes
+                msg = wintypes.MSG.from_address(int(message))
+                if msg.message == 0x0084 and not self.isMaximized() and not self.isFullScreen():
+                    pos = self.mapFromGlobal(QCursor.pos())
+                    code = resize_hit_code(self.width(), self.height(), pos.x(), pos.y())
+                    if code:
+                        return True, code
+            except Exception:  # noqa: BLE001 - never break normal widget messages
+                pass
+        return super().nativeEvent(eventType, message)
+
     # ------------------------------------------------------------ paint
     def paintEvent(self, e):
         theme = getattr(self, "_native_theme", qt_theme.THEME_DARK)
@@ -898,7 +1175,18 @@ class MainWindow(QMainWindow):
         self.status.setObjectName("Muted")
         self.status.setContentsMargins(24, 2, 0, 0)
         self.status.setWordWrap(True)
-        outer.addWidget(self.status)
+        footer = QHBoxLayout()
+        footer.setContentsMargins(0, 0, 2, 0)
+        footer.setSpacing(4)
+        footer.addWidget(self.status, 1)
+        # A visible corner grip complements the invisible edge-drag borders,
+        # so users can discover that the frameless window is resizable.
+        self.size_grip = QSizeGrip(root)
+        self.size_grip.setFixedSize(18, 18)
+        self.size_grip.setToolTip(T("拖动此处或窗口边缘可调整大小"))
+        self.size_grip.setAccessibleName(T("调整窗口大小"))
+        footer.addWidget(self.size_grip, 0, Qt.AlignRight | Qt.AlignBottom)
+        outer.addLayout(footer)
         self.setCentralWidget(root)
 
     NAV_ITEMS = [("概览", "◈"), ("每日任务", "◇"), ("抽卡记录", "✦"),
@@ -1078,14 +1366,25 @@ class MainWindow(QMainWindow):
         if title:
             t = QLabel(title)
             t.setObjectName("H2")
+            t.setWordWrap(True)
             lay.addWidget(t)
         return f, lay
 
     def _scroll_page(self, inner: QWidget) -> QScrollArea:
+        """Put a page in a transparent scroll area with both axes reachable.
+
+        Pages normally reflow/wrap and only scroll vertically.  If a page
+        still has a wider/taller minimum than the viewport (very narrow
+        window, long English copy, dense table), the horizontal and vertical
+        scrollbars appear as needed instead of silently clipping the right or
+        bottom edge.  widgetResizable keeps content at its natural size
+        rather than scaling the whole UI down.
+        """
         area = QScrollArea()
         area.setWidgetResizable(True)
         area.setFrameShape(QFrame.NoFrame)
-        area.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        area.setHorizontalScrollBarPolicy(Qt.ScrollBarAsNeeded)
+        area.setVerticalScrollBarPolicy(Qt.ScrollBarAsNeeded)
         area.setStyleSheet(
             "QScrollArea { background: transparent; border: none; }"
             "QScrollArea > QWidget > QWidget { background: transparent; }")
@@ -1115,7 +1414,11 @@ class MainWindow(QMainWindow):
         self.preview = QLabel("等待画面…")
         self.preview.setObjectName("PreviewCanvas")
         self.preview.setAlignment(Qt.AlignCenter)
-        self.preview.setMinimumSize(560, 300)
+        # Was 560x300: wider than the card at the old 1080px window minimum,
+        # so the canvas spilled over its card and overlapped the action
+        # column.  It now shrinks with the card while still expanding into
+        # spare room on large windows.
+        self.preview.setMinimumSize(260, 150)
         self.preview.setStyleSheet("")
         self.preview.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Expanding)
         pl.addWidget(self.preview, 1)
@@ -1164,7 +1467,7 @@ class MainWindow(QMainWindow):
         stl.addWidget(self.status_overview)
         right.addWidget(stat_card, 1)
         body.addLayout(right, 2)
-        return w
+        return self._scroll_page(w)
 
     # ------------------------------------------------------------ daily page
     def _page_daily(self) -> QWidget:
@@ -1259,8 +1562,10 @@ class MainWindow(QMainWindow):
         self.ck_auto = QCheckBox("自动日常（刷取体力 / 红藤秘弈 / 咖啡工坊）")
         lay.addWidget(self.ck_auto)
         # 刷取体力（多副本精力计划：上方控件编辑当前条目，顺序=优先级）
-        row = QHBoxLayout()
-        row.setSpacing(6)
+        # This row has thirteen controls: it used to demand 1213px and was
+        # clipped even at the default window width.  FlowLayout wraps whole
+        # label/field pairs onto further lines without cutting their text.
+        row = FlowLayout(hspacing=6, vspacing=6)
         self.ck_stamina = QCheckBox("刷取体力")
         row.addWidget(self.ck_stamina)
         row.addWidget(QLabel("分类"))
@@ -1277,7 +1582,7 @@ class MainWindow(QMainWindow):
         row.addWidget(QLabel("副本"))
         self.tr_kind = QComboBox()
         self.tr_kind.setMinimumContentsLength(12)
-        row.addWidget(self.tr_kind, 1)
+        row.addWidget(self.tr_kind)
         row.addWidget(QLabel("阶数"))
         self.tr_stage = QComboBox()
         self.tr_stage.addItem(T("一阶（已实测）"), "一阶")
@@ -1304,8 +1609,7 @@ class MainWindow(QMainWindow):
         row.addWidget(self.tr_mode)
         lay.addLayout(row)
 
-        brow = QHBoxLayout()
-        brow.setSpacing(6)
+        brow = FlowLayout(hspacing=6, vspacing=6)
         self.btn_tr_add = QPushButton("＋ 添加条目")
         self.btn_tr_add.clicked.connect(self._on_tr_add)
         self.btn_tr_remove = QPushButton("删除选中")
@@ -1316,7 +1620,6 @@ class MainWindow(QMainWindow):
         self.btn_tr_down.clicked.connect(lambda: self._on_tr_move(1))
         for _b in (self.btn_tr_add, self.btn_tr_remove, self.btn_tr_up, self.btn_tr_down):
             brow.addWidget(_b)
-        brow.addStretch(1)
         brow.addWidget(QLabel("保留精力"))
         self.tr_reserve = QSpinBox()
         self.tr_reserve.setRange(0, 240)
@@ -1335,7 +1638,8 @@ class MainWindow(QMainWindow):
         brow.addWidget(self.tr_on_fail)
         lay.addLayout(brow)
 
-        self.tr_table = QTableWidget(0, 7)
+        self.tr_table = WrappingTable(0, 7)
+        self.tr_table.set_min_row_height(30)
         self.tr_table.setHorizontalHeaderLabels(
             [T("#"), T("分类"), T("副本"), T("阶数"), T("领奖"), T("次数"), T("预计消耗")])
         self.tr_table.verticalHeader().setVisible(False)
@@ -1344,6 +1648,7 @@ class MainWindow(QMainWindow):
         self.tr_table.setSelectionMode(QAbstractItemView.SingleSelection)
         self.tr_table.horizontalHeader().setSectionResizeMode(2, QHeaderView.Stretch)
         self.tr_table.setMinimumHeight(110)
+        self.tr_table.setWordWrap(True)
         self.tr_table.itemSelectionChanged.connect(self._on_tr_row_selected)
         lay.addWidget(self.tr_table)
 
@@ -1427,14 +1732,13 @@ class MainWindow(QMainWindow):
 
         # ④ 奖励领取
         card, lay = self._card("④ 奖励领取")
-        row = QHBoxLayout()
+        row = FlowLayout(hspacing=8, vspacing=6)
         self.ck_reward = QCheckBox("奖励领取")
         row.addWidget(self.ck_reward)
         self.ck_estate = QCheckBox("地产收益（左上角「当前可领取」）")
         row.addWidget(self.ck_estate)
         self.ck_roaming = QCheckBox("城中漫游（F2 → 待办事项 → 城中漫游）")
         row.addWidget(self.ck_roaming)
-        row.addStretch(1)
         lay.addLayout(row)
         rhint = QLabel("地产：ESC → 地产 → 点左上角「当前可领取」，点后徽标消失才算领到。"
                        "城中漫游：按 F2 打开待办事项 → 城中漫游，领取已完成任务与 20/40/60/80/100 活跃档位礼包（只点领取，不点前往）。")
@@ -1445,8 +1749,7 @@ class MainWindow(QMainWindow):
 
         # ⑤ 希尔伯特旅馆
         card, lay = self._card("⑤ 希尔伯特旅馆")
-        row = QHBoxLayout()
-        row.setSpacing(6)
+        row = FlowLayout(hspacing=6, vspacing=6)
         self.ck_hotel = QCheckBox("希尔伯特旅馆")
         row.addWidget(self.ck_hotel)
         row.addWidget(QLabel("层级"))
@@ -1457,10 +1760,8 @@ class MainWindow(QMainWindow):
             row.addWidget(cb)
         self.ck_hotel_all = QCheckBox("全选")
         row.addWidget(self.ck_hotel_all)
-        row.addStretch(1)
         lay.addLayout(row)
-        row = QHBoxLayout()
-        row.setSpacing(6)
+        row = FlowLayout(hspacing=6, vspacing=6)
         row.addWidget(QLabel("难度"))
         self.cb_hotel_diff = QComboBox()
         self.cb_hotel_diff.addItem("自动（最高可用）", 0)
@@ -1483,7 +1784,6 @@ class MainWindow(QMainWindow):
         self.ck_hotel_support.setToolTip(
             "旅馆简化战斗里，按 2/3/4 号位循环按协战奇袭键；小怪先聚怪，BOSS 先破韧再增伤。")
         row.addWidget(self.ck_hotel_support)
-        row.addStretch(1)
         lay.addLayout(row)
         hhint = QLabel("F2 → 待办事项 → 希尔伯特旅馆 → 旅馆卡片 → 大厅 → 选层级/难度 → 登记入住。"
                        "三个层级可分别勾选或全选：多选时按周功绩从高到低排序（摩登 II 优先），"
@@ -1604,12 +1904,14 @@ class MainWindow(QMainWindow):
                     it = QTableWidgetItem(v)
                     if c in (0, 3, 4, 5, 6):
                         it.setTextAlignment(Qt.AlignCenter)
+                    it.setToolTip(v)
                     self.tr_table.setItem(r, c, it)
             sel = max(0, min(getattr(self, "_tr_sel", 0), max(0, len(entries) - 1)))
             if entries:
                 self.tr_table.selectRow(sel)
             self.tr_table.resizeColumnsToContents()
             self.tr_table.horizontalHeader().setSectionResizeMode(2, QHeaderView.Stretch)
+            self.tr_table.refit_rows()
         finally:
             self.tr_table.blockSignals(False)
 
@@ -1992,11 +2294,10 @@ class MainWindow(QMainWindow):
         v = QVBoxLayout(w)
         v.setContentsMargins(2, 4, 2, 2)
         v.setSpacing(8)
-        head_row = QHBoxLayout()
+        head_row = FlowLayout(hspacing=8, vspacing=6)
         title = QLabel(T("抽卡记录 · 破幕"))
         title.setObjectName("H1")
         head_row.addWidget(title)
-        head_row.addStretch(1)
         self.btn_g_refresh = QPushButton("⟳  刷新记录（游戏内读取）")
         self.btn_g_refresh.setObjectName("Primary")
         self.btn_g_refresh.clicked.connect(self.do_gacha)
@@ -2013,6 +2314,7 @@ class MainWindow(QMainWindow):
         v.addLayout(head_row)
         sub = QLabel(T("抽卡记录仅保存在本机 data/gacha_history.json；布局参考 Starward（统计卡片 / 按卡池分区的出金记录 / 高星记录 / 明细表）。"))
         sub.setObjectName("Muted")
+        sub.setWordWrap(True)
         v.addWidget(sub)
         self.g_new = QLabel(T("本次新增：刷新后按本地旧存档差异判断单抽/十连（记录页约 1 小时延迟，不判断是否首次获得）。"))
         self.g_new.setObjectName("Muted")
@@ -2020,9 +2322,8 @@ class MainWindow(QMainWindow):
         v.addWidget(self.g_new)
         self._gacha_last_result = None
 
-        tabs = QHBoxLayout()
-        tabs.setSpacing(6)
-        tabs.setContentsMargins(0, 2, 0, 2)
+        # Pool buttons + time filter + update info: wraps as whole pills.
+        tabs = FlowLayout(hspacing=6, vspacing=6)
         self.g_pool_btns: dict[str, QPushButton] = {}
         self.g_pool = "all"
         for _p in ("all",) + GACHA_POOLS:
@@ -2035,7 +2336,6 @@ class MainWindow(QMainWindow):
             tabs.addWidget(b)
             self.g_pool_btns[_p] = b
         self.g_pool_btns["all"].setChecked(True)
-        tabs.addStretch(1)
         tabs.addWidget(QLabel(T("时间")))
         self.g_range = QComboBox()
         self.g_range.addItem(T("近 180 天"), "180")
@@ -2044,7 +2344,6 @@ class MainWindow(QMainWindow):
         tabs.addWidget(self.g_range)
         self.g_lbl_info = QLabel("")
         self.g_lbl_info.setObjectName("Muted")
-        tabs.addSpacing(8)
         tabs.addWidget(self.g_lbl_info)
         self.g_range.currentIndexChanged.connect(lambda _i=0: self.refresh_gacha())
         v.addLayout(tabs)
@@ -2090,6 +2389,8 @@ class MainWindow(QMainWindow):
         self.g_table.verticalHeader().setDefaultSectionSize(36)
         self._style_gacha_header()
         self.g_table.setFixedHeight(330)
+        self.g_table.setWordWrap(True)
+        self.g_table.set_min_row_height(36)
         tl.addWidget(self.g_table)
         foot = QLabel(T("时间范围可选「近 180 天」或「至今」；「至今」显示本地存档中的全部历史记录，不设时间下限。星级按游戏内名字颜色推断（金 5★ / 紫 4★ / 蓝 3★ / 普通）；「垫 N」= 该卡池内距上一次五星已抽 N 发，按各池完整历史计算，不受时间筛选影响。来源：游戏内「破幕记录」OCR，约 1 小时延迟。四/五星图标为官方立绘/官方卡面（来源见 data/gacha_icons.json），仅本地展示，版权归 Elementa/乐元素 所有。"))
         foot.setObjectName("Muted")
@@ -2110,7 +2411,8 @@ class MainWindow(QMainWindow):
         self.refresh_gacha()
 
     def _table(self, headers, stretch_col: int = -1) -> QTableWidget:
-        t = QTableWidget(0, len(headers))
+        t = WrappingTable(0, len(headers))
+        t.set_min_row_height(30)
         t.setHorizontalHeaderLabels([T(h) for h in headers])
         t.verticalHeader().setVisible(False)
         t.setEditTriggers(QAbstractItemView.NoEditTriggers)
@@ -2118,6 +2420,9 @@ class MainWindow(QMainWindow):
         t.setSelectionMode(QAbstractItemView.SingleSelection)
         t.setFocusPolicy(Qt.NoFocus)
         t.setShowGrid(False)
+        t.setWordWrap(True)
+        t.setHorizontalScrollMode(QAbstractItemView.ScrollPerPixel)
+        t.setVerticalScrollMode(QAbstractItemView.ScrollPerPixel)
         hh = t.horizontalHeader()
         for i in range(len(headers)):
             hh.setSectionResizeMode(i, QHeaderView.Stretch if i == stretch_col
@@ -2179,9 +2484,11 @@ class MainWindow(QMainWindow):
         h.setSpacing(8)
         name = QLabel(T(pool))
         name.setStyleSheet(f"color:{qt_theme.color('gold', self._native_theme)}; font-size:13px; font-weight:600;")
+        name.setWordWrap(True)
         info = QLabel(summary)
         info.setObjectName("Muted")
         info.setStyleSheet("font-size:11px;")
+        info.setWordWrap(True)
         h.addWidget(name)
         h.addStretch(1)
         h.addWidget(info)
@@ -2240,6 +2547,7 @@ class MainWindow(QMainWindow):
             f"&nbsp;&nbsp;<span style='color:{color_since}'>{since} {T('抽')}</span><br>"
             f"<span style='color:{muted};font-size:11px'>{r.get('time', '')} · {T(r.get('banner', ''))}</span>")
         lab.setTextFormat(Qt.RichText)
+        lab.setWordWrap(True)
         row.addWidget(lab, 1)
         return w
 
@@ -2252,6 +2560,7 @@ class MainWindow(QMainWindow):
         pm = self._gacha_pm(r.get("name", ""), 30, 30)
         for c, val in enumerate(vals):
             it = QTableWidgetItem(str(val))
+            it.setToolTip(str(val))
             if color and c in (1, 3):
                 it.setForeground(QColor(colors.get(color, qt_theme.color("text", self._native_theme))))
             elif color == "gold":
@@ -2409,6 +2718,7 @@ class MainWindow(QMainWindow):
             self.g_table.setRowCount(len(recs))
             for i, r in enumerate(recs):
                 self._gacha_table_row(i, r, colors, gacha)
+        self._fit_gacha_rows()
         self._render_gacha_new()
         if not _retheme and self._gacha_web_bridge is not None:
             # Existing OCR / import paths refresh the native page; forward the
@@ -2417,6 +2727,12 @@ class MainWindow(QMainWindow):
                 self._gacha_web_bridge.notify_updated(getattr(self, "_gacha_last_result", None))
             except Exception:  # noqa: BLE001
                 pass
+
+    def _fit_gacha_rows(self):
+        """Keep the intended 36px rows, growing only when a name wraps."""
+        table = getattr(self, "g_table", None)
+        if table is not None:
+            table.refit_rows()
 
     def _render_gacha_new(self):
         """把最近一次「刷新记录」识别出的新增抽卡显示在抽卡页顶部。"""
@@ -2578,6 +2894,8 @@ class MainWindow(QMainWindow):
         lay.addLayout(rrow)
         self.gather_table = self._table(["路线", "材料", "预期拾取", "实际拾取", "结果"], stretch_col=4)
         self.gather_table.setMinimumHeight(110)
+        self.gather_table.setWordWrap(True)
+        self.gather_table.set_min_row_height(30)
         lay.addWidget(self.gather_table)
         note = QLabel("其他采集物研究结论（2026-12-22~23）：小罐螺 / 可回收白砂 / 短效电激核心 的大量节点位于屋顶、"
                       "屋顶花园、平台或檐口，现有地面 2D 路线器无法到达；未把未拾取成功的路线写入预设。"
@@ -2589,8 +2907,7 @@ class MainWindow(QMainWindow):
 
         # 单项任务
         card, lay = self._card("单项执行")
-        grid = QHBoxLayout()
-        grid.setSpacing(8)
+        grid = FlowLayout(hspacing=8, vspacing=6)
         self.btn_standalone_stamina = QPushButton("刷取体力一次")
         self.btn_standalone_stamina.clicked.connect(lambda: self._run_single_item("auto.stamina"))
         self.btn_standalone_vine = QPushButton("红藤秘弈一局")
@@ -2604,8 +2921,7 @@ class MainWindow(QMainWindow):
             b.setMinimumHeight(36)
             grid.addWidget(b)
         lay.addLayout(grid)
-        grid2 = QHBoxLayout()
-        grid2.setSpacing(8)
+        grid2 = FlowLayout(hspacing=8, vspacing=6)
         self.btn_standalone_estate = QPushButton("领取地产收益")
         self.btn_standalone_estate.clicked.connect(lambda: self._run_single_item("reward.estate"))
         self.btn_standalone_roaming = QPushButton("城中漫游领取（F2）")
@@ -2626,8 +2942,7 @@ class MainWindow(QMainWindow):
 
         # 其他工具
         card, lay = self._card("其他工具")
-        trow = QHBoxLayout()
-        trow.setSpacing(8)
+        trow = FlowLayout(hspacing=8, vspacing=6)
         self.btn_back_world = QPushButton("回世界")
         self.btn_back_world.clicked.connect(self.do_back_world)
         self.btn_menu = QPushButton("回主菜单")
@@ -2643,7 +2958,6 @@ class MainWindow(QMainWindow):
         for b in (self.btn_back_world, self.btn_menu, self.btn_shot, self.btn_ocr,
                   self.btn_record_route, self.btn_play_route):
             trow.addWidget(b)
-        trow.addStretch(1)
         lay.addLayout(trow)
         tp_row = QHBoxLayout()
         tp_row.setSpacing(8)
@@ -2727,8 +3041,10 @@ class MainWindow(QMainWindow):
                 it = QTableWidgetItem(val)
                 if c == 4 or (c == 3 and actual < expected):
                     it.setForeground(QColor(qt_theme.color("green" if ok else "red", self._native_theme)))
+                it.setToolTip(str(val))
                 self.gather_table.setItem(i, c, it)
         ok_all = bad == 0 and bool(routes)
+        self.gather_table.refit_rows()
         txt = T("采集结束：{n} 条路线，预期拾取 {e}，实际拾取 {a}", n=len(routes),
                 e=exp_total, a=act_total)
         if bad:
@@ -2748,7 +3064,7 @@ class MainWindow(QMainWindow):
         v.setContentsMargins(2, 4, 2, 2)
         v.setSpacing(8)
         card, cl = self._card("运行日志")
-        head = QHBoxLayout()
+        head = FlowLayout(hspacing=8, vspacing=6)
         head.addWidget(QLabel("级别"))
         self.cb_log_level = QComboBox()
         for name, key in (("全部", "all"), ("信息", "info"), ("成功", "ok"),
@@ -2759,7 +3075,6 @@ class MainWindow(QMainWindow):
         self.chk_log_scroll = QCheckBox("自动滚动到最新")
         self.chk_log_scroll.setChecked(True)
         head.addWidget(self.chk_log_scroll)
-        head.addStretch(1)
         btn_clear = QPushButton("清空")
         btn_clear.clicked.connect(self._clear_logs)
         btn_open = QPushButton("打开日志目录")
@@ -2774,7 +3089,7 @@ class MainWindow(QMainWindow):
         self.console.setMaximumBlockCount(4000)
         cl.addWidget(self.console, 1)
         v.addWidget(card)
-        return w
+        return self._scroll_page(w)
 
     def _clear_logs(self):
         self._log_buf.clear()

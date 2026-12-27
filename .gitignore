@@ -44,6 +44,7 @@ __pycache__/
 !/tools/test_routes_offline.py
 !/tools/test_gui_i18n_offline.py
 !/tools/test_gui_responsive_offline.py
+!/tools/test_gui_layout_offline.py
 !/tools/test_gui_actions_offline.py
 !/tools/test_gather_offline.py
 !/tools/test_gucia_offline.py
