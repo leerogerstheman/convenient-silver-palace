@@ -848,6 +848,31 @@ class EngineTests(Base):
         self.assertEqual(self.io.down_counts.get("f", 0), 0)
         self.assertFalse(self.io.buttons_down)
 
+    def test_grab_left_observes_toast_that_appears_during_a_long_hold(self):
+        # A banner may appear and expire while the mouse is still held.  The
+        # executor must OCR during the hold, keep the actual frame as evidence,
+        # and still release the button exactly once.  This does not assert
+        # which in-game animation a long press triggers; only the evidence
+        # timing contract is tested.
+        t = pickup_target("G1", at=None, method="grab_left", attempts=1, wait_ms=500)
+        t["steps"][-1]["hold_ms"] = 1800
+        self.hook_hold(delay=250, duration=700, text="金枝槲寄生 x1")
+        res, _ = self.run_engine(make_route([t]), initial_heading=(1.0, 0.0))
+        self.assertEqual(res["status"], "completed", (res["status"], res["error"], res["reason"]))
+        tr = res["targets"][0]
+        self.assertEqual((tr["status"], tr["trigger"], tr["units_confirmed"]),
+                         ("picked", "grab_left", 1))
+        self.assertEqual(self.io.down_counts.get("left"), 1)
+        self.assertFalse(self.io.buttons_down)
+        gains = [e for e in read_journal(res["evidence_dir"]) if e.get("kind") == "gain_observation"
+                 and e.get("phase") == "during_hold"]
+        self.assertEqual(len(gains), 1)
+        down = next(e["seq"] for e in read_journal(res["evidence_dir"])
+                    if e["kind"] == "input_down" and e.get("key") == "left")
+        up = next(e["seq"] for e in read_journal(res["evidence_dir"])
+                  if e["kind"] == "input_up" and e.get("key") == "left")
+        self.assertTrue(down < gains[0]["seq"] < up)
+
     def test_passive_gain_during_wait_and_look(self):
         # wait step: gain appears while waiting, before the proximity action.
         self.io.schedule_toast(250, 900, "金枝槲寄生 x1")

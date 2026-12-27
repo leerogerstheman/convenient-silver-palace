@@ -4,7 +4,7 @@
 
 > **2026-12-28 07:40 主代理实机补记（覆盖下文过时判断）**
 >
-> 后端已合入本地 `main`（`adecc48` + merge `c57d1fe`）；主代理随后在 `main` 又补了四个小修（见 §7），离线回归现为 **35 tests OK**。本轮由主代理独占实机键鼠/OCR 做了多轮验证，结果如下：
+> 后端已合入本地 `main`（`adecc48` + merge `c57d1fe`）；主代理随后在 `main` 又补了一次实机证据时序修正（见 §7），离线回归现为 **36 tests OK**。本轮由主代理独占实机键鼠/OCR 做了多轮验证，结果如下：
 >
 > - **路书/移动原型走通，但尚无成功采集。** 从 TP0001 传送落点 `3045.289,4970.186` 出发，v2 自动走过内圈铺装弧线、石拱廊和园路，到达教堂北区水泵花带；一张实拍帧 `_research/gather-routes-v2/live/p4_garden_scan/scan_50.jpg` 可见蓝白发光株。随后以 `proximity` 等策略运行的 P4 五目标得到 `not_reached(blocked)`×1、`no_gain(proximity_timeout)`×4、`collected=0`。这些是运行事实，不能叫路线验收成功。
 > - **布客区**：修正转向速度反馈和 18ms 小侧向修正后，v2 从 TP0601 完整走到 GM0601/GM0602 两处，仍为 0 条严格获得。全景只见小型装饰蓝花；没有可归因于采集物的命中证据。
@@ -93,7 +93,7 @@ target：`status ∈ pending|picked|inconclusive|no_gain|not_reached|aim_unverif
 - **hold_left** 仍实验性：anchor 模板只是画面一致性验证，不等于目标可采；没有实机成功 hold route 前 UI 不应宣称支持。长按默认 4000ms、wait 8000ms 可配置；弱完成只待复核。
 - **`look` 无 anchor** 只是相对鼠标移动 + 等 settle，标记 observed/experimental，不能作为 hold 的瞄准依据；锚点模板匹配对分辨率/语言/画面设置敏感，失败会 fail closed。
 - **`verification`/route promotion** 没有 CLI 自动写回功能；按原路线保留人工维护。旧 `route_record` 与 `test_routes_offline` 的旧路径未改，避免破坏兼容；`run_routes` 实机 path 变更只由本轮测试与 dry 验证覆盖，未做纯实机旧三连回归。
-- 测试是 FakeIO/虚拟时钟：35 个新测试通过不等于实机成功率；真实 OCR 延迟/交互范围/刷新/长按完成提示需 lead live 验证。主代理已做真实链路 smoke/行走/负例（§7），但尚无正向实机验收。
+- 测试是 FakeIO/虚拟时钟：36 个新测试通过不等于实机成功率；真实 OCR 延迟/交互范围/刷新/长按完成提示需 lead live 验证。主代理已做真实链路 smoke/行走/负例（§7），但尚无正向实机验收。
 
 ## 5. 自测（全部从 %TEMP% 以 `python -B -X utf8`、`PYTHONUTF8/IOENCODING=utf-8` 跑，无真实键鼠）
 
@@ -122,6 +122,7 @@ python -B -X utf8 main.py route_migrate mistletoe_bridgehead --out <temp_new.jso
   - `_update_heading` 用 `self._speed * moved / planned_distance` 反馈，且传入本脉冲的规划向量和规划距离；修复双键串行脉冲越走速度估计越衰、后续按错时长的问题。
   - `_plan_pulse` 的最小转向时间 60ms→18ms，保留长直路的小侧向修正，避免一轮轮丢掉误差后蹭墙。
 - `sc/route_schema.py`：新增 `pickup.method:"grab_left"`（最多 2 attempts，`hold_ms` 可设；120ms 是短点，不是 proven 的采集键位）。它走 `OwnedInput` 的鼠标 down/up，仅认提交后的严格新 `item×N`。**实机短点目前 0 条严格获得，故只能列为待验证动作，不能标成“普通攻击已实现”。**
-- `tools/test_gather_v2_offline.py`：新增朝向速度不衰减、保留小侧向修正、`grab_left` 仅鼠标且需严格获得三项回归；共 **35 tests OK**。
+- `sc/input_lease.py` / `tasks/gather_v2_engine.py`：`OwnedInput.mouse_down/mouse_up` 支持在长按期间继续 OCR；`grab_left` 的 hold 期间发现严格新获得会先留证据、发 `gain_observation phase="during_hold"`，再在 finally 松键。修复原因是既有实现等长按全部结束才 OCR，若快捷获得条在按住期间出现并消失，实机已有获得也可能被记成 `no_gain`。此修正只解决证据时序，不证明左键长按就是采集动作。
+- `tools/test_gather_v2_offline.py`：新增朝向速度不衰减、保留小侧向修正、`grab_left` 仅鼠标且需严格获得、长按期间 toast 出现且结束时已消失仍能记账等回归；共 **36 tests OK**。
 - 真实链路 smoke：`live/v2_runs/20261228-060507-smoke_gather_v2_move_c7-f0fb`、`...060645...c8-0dbd` 均 completed；P4 完整试跑 `...065013-mistletoe_church_north_gardens-0834`；布客完整走到两点 `...062106-mistletoe_boutique_circle-9a30`；桥前网络中断 `...063811-mistletoe_bridgehead-4e10`。不要只凭数量填路线通过。
 - 游戏操作仅经键鼠/OCR/游戏自身地图和背包界面；没有读写游戏内存/改游戏文件。用户账号 UID 与原始帧只留本地。

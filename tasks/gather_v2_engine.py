@@ -1092,6 +1092,9 @@ class RouteEngine:
             baseline_ids = set(tracker.active_ids)
             baseline_weak = {w.raw for w in parse_weak_items(items2)}
             t_input0 = None
+            detected = None
+            detected_frame = None
+            weak_this = False
             if method == "interact":
                 t_input0 = self._now()
                 self.owned.tap("f", 60.0)
@@ -1100,9 +1103,36 @@ class RouteEngine:
                 # image anchor: aim is judged by the game, never by us.  We
                 # record the input and accept only a new strict item×N toast;
                 # a hit on scenery/water-platform with no plant gain stays
-                # no_gain.  The button is always released by OwnedInput.
+                # no_gain.  Keep observing while a longer press is HELD:
+                # live evidence showed the pickup banner may appear during
+                # the press, and waiting until after release can miss it.
                 t_input0 = self._now()
-                self.owned.mouse_hold("left", float(step.get("hold_ms", 120)))
+                hold_ms = float(step.get("hold_ms", 120))
+                self.owned.mouse_down("left")
+                try:
+                    hold_end = t_input0 + hold_ms
+                    next_hold_poll = self._now() + 120.0
+                    while self._now() < hold_end:
+                        if self._now() < next_hold_poll:
+                            self._sleep(next_hold_poll - self._now())
+                        if self._now() >= hold_end:
+                            break
+                        items_h, t_h = read_frame(attempt)
+                        ep_h = new_eligible_episode(tracker, baseline_ids, item, t_input0,
+                                                    float(pol["clock_grace_ms"]))
+                        if ep_h is not None and ep_h.event_id not in self._committed_event_ids:
+                            detected = ep_h
+                            detected_frame = self._capture_frame(
+                                f"{label}-a{attempt}-gain-held")
+                            if detected_frame:
+                                evidence.append(detected_frame)
+                            self._event("gain_observation", target_index=target_index,
+                                        attempt=attempt, event=ep_h.snapshot(), phase="during_hold",
+                                        evidence=detected_frame)
+                            break
+                        next_hold_poll = self._now() + float(pol["poll_ms"])
+                finally:
+                    self.owned.mouse_up("left")
             else:
                 # Re-check the aim token immediately before mouse down.
                 if not self._aim_token:
@@ -1117,9 +1147,6 @@ class RouteEngine:
                         release_t_ms=release_t, baseline_frame=ev_base)
             window_end = release_t + wait_ms
             next_poll = release_t + 120.0
-            detected = None
-            detected_frame = None
-            weak_this = False
             while True:
                 now = self._now()
                 if detected is None:

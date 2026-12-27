@@ -90,6 +90,23 @@ class OwnedInput:
             self._event("release_error", key=key, input="key", error=str(e))
 
     # ------------------------------------------------------------ mouse
+    def mouse_down(self, button: str) -> None:
+        """Press and retain a mouse button until a matching ``mouse_up``.
+
+        Unlike :meth:`mouse_hold`, this lets a caller observe OCR/evidence
+        while the button is still down.  The button is tracked in
+        ``held_buttons`` so ``release_all`` still covers exceptions/stops.
+        """
+        self._check_new_input()
+        self.io.mouse_down(button)
+        self.held_buttons.append(button)
+        self._event("input_down", key=button, input="mouse")
+
+    def mouse_up(self, button: str) -> None:
+        """Release a button retained by :meth:`mouse_down` (idempotent)."""
+        if button in self.held_buttons:
+            self._release_mouse(button, emit=True)
+
     def mouse_hold(self, button: str, hold_ms: float) -> None:
         """Hold a mouse button for hold_ms; always release in finally."""
         self._check_new_input()
