@@ -72,6 +72,14 @@ def _pump(ms: int = 30) -> None:
     end = time.perf_counter() + ms / 1000.0
     while time.perf_counter() < end:
         APP.processEvents()
+        # A pure busy loop can spin through processEvents() without letting
+        # Qt's posted LayoutRequest / window-expose work run.  Yield briefly
+        # so offscreen layout tests are deterministic instead of depending on
+        # OS scheduling (the same events arrive immediately in the real GUI
+        # event loop).
+        remaining = end - time.perf_counter()
+        if remaining > 0:
+            time.sleep(min(0.002, remaining))
 
 
 def _handle_rect(bar: QScrollBar) -> QRect:
@@ -127,11 +135,14 @@ class LayoutRegression(unittest.TestCase):
 
     def goto(self, w: MainWindow, idx: int) -> None:
         w.nav_btns[idx].click()
-        _pump(55)
+        # Showing a previously hidden page can emit several chained
+        # LayoutRequest events (scroll area -> page -> card -> wrapped rows).
+        # Give the offscreen loop enough real time to finish all of them.
+        _pump(150)
 
     def resize(self, w: MainWindow, width: int, height: int) -> None:
         w.resize(width, height)
-        _pump(55)
+        _pump(150)
 
     def save_shot(self, w: MainWindow, tag: str) -> None:
         if not SHOT_DIR:

@@ -1,4 +1,4 @@
-﻿"""Offline regression for the in-window brand icon at the top-left.
+"""Offline regression for the in-window brand icon at the top-left.
 
 The default user-facing shell is the pure native Qt Widgets window.  This
 suite drives that real window offscreen (temporary config only, no WebEngine,
@@ -359,16 +359,16 @@ class NativeTitleIconTests(unittest.TestCase):
             with self.subTest(theme=theme):
                 w = self._make_window(theme)
                 self.assertEqual((w.width(), w.height()), (1300, 880))
-                self.assertEqual(w.minimumSize(), QSize(1080, 700))
-                w.resize(1080, 700)
+                self.assertEqual(w.minimumSize(), QSize(900, 600))
+                w.resize(900, 600)
                 _pump(self.app, 0.18)
-                self.assertEqual((w.width(), w.height()), (1080, 700))
-                self._assert_mark_layout(w, "minimum %dx%d theme=%s" % (1080, 700, theme))
+                self.assertEqual((w.width(), w.height()), (900, 600))
+                self._assert_mark_layout(w, "minimum %dx%d theme=%s" % (900, 600, theme))
                 full = _as_argb(w.grab().toImage())
                 for name, mark, _container in self._marks(w):
                     rect = self._physical_rect(mark, w)
                     self.assertTrue(full.rect().contains(rect))
-                    self.assertTrue(QRect(0, 0, 1080, 700).contains(self._rect(mark, w)))
+                    self.assertTrue(QRect(0, 0, 900, 600).contains(self._rect(mark, w)))
                     crop = full.copy(rect)
                     self.assertEqual((crop.width(), crop.height()), self._physical_size(mark))
                     self._assert_tile_looks_like_official_art(_image_stats(crop), "minimum %s %s" % (theme, name))

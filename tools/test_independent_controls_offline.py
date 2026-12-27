@@ -32,7 +32,7 @@ os.chdir(ROOT)
 
 import numpy as np  # noqa: E402
 from PySide6.QtWidgets import (QAbstractButton, QApplication, QLabel,  # noqa: E402
-                               QPushButton, QSpinBox)
+                               QPushButton)
 
 from sc import config, i18n  # noqa: E402
 from sc import live as sc_live  # noqa: E402
@@ -46,6 +46,7 @@ config.PATH = os.path.join(TMP.name, "config.json")
 
 from gui import qt_app  # noqa: E402
 from gui.qt_app import MainWindow  # noqa: E402
+from gui.qt_value_dropdown import NumericDropdown  # noqa: E402
 
 APP = QApplication.instance() or QApplication([])
 
@@ -93,8 +94,10 @@ def test_native_controls_persistence_and_bounds():
         v_runs, v_claims = w.sp_ind_vine_runs, w.sp_ind_vine_claims
         c_runs, c_claims = w.sp_ind_coffee_runs, w.sp_ind_coffee_claims
         for sp in (v_runs, v_claims, c_runs, c_claims):
-            assert isinstance(sp, QSpinBox)
+            # Integrated with the finite numeric dropdown conversion.
+            assert isinstance(sp, NumericDropdown)
             assert (sp.minimum(), sp.maximum()) == (0, 10), (sp.minimum(), sp.maximum())
+            assert sp.options() == tuple(range(0, 11)), sp.options()
             assert sp.value() == 1
         assert v_runs.suffix() == " 局" and v_claims.suffix() == " 次"
         assert c_runs.suffix() == " 次" and c_claims.suffix() == " 次"
@@ -152,7 +155,8 @@ def test_native_controls_persistence_and_bounds():
             assert (w2.sp_ind_vine_runs.value(), w2.sp_ind_vine_claims.value()) == (3, 2)
             assert (w2.sp_ind_coffee_runs.value(), w2.sp_ind_coffee_claims.value()) == (4, 1)
             assert w2._collect_daily_plan()["vine"] == daily0["vine"]
-            # Bounds: QSpinBox clamps; persisted values stay within 0..10.
+            # Bounds: dropdown maps out-of-range selections to nearest legal
+            # value like the former QSpinBox clamp; persisted stays 0..10.
             w2.sp_ind_vine_runs.setValue(999)
             w2.sp_ind_coffee_claims.setValue(-7)
             assert w2.sp_ind_vine_runs.value() == 10

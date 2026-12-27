@@ -226,6 +226,13 @@ FINITE_DAILY = {
     "sp_hotel_runs": (1, 5, 1),
 }
 
+FINITE_INDEPENDENT = {
+    "sp_ind_vine_runs": (0, 10, 1),
+    "sp_ind_vine_claims": (0, 10, 1),
+    "sp_ind_coffee_runs": (0, 10, 1),
+    "sp_ind_coffee_claims": (0, 10, 1),
+}
+
 
 def test_inventory_and_defaults():
     """The default native shell exposes finite values as real dropdowns only."""
@@ -244,6 +251,14 @@ def test_inventory_and_defaults():
             assert widget.options() == tuple(range(low, high + 1)), attr
             assert (widget.minimum(), widget.maximum()) == (low, high), attr
             assert widget.value() == default and widget.currentData() == default, attr
+        for attr, (low, high, default) in FINITE_INDEPENDENT.items():
+            widget = getattr(w, attr)
+            assert isinstance(widget, NumericDropdown), (attr, type(widget))
+            assert isinstance(widget, QComboBox) and not widget.isEditable()
+            assert widget.options() == tuple(range(low, high + 1)), attr
+            assert (widget.minimum(), widget.maximum()) == (low, high), attr
+            assert widget.value() == default and widget.currentData() == default, attr
+            assert widget.suffix() in (" 次", " 局"), attr
         assert w.sp_shot_days.options() == tuple(range(1, 91))
         assert w.sp_shot_days.value() == 7
         assert w.time_hour_combo.options() == tuple(range(24))
@@ -260,7 +275,8 @@ def test_inventory_and_defaults():
         assert w.sp_vine_claims.suffix() == " 次" and w.sp_coffee_claims.suffix() == " 次"
         assert w.sp_shot_days.suffix() == " 天" and w.tr_runs.suffix() == ""
         # Complete native inventory: old spin/time-edit widgets are all gone.
-        assert len(w.findChildren(NumericDropdown)) == 9, len(w.findChildren(NumericDropdown))
+        # 9 original finite controls + 4 independent-task counters/claim budgets.
+        assert len(w.findChildren(NumericDropdown)) == 13, len(w.findChildren(NumericDropdown))
         assert not w.findChildren(QSpinBox)
         assert not w.findChildren(QDoubleSpinBox)
         assert not w.findChildren(QTimeEdit)
@@ -280,7 +296,7 @@ def test_inventory_and_defaults():
         assert saved["ui"]["preview_ms"] == 1200 and type(saved["ui"]["preview_ms"]) is int
     finally:
         _close_window(w)
-    print("PASS inventory: 9 finite numeric controls are non-editable dropdowns; preview_ms stays free text")
+    print("PASS inventory: 13 finite numeric controls are non-editable dropdowns; preview_ms stays free text")
 
 
 def test_click_select_saves_and_restart_reads_back():
@@ -324,6 +340,25 @@ def test_click_select_saves_and_restart_reads_back():
         assert daily["schedule"] == {"enabled": False, "time": "07:30"}
         assert type(daily["schedule"]["enabled"]) is bool and type(daily["schedule"]["time"]) is str
 
+        # Independent-page task counts/claim budgets reuse the same dropdown
+        # component and persist only to independent.* (never daily.*).
+        _goto(w, 3)
+        independent_targets = {
+            "sp_ind_vine_runs": 3,
+            "sp_ind_vine_claims": 2,
+            "sp_ind_coffee_runs": 4,
+            "sp_ind_coffee_claims": 1,
+        }
+        for attr, target in independent_targets.items():
+            widget = getattr(w, attr)
+            _reveal(w, widget)
+            _click_option(widget, target)
+            assert widget.value() == target, (attr, widget.value(), target)
+        assert config.load()["independent"] == {
+            "vine": {"runs": 3, "claims": 2},
+            "coffee": {"runs": 4, "claims": 1},
+        }, config.load().get("independent")
+
         _goto(w, 5)
         _reveal(w, w.sp_shot_days)
         with mock.patch("sc.shots_cleanup.auto_cleanup", return_value={"removed_count": 0}) as cleanup:
@@ -357,6 +392,8 @@ def test_click_select_saves_and_restart_reads_back():
         assert w2.time_edit.time().toString("HH:mm") == "07:30"
         assert (w2.time_hour_combo.currentText(), w2.time_minute_combo.currentText()) == ("07", "30")
         assert w2.ed_preview.text() == "1234" and w2.t_preview.interval() == 1234
+        assert (w2.sp_ind_vine_runs.value(), w2.sp_ind_vine_claims.value()) == (3, 2)
+        assert (w2.sp_ind_coffee_runs.value(), w2.sp_ind_coffee_claims.value()) == (4, 1)
         plan = w2._collect_daily_plan()
         assert plan["stamina_plan"]["entries"][0]["runs"] == 8
         assert plan["stamina_plan"]["reserve"] == 240
@@ -631,13 +668,15 @@ def _assert_visible_and_unclipped(w, widget) -> None:
 
 
 def test_minimum_size_themes_and_evidence():
-    """Window minimum 1080x700 keeps controls visible; dark/light both render."""
+    """1080x700 (still above the integrated 900x600 floor) keeps controls visible."""
     _reset_config()
     i18n.set_language("zh")
     w = _make_window(show=True, size=(1080, 700))
     try:
         assert (w.width(), w.height()) == (1080, 700), (w.width(), w.height())
-        assert (w.minimumWidth(), w.minimumHeight()) == (1080, 700)
+        # v1.3 integration: the responsive layout deliberately lowers the
+        # window floor to 900x600; 1080x700 remains a required readable size.
+        assert (w.minimumWidth(), w.minimumHeight()) == (900, 600)
         _goto(w, 1)
         for widget in (w.time_edit, w.time_hour_combo, w.time_minute_combo,
                        w.tr_runs, w.tr_reserve, w.sp_vine_claims, w.sp_coffee_claims,

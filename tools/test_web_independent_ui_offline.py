@@ -169,7 +169,7 @@ def make_state(*, language="zh", selected=True, routes=None, captions=None, job=
                 r["enabled"] = False
                 r["reason"] = "busy_self" if job_phase in ("running", "stopping") else "busy_other"
                 r["reason_text"] = tr("任务运行中，暂不能修改路线选择。") if r["reason"] == "busy_self" else tr("其他任务正在运行，独立任务暂时不可用。")
-    return {"ok": True, "seq": seq, "version": "v1.2.0", "language": "en" if language == "en" else "zh",
+    return {"ok": True, "seq": seq, "version": "v1.3.0", "language": "en" if language == "en" else "zh",
             "labels": labels, "phase": phase, "job": job, "routes": routes, "actions": actions,
             "context": ctx, "gate_notice": gate_notice}
 
@@ -1073,7 +1073,7 @@ def test_offline_preview_without_transport():
 
 def test_boot_snapshot_error_and_hanging_snapshot():
     # Soft error response at boot (describe() failure): offline shell + error toast, no crash.
-    bad = {"ok": False, "seq": 0, "version": "v1.2.0", "language": "zh", "labels": ZH, "error": {"code": "context_unavailable", "message": "暂时无法读取运行环境状态。"}}
+    bad = {"ok": False, "seq": 0, "version": "v1.3.0", "language": "zh", "labels": ZH, "error": {"code": "context_unavailable", "message": "暂时无法读取运行环境状态。"}}
     page, ctx, errors, warnings, net = H.new_page(bad)
     try:
         ready(page)

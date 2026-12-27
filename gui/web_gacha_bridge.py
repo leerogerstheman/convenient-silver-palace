@@ -61,7 +61,7 @@ try:  # language is best-effort; the bridge still works without sc.i18n
 except Exception:  # pragma: no cover - defensive
     _i18n = None
 
-APP_VERSION = "v1.2.0"
+APP_VERSION = "v1.3.0"
 POOLS = tuple(gacha.BANNERS)
 POOL_FILTERS = ("all",) + POOLS
 RANGE_FILTERS = ("180", "all")
