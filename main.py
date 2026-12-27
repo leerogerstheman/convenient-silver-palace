@@ -199,6 +199,7 @@ def main() -> None:
                     choices=["selftest", "shot", "ocr", "daily", "explore", "combat_probe",
                              "combat_watch", "combat_monitor", "estate", "launch", "autofight", "gacha", "training", "roaming", "fast100", "teleport", "gather", "combat_mode", "record_move", "play_move", "map", "vine", "coffee", "hotel",
                              "gucia", "routes", "route_run", "route_plan", "route_record",
+                             "route_validate", "route_migrate",
                              "record", "replay", "pad", "elevate", "admin"])
     ap.add_argument("arg", nargs="?", default="")
     ap.add_argument("--dry", action="store_true", help="只分析不点击")
@@ -230,6 +231,10 @@ def main() -> None:
                     help="路线选点的网站数据源：gucia / korv.top / both")
     ap.add_argument("--gucia-dir", default="", help="Gucia Library 目录（默认读 config.json → gucia_dir）")
     ap.add_argument("--need", type=int, default=-1, help="route_run 最多拾取次数（-1=按预设）")
+    ap.add_argument("--resume", default="",
+                    help="route_run：显式恢复一个未完成的 v2 运行（run_id 或日志目录）；默认不自动恢复")
+    ap.add_argument("--session-dir", default="",
+                    help="route_run：v2 证据根目录（默认 logs/route_runs）")
     ap.add_argument("--targets", default="",
                     help="route_record 指定站点 target id（逗号分隔，按顺序录制；省略=该图钉周围全部）")
     ap.add_argument("--difficulty", type=int, default=0, choices=[0, 1, 2, 3, 4],
@@ -331,6 +336,95 @@ def main() -> None:
         print(json.dumps(draft, ensure_ascii=False, indent=2))
         print("\n提示：这是站点数据草稿，不含可达性验证。运行 route_record 实机录制后才会生效。")
         return
+    if args.command == "route_validate":
+        import json
+        from sc import routelib
+        from sc.route_schema import compile_route, RouteValidationError
+        spec = (args.arg or "").strip()
+        if not spec:
+            print("用法：python -X utf8 main.py route_validate <route_id|path>")
+            return
+        path = spec if os.path.isfile(spec) else routelib.route_path(spec)
+        try:
+            with open(path, encoding="utf-8") as f:
+                raw = json.load(f)
+        except Exception as e:  # noqa: BLE001
+            print(json.dumps({"ok": False, "file": path, "errors": [f"读取失败: {e}"]},
+                             ensure_ascii=False, indent=2))
+            raise SystemExit(1)
+        asset_root = os.path.join(os.path.dirname(os.path.abspath(path)), "assets",
+                                  str(raw.get("id", "")))
+        try:
+            comp = compile_route(raw, check_assets=True, asset_root=asset_root)
+        except RouteValidationError as e:
+            print(json.dumps({"ok": False, "file": path, "errors": e.errors},
+                             ensure_ascii=False, indent=2))
+            raise SystemExit(1)
+        plan = comp["route"]
+        steps = [s for t in plan["targets"] for s in t["steps"]]
+        out = {"ok": True, "file": path, "id": plan["id"], "source_schema": comp["source_schema"],
+               "schema": 2, "route_digest": comp["digest"],
+               "targets": len(plan["targets"]), "steps": len(steps),
+               "pickups": sum(1 for s in steps if s["op"] == "pickup"),
+               "expected_units": sum(int(t["expected_units"]) for t in plan["targets"]),
+               "warnings": comp["warnings"]}
+        print(json.dumps(out, ensure_ascii=False, indent=2))
+        return
+    if args.command == "route_migrate":
+        import json
+        from sc import routelib
+        from sc.route_schema import compile_route, RouteValidationError
+        spec = (args.arg or "").strip()
+        if not spec:
+            print("用法：python -X utf8 main.py route_migrate <route_id|path> [--out new_v2.json]（不覆盖原文件）")
+            return
+        path = spec if os.path.isfile(spec) else routelib.route_path(spec)
+        try:
+            with open(path, encoding="utf-8") as f:
+                raw = json.load(f)
+            comp = compile_route(raw)
+        except RouteValidationError as e:
+            print(json.dumps({"ok": False, "errors": e.errors}, ensure_ascii=False, indent=2))
+            raise SystemExit(1)
+        except Exception as e:  # noqa: BLE001
+            print(json.dumps({"ok": False, "errors": [str(e)]}, ensure_ascii=False, indent=2))
+            raise SystemExit(1)
+        plan = comp["route"]
+        # Strip internal helper fields from the serialisable plan.
+        def _strip(v):
+            if isinstance(v, dict):
+                return {k: _strip(x) for k, x in v.items()
+                        if not (isinstance(k, str) and k.startswith("_"))}
+            if isinstance(v, list):
+                return [_strip(x) for x in v]
+            return v
+        plan = _strip(plan)
+        text = json.dumps(plan, ensure_ascii=False, indent=2) + "\n"
+        default_out = os.path.normpath(os.path.join("records", "daily.json"))
+        if args.out and os.path.normpath(args.out) != default_out:
+            out_path = args.out
+            if os.path.exists(out_path):
+                print(f"拒绝覆盖已有文件：{out_path}（请换一个新路径）")
+                raise SystemExit(2)
+            os.makedirs(os.path.dirname(os.path.abspath(out_path)), exist_ok=True)
+            with open(out_path, "w", encoding="utf-8") as f:
+                f.write(text)
+            print(json.dumps({"ok": True, "written": out_path, "id": plan["id"],
+                              "route_digest": comp["digest"], "warnings": comp["warnings"]},
+                             ensure_ascii=False, indent=2))
+        else:
+            print(text, end="")
+        return
+
+    if args.command == "route_run" and args.dry:
+        # Dry run is an offline validation/summary: do not attach to the game
+        # or require administrator just to inspect routes.
+        from tasks.gather_route import run_routes
+        spec = (args.arg or "").strip()
+        ids = None if spec in ("", "all") else [x.strip() for x in spec.split(",") if x.strip()]
+        res = run_routes(route_ids=ids, dry=True, log=print)
+        print("route_run:", res)
+        return
 
     w32.set_dpi_aware()
     if args.command == "launch":
@@ -428,8 +522,30 @@ def main() -> None:
         else:
             ids = [x.strip() for x in spec.split(",") if x.strip()]
         need = None if args.need is None or int(args.need) < 0 else int(args.need)
-        res = run_routes(g=g, route_ids=ids, dry=args.dry, log=print, need=need)
-        print("route_run:", res)
+        res = run_routes(g=g, route_ids=ids, dry=args.dry, log=print, need=need,
+                         resume=(args.resume.strip() or None),
+                         session_root=(args.session_dir.strip() or None))
+        if args.dry:
+            print("route_run:", res)
+        else:
+            print("route_run:", {k: res.get(k) for k in
+                                 ("ok", "collected", "need", "expected", "elapsed", "error",
+                                  "load_errors") if k in res})
+            for r in res.get("routes", []):
+                print(f"[route] {r.get('id')} status={r.get('status')} ok={r.get('ok')} "
+                      f"collected={r.get('collected')}/{r.get('need')} "
+                      f"error={r.get('error')} reason={r.get('reason')}")
+                print(f"[route] run_id={r.get('run_id')} evidence={r.get('evidence_dir')}")
+                for t in r.get("targets", []) or []:
+                    if not isinstance(t, dict):
+                        continue
+                    print(f"  - {t.get('target_id')}: {t.get('status')} "
+                          f"units={t.get('units_confirmed', 0)} "
+                          f"reason={t.get('reason')} qty_conf={t.get('qty_confidence')} "
+                          f"events={t.get('event_ids')}")
+                for w in r.get("warnings", []) or []:
+                    if str(w).startswith("anchor asset"):
+                        print(f"  warning: {w}")
     elif args.command == "route_record":
         import json
         from sc import routelib

@@ -143,7 +143,7 @@ for pkg in ("rapidocr_onnxruntime",):
 hiddenimports += [
     "tasks.autofight", "tasks.coffee", "tasks.combat", "tasks.combat_oksp",
     "tasks.daily", "tasks.estate", "tasks.gacha", "tasks.game_settings",
-    "tasks.gather", "tasks.gather_route", "tasks.gift", "tasks.gucia",
+    "tasks.gather", "tasks.gather_route", "tasks.gather_v2_engine", "tasks.gift", "tasks.gucia",
     "tasks.hotel", "tasks.hotel_strategy", "tasks.hub", "tasks.rewards", "tasks.runner",
     "tasks.launch", "tasks.launch_task", "tasks.roaming", "tasks.teleport",
     "tasks.stamina_cost", "tasks.todo", "tasks.training", "tasks.vine",
@@ -152,6 +152,7 @@ hiddenimports += [
     "sc.macro", "sc.mapsite", "sc.padnav", "sc.record", "sc.routelib",
     "sc.screens", "sc.shots_cleanup", "sc.stop", "sc.uikit", "sc.vision",
     "sc.w32", "sc.worldmap", "gui.qt_i18n",
+    "sc.route_schema", "sc.pickup_evidence", "sc.route_session", "sc.input_lease",
 ]
 
 a = Analysis(
