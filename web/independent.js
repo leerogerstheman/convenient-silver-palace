@@ -6,7 +6,7 @@
   'use strict';
 
   var SVG_NS = document.querySelector('svg').namespaceURI;
-  var SINGLE_ORDER = ['auto.stamina', 'auto.vine', 'auto.coffee', 'gift', 'reward.estate', 'reward.roaming', 'hotel'];
+  var SINGLE_ORDER = ['auto.stamina', 'auto.vine', 'auto.coffee', 'gift', 'reward.estate', 'hotel'];
   var TOOL_ORDER = ['back_world', 'menu', 'shot', 'ocr', 'record', 'play'];
   var STATUS_KEYS = { ok: '完成', skip: '跳过', warn: '警告', mismatch: '不符', fail: '失败', planned: '计划', pending: '等待', running: '运行中' };
   var STATUS_TONES = { ok: 'ok', skip: 'muted', warn: 'warn', mismatch: 'danger', fail: 'danger', planned: 'muted', pending: 'muted', running: 'running' };

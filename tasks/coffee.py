@@ -352,10 +352,13 @@ def foam_pointer_y(frame):
 
 
 # ------------------------------------------------------------------ 主逻辑
+MAX_COFFEE_RUNS = 10
+
+
 class CoffeeRunner:
     def __init__(self, L, claims: int = 1, log=print, enter: bool = True,
                  exit_world: bool = False, vision: CoffeeVision | None = None,
-                 stage: int | None = None):
+                 stage: int | None = None, runs: int = 1):
         self.L = L
         self.g = L.g
         self.log = log
@@ -364,6 +367,9 @@ class CoffeeRunner:
         self.exit_world = exit_world
         self.vision = vision or CoffeeVision()
         self.stage = int(stage) if stage else None
+        # One run = one complete daily-business session (many orders/cups).
+        # Explicit runs share claims_budget across sessions; 0 is a no-op.
+        self.requested_runs = max(0, min(MAX_COFFEE_RUNS, int(runs)))
         self.served = 0
         self.claimed = 0
         self.won = False
@@ -372,6 +378,7 @@ class CoffeeRunner:
         self.shots = []
         self.cost = None
         self.preview = None
+        self.rounds: list[dict] = []
 
     # ---- 基础
     def _shot(self, name, frame=None):
@@ -1107,15 +1114,39 @@ class CoffeeRunner:
     # ---- 总入口
     def run(self):
         result = {"stop": "done", "won": False, "claimed": 0, "served": 0,
-                  "cost": None, "preview": None, "world": None, "shot": ""}
+                  "cost": None, "preview": None, "world": None, "shot": "",
+                  "requested_runs": self.requested_runs, "completed_runs": 0,
+                  "runs": self.rounds}
         try:
-            self.ensure_ready()
-            self.start_run()
-            t = self.play()
-            self.won, claimed = self.settle(t)
-            result.update(won=self.won, claimed=self.claimed, served=self.served,
-                          cost=self.cost, preview=self.preview)
-            if self.exit_world:
+            for idx in range(self.requested_runs):
+                _stop.check()
+                # Per-round fields feed the round report; totals stay cumulative.
+                self.won = False
+                self.cost = None
+                self.preview = None
+                served_before = self.served
+                claimed_before = self.claimed
+                self.ensure_ready()
+                self.start_run()
+                t = self.play()
+                round_won, _claimed = self.settle(t)
+                self.rounds.append({
+                    "run": idx + 1, "won": bool(round_won),
+                    "served": self.served - served_before,
+                    "claimed": self.claimed - claimed_before,
+                    "cost": self.cost, "preview": self.preview,
+                })
+                result.update(won=bool(round_won), claimed=self.claimed,
+                              served=self.served, cost=self.cost,
+                              preview=self.preview,
+                              completed_runs=len(self.rounds))
+                if not round_won and self.requested_runs > 1:
+                    # A failed business is not retried, and explicit multi-run
+                    # mode does not keep spending rounds after a lost session.
+                    self.stop_reason = "run_failed"
+                    result["stop"] = "run_failed"
+                    break
+            if self.exit_world and self.requested_runs > 0:
                 self._exit_lobby_to_world()
                 end = time.time() + 4.0
                 while time.time() < end and not self.world_after:
@@ -1125,9 +1156,13 @@ class CoffeeRunner:
                 result["world"] = self.world_after
             return result
         except Exception as e:  # noqa: BLE001
-            self.stop_reason = "error"
-            self._shot("coffee_err_final")
-            self.log(f"[咖啡] 出错：{e}")
+            stopped = isinstance(e, _stop.StopRequested)
+            self.stop_reason = "stopped" if stopped else "error"
+            if stopped:
+                self.log("[咖啡] 收到停止请求")
+            else:
+                self._shot("coffee_err_final")
+                self.log(f"[咖啡] 出错：{e}")
             try:
                 pg = self._recover_to_lobby()
                 if pg not in ("lobby", "world") or (self.exit_world and pg == "lobby"):
@@ -1136,9 +1171,13 @@ class CoffeeRunner:
                 self.world_after = page_of(self.L.text()) == "world"
             except Exception as e2:  # noqa: BLE001
                 self.log(f"[咖啡] 清理状态时又出错：{e2}")
-            result.update(stop="error", error=str(e), won=self.won,
+            result.update(stop=("stopped" if stopped else "error"),
                           claimed=self.claimed, served=self.served,
-                          cost=self.cost, preview=self.preview, world=self.world_after)
+                          cost=self.cost, preview=self.preview,
+                          world=self.world_after,
+                          completed_runs=len(self.rounds))
+            if not stopped:
+                result["error"] = str(e)
             return result
         finally:
             if self.shots:
@@ -1146,12 +1185,17 @@ class CoffeeRunner:
 
 
 def run_coffee(L, claims: int = 1, log=print, enter: bool = True,
-               exit_world: bool = False, stage: int | None = None) -> dict:
-    """跑一局咖啡工坊日常营业。claims: 可领奖次数预算（0~10；实测本关 1 次消耗 6 空闲行程）。
+               exit_world: bool = False, stage: int | None = None,
+               runs: int = 1) -> dict:
+    """跑咖啡工坊日常营业。
+
+    claims: 可领奖次数总预算（0~10；实测本关 1 次消耗 6 空闲行程）。
+    runs: 营业局数（0~10，默认 1）。一次营业=一局日常营业，可完成 60+ 单/杯；
+          多次营业共用同一领奖预算，每局结算最多领 1 次。runs=0 不操作游戏。
     stage: 1..7 指定日常营业关卡；None=沿用大厅当前选中的关卡。
     """
     runner = CoffeeRunner(L, claims=claims, log=log, enter=enter, exit_world=exit_world,
-                          stage=stage)
+                          stage=stage, runs=runs)
     res = runner.run()
     log(f"[咖啡] 结果：{res}")
     return res

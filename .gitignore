@@ -47,6 +47,7 @@ __pycache__/
 !/tools/test_gui_layout_offline.py
 !/tools/test_gui_actions_offline.py
 !/tools/test_gui_value_dropdowns_offline.py
+!/tools/test_independent_controls_offline.py
 !/tools/test_gather_offline.py
 !/tools/test_gucia_offline.py
 !/tools/test_worldmap_offline.py

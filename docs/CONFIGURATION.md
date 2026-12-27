@@ -156,6 +156,15 @@ GUI 启动时只读一次配置到 `self.cfg`，之后保存会用内存里的�
 | 红藤秘弈 → `daily.auto_sub.vine`；`daily.vine.claims`、`daily.vine.role` | 出厂 `true`、`claims=1`（0–10）、有效默认角色 `红蔷薇`（出厂原始对象未写 role，界面保存后写入） | 自动打一局，界面提示约 10–15 分钟；会实际出牌、进商店、结算。领奖预算默认 1；界面说明每次领奖消耗结算道具数×5 空闲行程。`claims=0` 只是不领奖，仍会游玩、仍可能用掉游戏内机会，不等于无成本。角色另可取阿芙、劳伦、边沁、尔阁、库拉蒂；替代角色对局策略仍属较新/待实机项目，先别换角色试。 |
 | 咖啡工坊 → `daily.auto_sub.coffee`；`daily.coffee.claims` | 出厂 `true`、`claims=1`（0–10） | 自动做一局营业，界面提示约 3–5 分钟；领奖消耗按结算页显示。`claims=0` 仍会玩一局，只是不领奖。首次不开。 |
 
+**原生独立任务页的次数与领奖预算（顶层 `independent.*`）。** 这一组只影响独立任务页的单项执行，不改写任何 `daily.*` 勾选或每日计划参数；红藤角色、体力计划、送礼偏好、旅馆配置与体力仍沿用每日任务页。
+
+| 键 | 出厂及范围 | 真实执行语义 |
+|---|---|---|
+| `independent.vine.runs` / `independent.vine.claims` | 各 `1`（各 0–10） | `runs` 是本次要打的完整红藤对局数；`claims` 是这些对局合计最多成功领奖次数，实际预算取 `min(claims, runs)`。`runs=0` 不启动、不操作游戏；`claims=0` 仍打满 `runs` 局但只打不领。传给 `run_vine(max_runs=runs, claims=min(...), keep_playing=True)`；领奖预算或空闲行程不足后剩余对局继续打但不再领奖，领奖点击后无法核验立即停止不重试。角色取 `daily.vine.role`。 |
+| `independent.coffee.runs` / `independent.coffee.claims` | 各 `1`（各 0–10） | `runs` 是完整日常营业局数，**1 次 = 一局营业（约 3–5 分钟、可完成 60+ 单/杯），不是 1 杯**；`claims` 是全部营业合计最多成功领奖次数（每局结算最多领 1 次），实际预算取 `min(claims, runs)`。多次营业共用同一预算；`runs=0` 不启动、不操作游戏；`claims=0` 仍营业但不领奖；某局营业失败即停止剩余局、不重试。 |
+
+独立任务页已移除「城中漫游领取」按钮，原生和可选独立任务网页都不会从独立入口调用 `reward.roaming`；每日任务的「奖励领取 → 城中漫游（F2）」保持不变（`daily.reward_sub.roaming`）。
+
 **精力计划的进阶字段。** 正常用界面编辑即可，别直接照 JSON 手拼：
 
 - `daily.stamina_plan.entries` 是按顺序执行的条目数组。每条有 `enabled`、`category`、`kind`、`stage`、`cost`（30 或 60）、`mode`、`runs`（1–8）。`mode` 可为 `"fixed"`（固定次数，按 `runs`）、`"auto"`（按精力自动，`runs` 是上限 1–8，用实际 `cost` 计算）或 `"auto60"`（自动最高：按 60 精力/轮预算取最高轮次，忽略 `runs`，240 精力最多 4 轮；实际领奖仍按 `cost` 扣精力）。默认只有一条固定 1 轮、30、一阶。

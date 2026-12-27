@@ -2831,8 +2831,7 @@ class MainWindow(QMainWindow):
         v.setSpacing(12)
 
         intro_card, il = self._card("独立任务")
-        intro = QLabel("单独运行的采集与单项任务。这里不改变「每日任务」的勾选，但会沿用每日任务页里单项的参数"
-                       "（副本/阶数/次数、红藤与咖啡领奖次数、送礼偏好、旅馆配置）。运行结束后同样核对预期与实际。")
+        intro = QLabel("单独运行的采集与单项任务。这里不改变「每日任务」的勾选；红藤、咖啡的局数/营业次数与领奖预算在本页单独设置并保存，其余参数沿用每日任务页。运行结束后同样核对预期与实际。")
         intro.setObjectName("Body")
         intro.setWordWrap(True)
         il.addWidget(intro)
@@ -2895,39 +2894,97 @@ class MainWindow(QMainWindow):
         v.addWidget(card)
 
         # 单项任务
+        from tasks.runner import VINE_MAX_RUNS, COFFEE_MAX_RUNS, MAX_CLAIMS
         card, lay = self._card("单项执行")
-        grid = FlowLayout(hspacing=8, vspacing=6)
+        quick_row = FlowLayout(hspacing=8, vspacing=6)
         self.btn_standalone_stamina = QPushButton("刷取体力一次")
         self.btn_standalone_stamina.clicked.connect(lambda: self._run_single_item("auto.stamina"))
-        self.btn_standalone_vine = QPushButton("红藤秘弈一局")
-        self.btn_standalone_vine.clicked.connect(lambda: self._run_single_item("auto.vine"))
-        self.btn_standalone_coffee = QPushButton("咖啡工坊一局")
-        self.btn_standalone_coffee.clicked.connect(lambda: self._run_single_item("auto.coffee"))
         self.btn_standalone_gift = QPushButton("送礼一次")
         self.btn_standalone_gift.clicked.connect(lambda: self._run_single_item("gift"))
-        for b in (self.btn_standalone_stamina, self.btn_standalone_vine,
-                  self.btn_standalone_coffee, self.btn_standalone_gift):
-            b.setMinimumHeight(36)
-            grid.addWidget(b)
-        lay.addLayout(grid)
-        grid2 = FlowLayout(hspacing=8, vspacing=6)
         self.btn_standalone_estate = QPushButton("领取地产收益")
         self.btn_standalone_estate.clicked.connect(lambda: self._run_single_item("reward.estate"))
-        self.btn_standalone_roaming = QPushButton("城中漫游领取（F2）")
-        self.btn_standalone_roaming.clicked.connect(lambda: self._run_single_item("reward.roaming"))
         self.btn_standalone_hotel = QPushButton("希尔伯特旅馆一次")
         self.btn_standalone_hotel.clicked.connect(lambda: self._run_single_item("hotel"))
-        for b in (self.btn_standalone_estate, self.btn_standalone_roaming,
-                  self.btn_standalone_hotel):
+        for b in (self.btn_standalone_stamina, self.btn_standalone_gift,
+                  self.btn_standalone_estate, self.btn_standalone_hotel):
             b.setMinimumHeight(36)
-            grid2.addWidget(b)
-        lay.addLayout(grid2)
-        tip = QLabel("单项执行只运行所选的一项（不执行启动游戏/结束等）；参数与每日任务页共用。"
-                     "结果会显示在「每日任务」页的运行状态表中。")
+            quick_row.addWidget(b)
+        lay.addLayout(quick_row)
+
+        # 红藤秘弈：局数与领奖预算（合计成功领奖上限）分开保存并真正传给执行器。
+        vine_row = FlowLayout(hspacing=8, vspacing=6)
+        vine_title = QLabel("红藤秘弈")
+        vine_title.setObjectName("Body")
+        vine_row.addWidget(vine_title)
+        vine_row.addWidget(QLabel("局数"))
+        self.sp_ind_vine_runs = NumericDropdown(0, int(VINE_MAX_RUNS), 1, suffix=" 局")
+        self.sp_ind_vine_runs.setMinimumWidth(72)
+        self.sp_ind_vine_runs.setToolTip("本次要打的完整对局数（0–10）；0=不执行。")
+        vine_row.addWidget(self.sp_ind_vine_runs)
+        vine_row.addWidget(QLabel("领奖预算"))
+        self.sp_ind_vine_claims = NumericDropdown(0, int(MAX_CLAIMS), 1, suffix=" 次")
+        self.sp_ind_vine_claims.setMinimumWidth(72)
+        self.sp_ind_vine_claims.setToolTip("全部对局合计最多成功领奖几次（0=只打不领；实际上限不超过局数）。")
+        vine_row.addWidget(self.sp_ind_vine_claims)
+        self.btn_standalone_vine = QPushButton("▶ 运行红藤秘弈")
+        self.btn_standalone_vine.setMinimumHeight(36)
+        self.btn_standalone_vine.clicked.connect(lambda: self._run_single_item("auto.vine"))
+        vine_row.addWidget(self.btn_standalone_vine)
+        lay.addLayout(vine_row)
+        vine_hint = QLabel("每局约 10–15 分钟；每次领奖消耗结算道具数×5 空闲行程（实测 10/20/25）。"
+                           "0 局=不执行；领奖预算 0=只打不领，预算/行程不足后不再领奖，剩余局不会多耗领奖资源。"
+                           "角色沿用每日任务页当前选择。")
+        vine_hint.setObjectName("Muted")
+        vine_hint.setWordWrap(True)
+        lay.addWidget(vine_hint)
+
+        # 咖啡工坊：营业次数（每局日常营业可出 60+ 单/杯）与合计领奖预算。
+        coffee_row = FlowLayout(hspacing=8, vspacing=6)
+        coffee_title = QLabel("咖啡工坊")
+        coffee_title.setObjectName("Body")
+        coffee_row.addWidget(coffee_title)
+        coffee_row.addWidget(QLabel("营业次数"))
+        self.sp_ind_coffee_runs = NumericDropdown(0, int(COFFEE_MAX_RUNS), 1, suffix=" 次")
+        self.sp_ind_coffee_runs.setMinimumWidth(72)
+        self.sp_ind_coffee_runs.setToolTip("本次要完成的日常营业局数（0–10）；1 次=1 局营业（多单/杯），不是 1 杯。0=不执行。")
+        coffee_row.addWidget(self.sp_ind_coffee_runs)
+        coffee_row.addWidget(QLabel("领奖预算"))
+        self.sp_ind_coffee_claims = NumericDropdown(0, int(MAX_CLAIMS), 1, suffix=" 次")
+        self.sp_ind_coffee_claims.setMinimumWidth(72)
+        self.sp_ind_coffee_claims.setToolTip("全部营业合计最多成功领奖几次（每局结算最多 1 次；0=只营业不领）。")
+        coffee_row.addWidget(self.sp_ind_coffee_claims)
+        self.btn_standalone_coffee = QPushButton("▶ 运行咖啡工坊")
+        self.btn_standalone_coffee.setMinimumHeight(36)
+        self.btn_standalone_coffee.clicked.connect(lambda: self._run_single_item("auto.coffee"))
+        coffee_row.addWidget(self.btn_standalone_coffee)
+        lay.addLayout(coffee_row)
+        coffee_hint = QLabel("每次=一局日常营业（约 3–5 分钟，可完成 60+ 单/杯，不是单杯）。"
+                             "领奖预算为全部营业合计成功领奖次数（每次营业最多领 1 次），消耗按结算页显示；"
+                             "0 次=不执行；预算 0=只营业不领；营业失败即停不重试。")
+        coffee_hint.setObjectName("Muted")
+        coffee_hint.setWordWrap(True)
+        lay.addWidget(coffee_hint)
+
+        tip = QLabel("单项执行只运行所选的一项（不执行启动游戏/结束等）；红藤/咖啡的次数与领奖预算在本页单独设置并保存，其余参数沿用每日任务页。结果会显示在「每日任务」页的运行状态表中。")
         tip.setObjectName("Muted")
         tip.setWordWrap(True)
         lay.addWidget(tip)
         v.addWidget(card)
+
+        # 恢复本页独立保存的次数（不改动 daily.* 配置）。
+        self._ind_loading = True
+        try:
+            from tasks.runner import normalize_independent_cfg
+            ind = normalize_independent_cfg(self.cfg.get("independent") or {})
+            self.sp_ind_vine_runs.setValue(int(ind["vine"]["runs"]))
+            self.sp_ind_vine_claims.setValue(int(ind["vine"]["claims"]))
+            self.sp_ind_coffee_runs.setValue(int(ind["coffee"]["runs"]))
+            self.sp_ind_coffee_claims.setValue(int(ind["coffee"]["claims"]))
+        finally:
+            self._ind_loading = False
+        for sp in (self.sp_ind_vine_runs, self.sp_ind_vine_claims,
+                   self.sp_ind_coffee_runs, self.sp_ind_coffee_claims):
+            sp.valueChanged.connect(self._on_independent_changed)
 
         # 其他工具
         card, lay = self._card("其他工具")
@@ -2961,6 +3018,24 @@ class MainWindow(QMainWindow):
         v.addWidget(card)
         v.addStretch(1)
         return self._scroll_page(inner)
+
+    def _collect_independent_cfg(self) -> dict:
+        from tasks.runner import normalize_independent_cfg
+        return normalize_independent_cfg({
+            "vine": {"runs": int(self.sp_ind_vine_runs.value()),
+                     "claims": int(self.sp_ind_vine_claims.value())},
+            "coffee": {"runs": int(self.sp_ind_coffee_runs.value()),
+                       "claims": int(self.sp_ind_coffee_claims.value())},
+        })
+
+    def _on_independent_changed(self, *_):
+        if getattr(self, "_ind_loading", False):
+            return
+        self.cfg["independent"] = self._collect_independent_cfg()
+        try:
+            config.save(self.cfg)
+        except Exception as e:  # noqa: BLE001
+            self.log(T("保存失败：") + str(e), "warn")
 
     def on_route_toggle(self, route_id: str, on: bool):
         routes = self.cfg.setdefault("routes", {})
@@ -3486,7 +3561,7 @@ class MainWindow(QMainWindow):
                  "btn_training", "btn_g_refresh", "btn_g_json", "btn_g_csv", "btn_g_import",
                  "btn_tp", "btn_standalone_stamina", "btn_standalone_vine",
                  "btn_standalone_coffee", "btn_standalone_gift", "btn_standalone_estate",
-                 "btn_standalone_roaming", "btn_standalone_hotel", "btn_gather_run",
+                 "btn_standalone_hotel", "btn_gather_run",
                  "btn_back_world", "btn_menu", "btn_shot", "btn_ocr", "btn_record_route",
                  "btn_play_route", "btn_launch", "btn_check")
         for name in names:
@@ -3649,9 +3724,21 @@ class MainWindow(QMainWindow):
         self.activateWindow()
 
     def _single_plan(self, item: str) -> dict:
+        """Build a one-item plan from live widgets.
+
+        Only items in ``INDEPENDENT_ITEM_IDS`` are accepted; City Roaming stays a
+        daily-only item and is never dispatched from the Independent page.
+        Scarlet Gambit / Coffee House counts come from this page's controls and
+        are persisted independently from ``daily.*``.
+        """
+        from tasks.runner import INDEPENDENT_ITEM_IDS
         p = copy.deepcopy(self._collect_daily_plan())
         p.update({"launch": False, "auto": False, "gift": False, "reward": False,
                   "hotel": False, "end": False})
+        if item not in INDEPENDENT_ITEM_IDS:
+            p["auto_sub"] = {"stamina": False, "vine": False, "coffee": False}
+            p["reward_sub"] = {"estate": False, "roaming": False}
+            return p
         if item == "launch":
             p["launch"] = True
         elif item == "gift":
@@ -3662,10 +3749,17 @@ class MainWindow(QMainWindow):
             sub = item.split(".", 1)[1]
             p["auto"] = True
             p["auto_sub"] = {k: (k == sub) for k in ("stamina", "vine", "coffee")}
-        elif item.startswith("reward."):
-            sub = item.split(".", 1)[1]
+            ind = self._collect_independent_cfg()
+            if sub == "vine":
+                role = str((p.get("vine") or {}).get("role") or "红蔷薇")
+                p["vine"] = {"runs": int(ind["vine"]["runs"]),
+                             "claims": int(ind["vine"]["claims"]), "role": role}
+            elif sub == "coffee":
+                p["coffee"] = {"runs": int(ind["coffee"]["runs"]),
+                               "claims": int(ind["coffee"]["claims"])}
+        elif item == "reward.estate":
             p["reward"] = True
-            p["reward_sub"] = {k: (k == sub) for k in ("estate", "roaming")}
+            p["reward_sub"] = {"estate": True, "roaming": False}
         return p
 
     def _run_plan_worker(self, plan):
@@ -3740,11 +3834,20 @@ class MainWindow(QMainWindow):
         return runner.run()
 
     def _run_single_item(self, item: str):
+        from tasks.runner import enabled_items, ITEM_TITLES, INDEPENDENT_ITEM_IDS
+        if item not in INDEPENDENT_ITEM_IDS:
+            self.log(T("该任务不属于独立单项（城中漫游只在每日任务的奖励领取中执行）。"), "warn")
+            return
         plan = self._single_plan(item)
-        from tasks.runner import enabled_items, ITEM_TITLES
         if not enabled_items(plan):
             self.log(T("该单项任务没有启用（请到每日任务页勾选对应项目）。"), "warn")
             return
+        if item in ("auto.vine", "auto.coffee"):
+            cfg = plan.get("vine" if item == "auto.vine" else "coffee") or {}
+            if int(cfg.get("runs", 1) or 0) <= 0:
+                label = T("红藤秘弈局数" if item == "auto.vine" else "咖啡工坊营业次数")
+                self.log(T("{label}为 0，未执行，也不会启动或操作游戏。", label=label), "info")
+                return
         self._start_plan(plan, T(ITEM_TITLES.get(item, item)))
 
     def close_game_process(self):

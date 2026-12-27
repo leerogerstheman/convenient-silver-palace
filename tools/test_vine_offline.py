@@ -152,6 +152,24 @@ def check_loop_offline():
     check(live.rechallenge_clicks == 0 and live.cur.startswith("Alt | 功能轮盘Tab"),
           "非连续模式领完即回世界", live.cur)
 
+    # 独立任务显式局数：领奖预算 1 次 + 3 局 → 3 局都打，只领 1 次
+    live = _FakeLoopLive(idle=120, mode="direct")
+    res, v, _ = _run_fake_loop(live, claims=1, max_runs=3, keep_playing=True)
+    check(res["stop"] == "done" and res["claimed"] == 1 and len(v.plays) == 3,
+          "预算 1 次仍完成 3 局", (res["claimed"], len(v.plays)))
+    check(v.claim_calls == 1 and live.rechallenge_clicks == 2 and live.confirm_clicks == 0,
+          "预算用完后不再领奖但继续重新挑战", (v.claim_calls, live.rechallenge_clicks))
+    check(len(res["runs"]) == 3 and [bool(r.get("claim")) for r in res["runs"]] == [True, False, False],
+          "仅首局有领奖记录", res["runs"])
+
+    # 独立任务显式局数：领奖预算 0 + 3 局 → 只打不领，不点任何领奖
+    live = _FakeLoopLive(idle=120, mode="direct")
+    res, v, _ = _run_fake_loop(live, claims=0, max_runs=3, keep_playing=True)
+    check(res["stop"] == "done" and res["claimed"] == 0 and len(v.plays) == 3,
+          "预算 0 仍完成 3 局", (res["claimed"], len(v.plays)))
+    check(v.claim_calls == 0 and live.rechallenge_clicks == 2,
+          "预算 0 完全不尝试领奖", (v.claim_calls, live.rechallenge_clicks))
+
     # 连续模式：点击重新挑战后仍停结算页 → 停止并留影，不空转
     live = _FakeLoopLive(idle=0, mode="stuck")
     res, v, _ = _run_fake_loop(live, claims=0, max_runs=3, keep_playing=True)

@@ -55,6 +55,80 @@ ITEM_GROUP = {
     "end.close_game": "end", "end.close_script": "end",
 }
 
+# 独立单项页可直接运行的项目。城中漫游（reward.roaming）仍保留给每日任务
+# 的「奖励领取」，但不再属于独立单项入口，避免用户在独立任务页误触领奖。
+INDEPENDENT_ITEM_IDS = ("auto.stamina", "auto.vine", "auto.coffee", "gift",
+                        "reward.estate", "hotel")
+
+# 次数上限与现有界面 0..10 的口径一致；后端同样夹紧，不能只靠 QSpinBox。
+VINE_MAX_RUNS = 10
+COFFEE_MAX_RUNS = 10
+MAX_CLAIMS = 10
+
+
+def _clamp_int(value, default: int, lo: int, hi: int) -> int:
+    try:
+        n = int(value)
+    except (TypeError, ValueError):
+        n = int(default)
+    return max(lo, min(hi, n))
+
+
+def normalize_vine_cfg(plan: dict) -> dict:
+    """Normalize daily/independent Scarlet Gambit parameters.
+
+    ``runs`` is optional for backward compatibility.  When absent the old daily
+    semantics stay untouched (``run_vine`` receives only ``claims``).  When
+    present it is an explicit number of matches; ``claims`` is the total
+    successful-claim budget and can never exceed the number of matches.
+    """
+    raw = plan.get("vine") if isinstance(plan, dict) else {}
+    raw = raw if isinstance(raw, dict) else {}
+    raw_claims = raw.get("claims", 1)
+    if raw_claims is None:
+        raw_claims = 0
+    claims = _clamp_int(raw_claims, 1, 0, MAX_CLAIMS)
+    role = str(raw.get("role") or "红蔷薇")
+    has_runs = raw.get("runs") is not None
+    runs = _clamp_int(raw.get("runs"), 1, 0, VINE_MAX_RUNS) if has_runs else None
+    effective = min(claims, runs) if has_runs else claims
+    return {"role": role, "claims": claims, "runs": runs, "has_runs": has_runs,
+            "effective_claims": effective}
+
+
+def normalize_coffee_cfg(plan: dict) -> dict:
+    """Normalize Coffee House parameters.
+
+    One run is one full daily-business session (``CoffeeRunner.run``), which
+    serves many orders/cups and can claim at most once at settlement.  ``runs``
+    is optional for the legacy daily plan (one session); explicit runs are
+    0..COFFEE_MAX_RUNS sessions sharing one total claim budget.
+    """
+    raw = plan.get("coffee") if isinstance(plan, dict) else {}
+    raw = raw if isinstance(raw, dict) else {}
+    raw_claims = raw.get("claims", 1)
+    if raw_claims is None:
+        raw_claims = 0
+    claims = _clamp_int(raw_claims, 1, 0, MAX_CLAIMS)
+    has_runs = raw.get("runs") is not None
+    runs = _clamp_int(raw.get("runs"), 1, 0, COFFEE_MAX_RUNS) if has_runs else None
+    effective = min(claims, runs) if has_runs else claims
+    return {"claims": claims, "runs": runs, "has_runs": has_runs,
+            "effective_claims": effective}
+
+
+def normalize_independent_cfg(raw: dict) -> dict:
+    """Defaults/normalization for the native independent-task controls."""
+    raw = raw if isinstance(raw, dict) else {}
+    vine = normalize_vine_cfg({"vine": raw.get("vine") or {}})
+    coffee = normalize_coffee_cfg({"coffee": raw.get("coffee") or {}})
+    return {
+        "vine": {"runs": vine["runs"] if vine["has_runs"] else 1,
+                 "claims": vine["claims"]},
+        "coffee": {"runs": coffee["runs"] if coffee["has_runs"] else 1,
+                   "claims": coffee["claims"]},
+    }
+
 
 def is_world_text(t: str) -> bool:
     t = t or ""
@@ -147,13 +221,26 @@ def expected_text(item: str, plan: dict) -> str:
     if item == "auto.stamina":
         return stamina_expected(plan)
     if item == "auto.vine":
-        c = plan.get("vine") or {}
-        n = int(c.get("claims", 1) or 0)
-        role = str(c.get("role") or "红蔷薇")
+        v = normalize_vine_cfg(plan)
+        role = v["role"]
+        if v["has_runs"]:
+            n, m = int(v["runs"]), int(v["effective_claims"])
+            if n <= 0:
+                return "红藤秘弈 0 局：不执行，不启动或操作游戏"
+            return (f"大厅切换为 {role}，完成 {n} 局红藤秘弈；"
+                    f"最多成功领奖 {m} 次（领奖预算 {v['claims']} 次）")
+        n = v["claims"]
         return (f"大厅切换为 {role} 并完成 1 局红藤秘弈"
                 + (f"并领奖 {n} 次" if n else "（不领奖）"))
     if item == "auto.coffee":
-        n = int((plan.get("coffee") or {}).get("claims", 1) or 0)
+        c = normalize_coffee_cfg(plan)
+        if c["has_runs"]:
+            n, m = int(c["runs"]), int(c["effective_claims"])
+            if n <= 0:
+                return "咖啡工坊 0 次营业：不执行，不启动或操作游戏"
+            return (f"完成 {n} 次咖啡工坊营业（每次为一局营业，可完成多单/杯）；"
+                    f"最多成功领奖 {m} 次（领奖预算 {c['claims']} 次）")
+        n = c["claims"]
         return f"完成 1 局咖啡工坊" + (f"并领奖 {n} 次" if n else "（不领奖）")
     if item == "gift":
         return "送出 1 份礼物；角色今日可接受次数应减少"
@@ -511,66 +598,130 @@ class DailyRunner:
     def _run_vine(self):
         from sc.live import Live
         from tasks.vine import run_vine
-        g = self._get_game()
-        c = self.plan.get("vine") or {}
-        claims = int(c.get("claims", 1) or 0)
-        role = str(c.get("role") or "红蔷薇")
+        v = normalize_vine_cfg(self.plan)
+        claims = int(v["claims"])
+        role = v["role"]
+        explicit = bool(v["has_runs"])
+        runs_req = int(v["runs"]) if explicit else None
+        effective = int(v["effective_claims"])
         if self.dry:
-            self._result("auto.vine", "planned", "干跑：未进入红藤秘弈")
+            if explicit:
+                self._result("auto.vine", "planned",
+                             f"干跑：未进入红藤秘弈（计划 {runs_req} 局，领奖预算 {effective} 次）")
+            else:
+                self._result("auto.vine", "planned", "干跑：未进入红藤秘弈")
             return
+        if explicit and runs_req <= 0:
+            self._result("auto.vine", "skip", "计划 0 局，未执行（未启动/操作游戏）")
+            return
+        g = self._get_game()
         if not g:
             self._result("auto.vine", "fail", "没有游戏窗口")
             return
         self._ensure_world(g)
         t0 = time.time()
         try:
-            res = run_vine(Live(game=g), log=self.log, claims=claims,
-                           role=role, enter=True, exit_world=True)
+            if explicit:
+                # Explicit rounds: keep the claim budget separate and allow the
+                # remaining matches to continue without claiming once the budget
+                # (or idle travel) is exhausted.  Still never retries a failed
+                # or unverified claim inside run_vine.
+                res = run_vine(Live(game=g), log=self.log, claims=effective,
+                               role=role, enter=True, exit_world=True,
+                               max_runs=runs_req, keep_playing=True)
+            else:
+                # Legacy daily plan (no runs key): identical call to v1.2.0.
+                res = run_vine(Live(game=g), log=self.log, claims=claims,
+                               role=role, enter=True, exit_world=True)
         except Exception as e:  # noqa: BLE001
             self._result("auto.vine", "fail", f"红藤秘弈异常：{e}")
             return
         got = int(res.get("claimed", 0) or 0)
         world = bool(res.get("world"))
         stop = res.get("stop")
-        actual = (f"角色={role}，stop={stop}，完成 {len(res.get('runs', []))} 局，领奖 {got}"
-                  f"/{claims} 次，回世界={world}，用时 {time.time() - t0:.0f}s")
-        if stop == "done" and got >= claims and world:
+        rounds_done = len(res.get("runs") or [])
+        if explicit:
+            actual = (f"角色={role}，stop={stop}，完成 {rounds_done}/{runs_req} 局，"
+                      f"领奖 {got}/{effective} 次（预算 {claims} 次），回世界={world}，"
+                      f"用时 {time.time() - t0:.0f}s")
+            ok = (stop == "done" and rounds_done >= runs_req
+                  and got >= effective and world)
+            detail = "预期：" + expected_text("auto.vine", self.plan)
+        else:
+            actual = (f"角色={role}，stop={stop}，完成 {rounds_done} 局，领奖 {got}"
+                      f"/{claims} 次，回世界={world}，用时 {time.time() - t0:.0f}s")
+            ok = stop == "done" and got >= claims and world
+            detail = "预期完成 1 局并领奖、回到世界"
+        if ok:
             self._result("auto.vine", "ok", actual)
         else:
-            self._result("auto.vine", "mismatch" if stop == "done" else "fail", actual,
-                         "预期完成 1 局并领奖、回到世界")
+            self._result("auto.vine", "mismatch" if stop == "done" else "fail",
+                         actual, detail)
 
     def _run_coffee(self):
         from sc.live import Live
         from tasks.coffee import run_coffee
-        g = self._get_game()
-        c = self.plan.get("coffee") or {}
-        claims = int(c.get("claims", 1) or 0)
+        c = normalize_coffee_cfg(self.plan)
+        claims = int(c["claims"])
+        explicit = bool(c["has_runs"])
+        runs_req = int(c["runs"]) if explicit else None
+        effective = int(c["effective_claims"])
         if self.dry:
-            self._result("auto.coffee", "planned", "干跑：未进入咖啡工坊")
+            if explicit:
+                self._result("auto.coffee", "planned",
+                             f"干跑：未进入咖啡工坊（计划 {runs_req} 次营业，领奖预算 {effective} 次）")
+            else:
+                self._result("auto.coffee", "planned", "干跑：未进入咖啡工坊")
             return
+        if explicit and runs_req <= 0:
+            self._result("auto.coffee", "skip", "计划 0 次营业，未执行（未启动/操作游戏）")
+            return
+        g = self._get_game()
         if not g:
             self._result("auto.coffee", "fail", "没有游戏窗口")
             return
         self._ensure_world(g)
         t0 = time.time()
         try:
-            res = run_coffee(Live(game=g), claims=claims, log=self.log,
-                             enter=True, exit_world=True)
+            if explicit:
+                res = run_coffee(Live(game=g), claims=effective, log=self.log,
+                                 enter=True, exit_world=True, runs=runs_req)
+            else:
+                # Legacy daily plan (no runs key): identical call to v1.2.0.
+                res = run_coffee(Live(game=g), claims=claims, log=self.log,
+                                 enter=True, exit_world=True)
         except Exception as e:  # noqa: BLE001
             self._result("auto.coffee", "fail", f"咖啡工坊异常：{e}")
             return
         got = int(res.get("claimed", 0) or 0)
         world = bool(res.get("world"))
         stop = res.get("stop")
-        actual = (f"stop={stop}，出杯 {res.get('served', 0)}，领奖 {got}/{claims}，"
-                  f"消耗 {res.get('cost')}，奖励 {res.get('preview')}，回世界={world}，"
-                  f"用时 {time.time() - t0:.0f}s")
-        if stop == "done" and got >= claims and world:
+        if explicit:
+            rounds = res.get("runs")
+            rounds = rounds if isinstance(rounds, list) else []
+            done = len(rounds)
+            served = int(res.get("served", 0) or 0)
+            won_all = done >= runs_req and all(bool(r.get("won")) for r in rounds)
+            cost_bits = [str(r.get("cost")) for r in rounds
+                         if isinstance(r, dict) and r.get("cost") is not None]
+            actual = (f"stop={stop}，完成 {done}/{runs_req} 次营业，出杯 {served}，"
+                      f"领奖 {got}/{effective} 次（预算 {claims} 次），"
+                      f"消耗 {','.join(cost_bits) or '-'}，回世界={world}，"
+                      f"用时 {time.time() - t0:.0f}s")
+            ok = (stop == "done" and done >= runs_req and won_all
+                  and got >= effective and world)
+            detail = "预期：" + expected_text("auto.coffee", self.plan)
+        else:
+            actual = (f"stop={stop}，出杯 {res.get('served', 0)}，领奖 {got}/{claims}，"
+                      f"消耗 {res.get('cost')}，奖励 {res.get('preview')}，回世界={world}，"
+                      f"用时 {time.time() - t0:.0f}s")
+            ok = stop == "done" and got >= claims and world
+            detail = "预期完成营业并领奖、回到世界"
+        if ok:
             self._result("auto.coffee", "ok", actual)
         else:
-            self._result("auto.coffee", "mismatch" if stop == "done" else "fail", actual,
-                         "预期完成营业并领奖、回到世界")
+            self._result("auto.coffee", "mismatch" if stop == "done" else "fail",
+                         actual, detail)
 
     def _run_gift(self):
         from tasks.gift import give_gift_once

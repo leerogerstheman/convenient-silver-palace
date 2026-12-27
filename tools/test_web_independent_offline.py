@@ -147,9 +147,10 @@ def test_snapshot_surface_and_defaults():
     snap = b.get_snapshot()
     assert snap["ok"] is True and snap["phase"] == "idle" and snap["job"] is None
     assert set(snap["actions"]) == set(ACTIONS), snap["actions"].keys()
-    assert len(ACTIONS) == 15
+    assert len(ACTIONS) == 14
     assert set(SINGLE_IDS) == {"auto.stamina", "auto.vine", "auto.coffee", "gift",
-                               "reward.estate", "reward.roaming", "hotel"}
+                               "reward.estate", "hotel"}
+    assert "reward.roaming" not in ACTIONS
     assert set(TOOL_IDS) == {"back_world", "menu", "shot", "ocr", "record", "play"}
     # 1 recorded route (unselected) + 1 draft; the draft's stale selected flag is neutralised.
     assert [r["id"] for r in snap["routes"]] == ["mistletoe_bridgehead", "draft_roof"]
@@ -163,7 +164,7 @@ def test_snapshot_surface_and_defaults():
     assert snap["actions"]["teleport"]["enabled"] is True and snap["actions"]["teleport"]["confirm"] is True
     assert snap["actions"]["play"]["caption"].endswith("需确认")
     assert snap["actions"]["auto.vine"]["caption"] == "红蔷薇 · 领奖 1 次"  # live preview caption
-    assert snap["actions"]["auto.coffee"]["caption"] == "完成 1 局咖啡工坊并按设置领奖"  # fallback caption
+    assert snap["actions"]["auto.coffee"]["caption"] == "按独立任务页保存的营业次数与领奖预算执行"  # fallback caption
     assert snap["context"]["recording"] == {"available": True, "name": "route_demo.json", "events": 42}
     assert snap["context"]["admin"] is True and snap["context"]["busy_other"] is False
     assert snap["gate_notice"] == ""
@@ -205,7 +206,7 @@ def test_i18n_labels_and_english_snapshot():
         assert "路径点" in snap["routes"][0]["summary"]
         assert snap["actions"]["gather"]["label"] == "Run selected routes"
         assert snap["actions"]["auto.vine"]["caption"] == "红蔷薇 · 领奖 1 次"  # comes from Daily plan, backend-owned
-        assert snap["actions"]["auto.coffee"]["caption"] == "Runs one Coffee House session and claims as configured"
+        assert snap["actions"]["auto.coffee"]["caption"] == "Uses the business-session count and claim budget saved on the Independent Tasks page"
         assert snap["labels"]["已取消"] == "Cancelled"
         assert "Daily Tasks" in snap["labels"]["「每日任务」或其他任务正在运行，独立任务已暂时锁定；请等待其完成或按 F8 停止。"]
         # Errors / confirmations are localised too.

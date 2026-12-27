@@ -407,7 +407,7 @@ def test_boot_idle_render_and_a11y():
         assert page.evaluate("typeof window.__fakeRaw.deleteLater") == "undefined", "deleteLater was not removed by facade"
         assert page.title() == "独立任务 · Silver Palace"
         assert page.locator(".route-row").count() == 1
-        assert page.locator(".single-tile").count() == 7
+        assert page.locator(".single-tile").count() == 6
         assert page.locator(".tool-btn").count() == 6
         assert page.locator(".route-input").is_checked()
         assert page.locator("#btnGather").is_enabled()
@@ -418,22 +418,22 @@ def test_boot_idle_render_and_a11y():
         assert page.inner_text("#envGameValue") == "已连接"
         assert "等待选择任务" in page.inner_text("#consoleBody")
         console = page.inner_text("#consoleBody")
-        assert "1 / 1" in console.replace("\n", " ") and "7" in console
+        assert "1 / 1" in console.replace("\n", " ") and "6" in console
         assert page.inner_text("#routeMeta") == "1 条预设"
-        assert page.inner_text("#singleMeta") == "7 项"
+        assert page.inner_text("#singleMeta") == "6 项"
         assert page.inner_text("#gatherHint") == "", "ready route state relies on the checked preset + button, no editorial hint"
         # Round-2 copy reduction: decorative/duplicated prose is gone, the single operational caveat stays.
         assert page.locator(".subtitle").count() == 0 and page.locator(".research").count() == 0
         assert page.locator(".console-foot").count() == 0 and page.locator(".tools-sub").count() == 0
         assert page.locator(".notes, #notes-title").count() == 0 and "NOTES" not in page.inner_text("body") and "运行约定" not in page.inner_text("body")
         assert page.locator(".routes-panel .section-sub").count() == 0
-        assert page.locator(".single-panel .section-sub").inner_text() == "不启动游戏、不收尾，共用每日任务参数。"
+        assert page.locator(".single-panel .section-sub").inner_text() == "不启动游戏、不收尾；红藤/咖啡次数在本页对应设置，其余沿用每日任务页参数。"
         assert "本地优先" not in page.inner_text("body") and "只保存在这台电脑" not in page.inner_text("body")
         idle_body = page.inner_text("#consoleBody")
         assert "等待选择任务" in idle_body and "在上方选择路线或单项" not in idle_body
         assert page.locator(".idle-desc").count() == 0, "normal idle console shows only its title + facts"
         tile = page.locator('.single-tile[data-action="auto.vine"]')
-        assert "红藤秘弈一局" in tile.inner_text() and "大厅切换为 红蔷薇" in tile.inner_text()
+        assert "运行红藤秘弈" in tile.inner_text() and "大厅切换为 红蔷薇" in tile.inner_text()
         # Layout: fits 1440×900 without page scroll or horizontal overflow.
         rep = overflow_report(page)
         assert not rep["horizontalOverflow"] and not rep["offenders"], rep
@@ -984,7 +984,7 @@ def test_english_locale_switch_and_overflow():
         assert page.get_attribute("#pinInput", "placeholder") == "Place name (empty = largest anchor)"
         assert page.get_attribute("#pinInput", "title") is None, "input tooltip no longer repeats the sr-only safety help"
         assert page.locator("#pinHelp").inner_text().startswith("Only pins visible")
-        assert page.locator(".single-panel .section-sub").inner_text() == "No game launch or cleanup; shares Daily Tasks settings."
+        assert page.locator(".single-panel .section-sub").inner_text() == "No game launch or cleanup; Scarlet Gambit/Coffee House counts use the settings saved on the native Independent page, other parameters follow Daily Tasks."
         assert page.locator(".subtitle, .research, .console-foot, .tools-sub, .routes-panel .section-sub, .idle-desc").count() == 0
         by_role = page.locator(".run-title").inner_text()
         assert by_role == "Waiting for a task"

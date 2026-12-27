@@ -47,16 +47,14 @@ ACTIONS: dict[str, dict] = {
                "caption": "", "icon": "route", "admin": True, "confirm": False},
     "auto.stamina": {"group": "single", "label": "刷取体力一次", "title": "刷取体力",
                      "caption": "执行整份多副本精力计划", "icon": "bolt", "admin": True, "confirm": False},
-    "auto.vine": {"group": "single", "label": "红藤秘弈一局", "title": "红藤秘弈",
-                  "caption": "完成 1 局红藤秘弈并按设置领奖", "icon": "leaf", "admin": True, "confirm": False},
-    "auto.coffee": {"group": "single", "label": "咖啡工坊一局", "title": "咖啡工坊",
-                    "caption": "完成 1 局咖啡工坊并按设置领奖", "icon": "coffee", "admin": True, "confirm": False},
+    "auto.vine": {"group": "single", "label": "运行红藤秘弈", "title": "红藤秘弈",
+                  "caption": "按独立任务页保存的局数与领奖预算执行", "icon": "leaf", "admin": True, "confirm": False},
+    "auto.coffee": {"group": "single", "label": "运行咖啡工坊", "title": "咖啡工坊",
+                    "caption": "按独立任务页保存的营业次数与领奖预算执行", "icon": "coffee", "admin": True, "confirm": False},
     "gift": {"group": "single", "label": "送礼一次", "title": "送礼",
              "caption": "按送礼偏好送出 1 份礼物", "icon": "gift", "admin": True, "confirm": False},
     "reward.estate": {"group": "single", "label": "领取地产收益", "title": "地产收益",
                       "caption": "领取地产定时收益", "icon": "estate", "admin": True, "confirm": False},
-    "reward.roaming": {"group": "single", "label": "城中漫游领取（F2）", "title": "城中漫游（F2）",
-                       "caption": "领取已完成任务与活跃档位礼包", "icon": "roam", "admin": True, "confirm": False},
     "hotel": {"group": "single", "label": "希尔伯特旅馆一次", "title": "希尔伯特旅馆",
               "caption": "按每日任务页的旅馆配置执行", "icon": "hotel", "admin": True, "confirm": False},
     "back_world": {"group": "tool", "label": "回世界", "title": "回世界",
@@ -130,6 +128,10 @@ EN_EXTRA = {
     "参数预览取自每日任务页当前设置；结果会同步到「每日任务」页的运行状态表。":
         "Previews use the current Daily Tasks settings; results also sync to the Daily Tasks status table.",
     "按每日任务页当前的多副本精力计划执行一次。": "Runs the current multi-dungeon stamina plan once.",
+    "运行红藤秘弈": "Run Scarlet Gambit",
+    "运行咖啡工坊": "Run Coffee House",
+    "按独立任务页保存的局数与领奖预算执行": "Uses the rounds and claim budget saved on the Independent Tasks page",
+    "按独立任务页保存的营业次数与领奖预算执行": "Uses the business-session count and claim budget saved on the Independent Tasks page",
     "完成 1 局红藤秘弈并按设置领奖": "Plays one Scarlet Gambit match and claims as configured",
     "完成 1 局咖啡工坊并按设置领奖": "Runs one Coffee House session and claims as configured",
     "按送礼偏好送出 1 份礼物": "Sends one gift using the gift preference",
@@ -191,8 +193,8 @@ EN_EXTRA = {
     # --- notes
     "运行约定": "Operating notes",
     "参数共用": "Shared parameters",
-    "单项执行与每日任务共用同一份参数；修改红藤角色、旅馆次数等设置后，请回到每日任务页确认编排。":
-        "Single tasks share parameters with Daily Tasks. After changing the Scarlet Gambit role or hotel counts, re-check the plan on Daily Tasks.",
+    "红藤/咖啡的次数与领奖预算在原生独立任务页单独保存；其余单项参数与每日任务共用。":
+        "Scarlet Gambit/Coffee House rounds and claim budgets are saved on the native Independent Tasks page; other single-task parameters are shared with Daily Tasks.",
     "先进入可操作画面": "Start from a playable scene",
     "采集路线与单项工具依赖游戏画面识别，请确保游戏已登录并停留在可操作的世界场景。":
         "Routes and tools rely on screen recognition. Make sure the game is logged in and standing in a playable world scene.",
@@ -315,13 +317,12 @@ UI_LABELS = tuple(dict.fromkeys([
     
     # single
     "单项执行", "{n} 项",
-    "不启动游戏、不收尾，共用每日任务参数。",
-    
-    
-    "刷取体力一次", "红藤秘弈一局", "咖啡工坊一局", "送礼一次", "领取地产收益",
-    "城中漫游领取（F2）", "希尔伯特旅馆一次",
-    "执行整份多副本精力计划", "完成 1 局红藤秘弈并按设置领奖", "完成 1 局咖啡工坊并按设置领奖",
-    "按送礼偏好送出 1 份礼物", "领取地产定时收益", "领取已完成任务与活跃档位礼包",
+    "不启动游戏、不收尾；红藤/咖啡次数在本页对应设置，其余沿用每日任务页参数。",
+    "刷取体力一次", "运行红藤秘弈", "运行咖啡工坊", "送礼一次", "领取地产收益",
+    "希尔伯特旅馆一次",
+    "执行整份多副本精力计划", "按独立任务页保存的局数与领奖预算执行",
+    "按独立任务页保存的营业次数与领奖预算执行",
+    "按送礼偏好送出 1 份礼物", "领取地产定时收益",
     "按每日任务页的旅馆配置执行",
     # console
     "运行台", "待命", "等待选择任务", 
@@ -1127,6 +1128,6 @@ EN_EXTRA.update({
 })
 
 EN_EXTRA.update({
-    "不启动游戏、不收尾，共用每日任务参数。": "No game launch or cleanup; shares Daily Tasks settings.",
+    "不启动游戏、不收尾；红藤/咖啡次数在本页对应设置，其余沿用每日任务页参数。": "No game launch or cleanup; Scarlet Gambit/Coffee House counts use the settings saved on the native Independent page, other parameters follow Daily Tasks.",
 })
 UI_LABELS = UI_LABELS + ("地点名（留空 = 最大锚点）",)

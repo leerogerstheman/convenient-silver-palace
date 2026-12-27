@@ -70,6 +70,14 @@ DEFAULTS = {
            "language": "auto", **BACKDROP_DEFAULTS,
            # Daylight / Moonlit Salon web appearance: "dark" (default) or "light".
            "theme": "dark"},
+    # Native Independent page controls.  These do NOT alter daily.* checkboxes:
+    # vine: runs = rounds to play, claims = total successful-claim budget.
+    # coffee: runs = full business sessions, claims = total successful-claim budget.
+    # Both counts are clamped again by tasks.runner (0..10; effective claims<=runs).
+    "independent": {
+        "vine": {"runs": 1, "claims": 1},
+        "coffee": {"runs": 1, "claims": 1},
+    },
     # Gathering-route presets selected in the Independent page: {route_id: bool}.
     "routes": {},
     "safety": {"dry": False},

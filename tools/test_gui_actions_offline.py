@@ -370,11 +370,18 @@ def test_independent_gather_and_tools():
         assert "#eb5757" in w.status.styleSheet().lower()
     # Required tool buttons and entry points.
     btns = _buttons(w.stack.widget(3))
-    for name in ("▶  运行选中采集路线", "刷取体力一次", "红藤秘弈一局", "咖啡工坊一局",
-                 "送礼一次", "领取地产收益", "城中漫游领取（F2）", "希尔伯特旅馆一次",
+    for name in ("▶  运行选中采集路线", "刷取体力一次", "▶ 运行红藤秘弈", "▶ 运行咖啡工坊",
+                 "送礼一次", "领取地产收益", "希尔伯特旅馆一次",
                  "回世界", "回主菜单", "截图", "OCR 识别", "录制路线", "回放路线",
                  "传送到图钉"):
         assert name in btns, (name, sorted(btns))
+    # Independent page no longer offers City Roaming (daily Rewards still does).
+    assert "城中漫游领取（F2）" not in btns, sorted(btns)
+    assert not hasattr(w, "btn_standalone_roaming")
+    assert w.ck_roaming is not None and w._single_plan("reward.estate")["reward_sub"]["roaming"] is False
+    for name in ("sp_ind_vine_runs", "sp_ind_vine_claims", "sp_ind_coffee_runs",
+                 "sp_ind_coffee_claims"):
+        assert hasattr(w, name), name
     assert hasattr(w, "ed_tp") and hasattr(w, "btn_tp")
     w.close()
     print("PASS independent gather verification and tool buttons")
