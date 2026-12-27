@@ -255,12 +255,12 @@ def _normalize_step(st: Any, policy: dict, item_id: str, errs: list[str],
         if not allow_pickup:
             errs.append(f"{label} pickup 仅允许用于 expected_units>0 的采集 target")
         method = st.get("method", "interact")
-        if method not in ("interact", "hold_left", "proximity"):
-            errs.append(f"{label}.method 不支持: {method!r}（允许 interact, hold_left, proximity）")
+        if method not in ("interact", "hold_left", "grab_left", "proximity"):
+            errs.append(f"{label}.method 不支持: {method!r}（允许 interact, hold_left, grab_left, proximity）")
         out["method"] = method
         if method == "hold_left" and not seen_anchor_look:
             errs.append(f"{label} hold_left 之前必须在同一 target 内有一个带 anchor 的 look")
-        att_default = (policy.get("pickup_attempts", 2) if method == "interact"
+        att_default = (policy.get("pickup_attempts", 2) if method in ("interact", "grab_left")
                        else policy.get("hold_attempts", 1) if method == "hold_left" else 1)
         att = st.get("attempts", att_default)
         if method == "hold_left":
@@ -289,6 +289,17 @@ def _normalize_step(st: Any, policy: dict, item_id: str, errs: list[str],
             if not _is_int(hm) or not 50 <= int(hm) <= 10000:
                 errs.append(f"{label}.hold_ms 应为 [50,10000] 整数")
                 hm = 4000
+            out["hold_ms"] = int(hm)
+        elif method == "grab_left":
+            # Left-button "抓取" (the HUD's primary grab control).  Unlike the
+            # easier-to-overfit hold_left, a normal local grab needs no image
+            # anchor.  The duration is configurable because the live game may
+            # want a short click or a longer hold; success still requires a
+            # new strict item×N gain toast.
+            hm = st.get("hold_ms", 120)
+            if not _is_int(hm) or not 50 <= int(hm) <= 10000:
+                errs.append(f"{label}.hold_ms 应为 [50,10000] 整数")
+                hm = 120
             out["hold_ms"] = int(hm)
         elif "hold_ms" in st:
             warns.append(f"{label}.hold_ms 对 {method} 无意义，已忽略")

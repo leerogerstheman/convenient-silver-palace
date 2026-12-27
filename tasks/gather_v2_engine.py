@@ -675,13 +675,18 @@ class RouteEngine:
                 continue
             fx, fy = conv[key](vx / speed, vy / speed)
             self._w_dir = (float(fx), float(fy))
+            # The one-second calibration already measures the walking speed.
+            # Starting at the old 10 u/s default made the first pulses too
+            # short and let the EMA decay from an under-estimated speed.
+            self._speed = float(speed)
             self._event("heading_initial", method=key, vector=[self._w_dir[0], self._w_dir[1]],
                         from_xy=[before["x"], before["y"]], to_xy=[after["x"], after["y"]],
                         speed=round(speed, 2))
             return
         raise HardAbort("facing_uncalibrated", "W/S/A/D 1s calibration gave no 3–25 unit displacement")
 
-    def _update_heading(self, desired, actual, moved: float, duration_s: float) -> None:
+    def _update_heading(self, desired, actual, moved: float, duration_s: float,
+                        *, planned_distance: float | None = None) -> None:
         if self._w_dir is None or moved < 2.0 or duration_s <= 0:
             return
         dn, an = _norm(desired), _norm(actual)
@@ -698,7 +703,18 @@ class RouteEngine:
         self._w_dir = _unit(_rotate(self._w_dir, ang))
         self._event("heading_update", angle_deg=round(math.degrees(ang), 2),
                     vector=[round(self._w_dir[0], 4), round(self._w_dir[1], 4)])
-        measured_speed = moved / duration_s
+        # A pulse may hold two directions sequentially (e.g. W then D).
+        # ``moved / sum(hold)`` is then a net-displacement/sum-of-leg-times
+        # ratio, not speed: it shrinks every pulse and makes the controller
+        # take progressively shorter steps until it rubs against a wall.
+        # Compare actual net motion to the distance the plan predicted at the
+        # current speed instead.  If they agree, speed stays where the
+        # one-second calibration put it; if terrain slows/speeds movement,
+        # adapt proportionally and clamp to the physically observed range.
+        if planned_distance is not None and float(planned_distance) > 0.25:
+            measured_speed = self._speed * moved / float(planned_distance)
+        else:
+            measured_speed = moved / duration_s
         if 2.0 <= measured_speed <= 30.0:
             self._speed = 0.6 * self._speed + 0.4 * measured_speed
 
@@ -719,15 +735,22 @@ class RouteEngine:
         a *= scale
         b *= scale
         keys = []
-        if abs(a) >= 0.06:
+        # Do not drop a small lateral correction.  At a long straight path
+        # near-parallel to the heading, a few degrees of error per pulse
+        # integrate into hugging one side of the street.  On 2026-12-28 the
+        # live route reached (1949,3613) this way and the dropped 25-30 ms
+        # strafe input let it walk into a wall.  Real held-key resolution is
+        # milliseconds, so keep even small corrections above 18 ms.
+        min_steer_s = 0.018
+        if abs(a) >= min_steer_s:
             keys.append(("w" if a >= 0 else "s", abs(a) * 1000.0))
-        if abs(b) >= 0.06:
+        if abs(b) >= min_steer_s:
             keys.append(("a" if b >= 0 else "d", abs(b) * 1000.0))
         if not keys:
             return {"keys": [], "planned_distance": 0.0, "w_key": "w", "a_key": "a",
                     "w_sec": 0.0, "a_sec": 0.0}
-        aw = a if abs(a) >= 0.06 else 0.0
-        bw = b if abs(b) >= 0.06 else 0.0
+        aw = a if abs(a) >= min_steer_s else 0.0
+        bw = b if abs(b) >= min_steer_s else 0.0
         planned_vec = ((fx * aw + lx * bw) * speed, (fy * aw + ly * bw) * speed)
         return {"keys": keys, "planned_distance": math.hypot(*planned_vec),
                 "planned_vec": planned_vec, "w_key": "w" if aw >= 0 else "s",
@@ -828,8 +851,15 @@ class RouteEngine:
             self._last_est = est2
             moved = math.hypot(est2["x"] - est["x"], est2["y"] - est["y"])
             expected = float(plan.get("planned_distance") or 0.0)
-            self._update_heading((dx, dy), (est2["x"] - est["x"], est2["y"] - est["y"]),
-                                 moved, total_hold / 1000.0)
+            # Compare what the issued keys were predicted to produce (at the
+            # current heading estimate) with what they actually produced.  The
+            # remaining vector to the waypoint is a control target, not a
+            # measurement of W/A/S/D geometry: using it here feeds steering
+            # residual back into heading and makes diagonal pulses drift.
+            planned_vec = plan.get("planned_vec") or (dx, dy)
+            self._update_heading(planned_vec, (est2["x"] - est["x"], est2["y"] - est["y"]),
+                                 moved, total_hold / 1000.0,
+                                 planned_distance=plan.get("planned_distance"))
             hint = (est2["x"], est2["y"])
             ndist = math.hypot(tx - est2["x"], ty - est2["y"])
             self._event("move_pulse", target_index=target_index, step_index=step_index,
@@ -1065,6 +1095,14 @@ class RouteEngine:
             if method == "interact":
                 t_input0 = self._now()
                 self.owned.tap("f", 60.0)
+            elif method == "grab_left":
+                # HUD names left mouse "抓取".  A normal grab/click needs no
+                # image anchor: aim is judged by the game, never by us.  We
+                # record the input and accept only a new strict item×N toast;
+                # a hit on scenery/water-platform with no plant gain stays
+                # no_gain.  The button is always released by OwnedInput.
+                t_input0 = self._now()
+                self.owned.mouse_hold("left", float(step.get("hold_ms", 120)))
             else:
                 # Re-check the aim token immediately before mouse down.
                 if not self._aim_token:

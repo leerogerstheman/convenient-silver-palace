@@ -819,6 +819,35 @@ class EngineTests(Base):
         self.assertEqual(res2["collected"], 0)
         self.assertEqual(self.io.down_counts, {})
 
+    def test_grab_left_uses_only_mouse_and_requires_strict_gain(self):
+        # 2026-12-28 live finding: a vivid cyan-white bud is actually visible
+        # in the Boutique flowerbed, but walking to its 2-D node alone did
+        # not collect it.  HUD names the left mouse button "抓取"; grab_left
+        # must not send F, always release, and only a new item×N toast counts.
+        t = pickup_target("G1", at=None, method="grab_left", attempts=1, wait_ms=1200)
+        t["steps"][-1]["hold_ms"] = 180
+        self.hook_hold(delay=250, duration=1000, text="金枝槲寄生 x1")
+        res, _ = self.run_engine(make_route([t]), initial_heading=(1.0, 0.0))
+        self.assertEqual(res["status"], "completed", (res["status"], res["error"], res["reason"]))
+        tr = res["targets"][0]
+        self.assertEqual((tr["status"], tr["trigger"], tr["units_confirmed"]),
+                         ("picked", "grab_left", 1))
+        self.assertEqual(self.io.down_counts.get("left"), 1)
+        self.assertEqual(self.io.down_counts.get("f", 0), 0)
+        self.assertFalse(self.io.buttons_down)
+        self.assertFalse(self.io.keys_down)
+
+        # Same input with no gain is an honest no_gain (never inferred from a
+        # visible plant or from merely pressing the button).
+        self.io = FakeIO(); self.loc = FakeLocator(self.io)
+        res2, _ = self.run_engine(make_route([t]), initial_heading=(1.0, 0.0))
+        self.assertEqual(res2["status"], "partial")
+        self.assertEqual(res2["targets"][0]["status"], "no_gain")
+        self.assertEqual(res2["collected"], 0)
+        self.assertEqual(self.io.down_counts.get("left"), 1)
+        self.assertEqual(self.io.down_counts.get("f", 0), 0)
+        self.assertFalse(self.io.buttons_down)
+
     def test_passive_gain_during_wait_and_look(self):
         # wait step: gain appears while waiting, before the proximity action.
         self.io.schedule_toast(250, 900, "金枝槲寄生 x1")
@@ -847,6 +876,37 @@ class EngineTests(Base):
         self.assertEqual(self.io.moves, [(2, 0)])
         self.assertEqual(self.io.down_counts, {})
         self.assertEqual(tr2["steps"][0]["status"], "interrupted")
+
+    def test_heading_feedback_does_not_decay_speed_on_diagonal_pulse(self):
+        # Regression from the first live run (2026-12-28 06:08): sequential
+        # W+D pulses move a sensible net distance, but moved/sum(hold) looks
+        # slower than walking.  The old EMA shrank speed every pulse; the
+        # calibrated speed must survive when movement matches the plan.
+        eng = object.__new__(RouteEngine)
+        eng._w_dir = (-0.8126624329486734, -0.5827347338832163)
+        eng._speed = 13.71
+        eng.session = None
+        actual = (-2.236, -6.487)
+        eng._update_heading(
+            (-0.813, -0.583), actual, 6.862, 0.98, planned_distance=6.862)
+        self.assertAlmostEqual(eng._speed, 13.71, places=6)
+        self.assertAlmostEqual(sum(v * v for v in eng._w_dir), 1.0, places=6)
+
+    def test_plan_pulse_keeps_small_lateral_correction(self):
+        # Regression from the third live attempt (2026-12-28 06:19): heading
+        # was near parallel to a long north path, a ~25 ms sideways correction
+        # was dropped by a 60 ms dead-band, and x error accumulated until the
+        # character rubbed the street-side wall at (1949,3613).
+        eng = object.__new__(RouteEngine)
+        eng._w_dir = (-0.0673, -0.9977)
+        eng._speed = 13.0
+        dx, dy = -9.0, -78.0
+        plan = eng._plan_pulse(dx, dy, (dx * dx + dy * dy) ** 0.5, 1.5, 0.7)
+        keys = dict(plan["keys"])
+        self.assertIn("w", keys)
+        self.assertIn("a", keys)
+        self.assertGreaterEqual(keys["a"], 18.0)
+        self.assertLess(keys["a"], 60.0)
 
 
 # ==========================================================================
