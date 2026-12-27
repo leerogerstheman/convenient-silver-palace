@@ -174,7 +174,7 @@
     }
     els.bridgeDot.dataset.connected = 'true';
     els.bridgeText.textContent = label('已连接');
-    els.versionText.textContent = typeof view.version === 'string' && view.version ? view.version : 'v1.1.0';
+    els.versionText.textContent = typeof view.version === 'string' && view.version ? view.version : 'v1.2.0';
   }
 
   // ------------------------------------------------------------------ routes

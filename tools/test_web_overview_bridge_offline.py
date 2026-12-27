@@ -227,7 +227,7 @@ def test_initial_snapshot_labels_and_surface():
     fake, b = new_bridge()
     i18n.set_language("zh")
     s = snap(b)
-    assert s["version"] == "v1.1.0" and s["language"] == "zh"
+    assert s["version"] == "v1.2.0" and s["language"] == "zh"
     assert s["labels"]["ov.title"] == "概览" and s["labels"]["phase.running"] == "运行中"
     assert s["capabilities"] and "overview.preview" in s["capabilities"]
     assert s["status"] == {"attached": None, "window": None, "screen": None, "occluded": False,

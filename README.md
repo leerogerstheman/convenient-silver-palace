@@ -4,7 +4,7 @@
 
 # Convenient Silver Palace
 
-**《白银之城》PC 端每日任务与采集助手 · v1.1.0**
+**《白银之城》PC 端每日任务与采集助手 · v1.2.0**
 
 [![GitHub Release](https://img.shields.io/github/v/release/leerogerstheman/convenient-silver-palace?label=release&style=flat-square)](https://github.com/leerogerstheman/convenient-silver-palace/releases/latest)
 [![Downloads](https://img.shields.io/github/downloads/leerogerstheman/convenient-silver-palace/total?label=downloads&style=flat-square)](https://github.com/leerogerstheman/convenient-silver-palace/releases)
@@ -22,13 +22,13 @@
 > CSP 只做屏幕识别与普通键鼠/手柄模拟，不读写游戏内存、不修改客户端或数据、不绕过 ACE 反作弊，也不提供防封保证。它不会购买、充值、分解、兑换或出售任何游戏物品。下载即表示你理解并自行承担账号、数据与设备风险。
 
 > [!NOTE]
-> **未发布修复（尚未打包、尚未推送，不代表 v1.1.0 下载包现状）：** 官方默认界面是纯 **Qt Widgets 原生六页**。本地 HTML 前端只在显式设置 `SP_WEB_UI`（旧别名 `CSP_WEB_UI`）时作为可选预览加载，**不是默认交付**。v1.1.0 的白天/黑夜胶囊只存在于可选 HTML 页面，原生窗口没有可见主题入口；源码中的未发布修复复用同一 `ThemeController` 与 `ui.theme`，在原生标题栏右侧常驻「外观主题：☀ 日间 / ☾ 夜间」，并在原生「设置」页顶部提供同名「外观主题」卡片；两处共用同一状态、点击即时切换整个原生界面并自动保存，保存失败会回滚并显示提示。详见[更新日志](./docs/CHANGELOG.md)；包含本修复的新版本尚未构建或发布。
+> **v1.2.0 界面说明：** 正式默认界面仍是纯 **Qt Widgets 原生六页**，不依赖本地 HTML 或 WebEngine。原生标题栏右侧常驻「外观主题：☀ 日间 / ☾ 夜间」，原生「设置」页顶部也有同名卡片；两处共用同一状态，点击立即切换并保存 `ui.theme`，保存失败会回滚并提示。本地 HTML 前端只在显式设置 `SP_WEB_UI`（旧别名 `CSP_WEB_UI`）时作为可选预览加载，不是默认交付。
 
 ---
 
 ## 立即下载
 
-从 **[GitHub Releases](https://github.com/leerogerstheman/convenient-silver-palace/releases/latest)** 下载 **`CSP-v1.1.0-win64.zip`** 和同名 `.sha256`，核对后解压到不含中文的路径（例如 `D:\CSP`）。
+从 **[GitHub Releases](https://github.com/leerogerstheman/convenient-silver-palace/releases/latest)** 下载 **`CSP-v1.2.0-win64.zip`** 和同名 `.sha256`，核对后解压到不含中文的路径（例如 `D:\CSP`）。
 
 | 项目 | 说明 |
 |---|---|
@@ -37,7 +37,7 @@
 | 运行方式 | 先启动游戏并登录到游戏世界 → 右键 `ConvenientSilverPalace.exe` →「以管理员身份运行」→ UAC 选「是」 |
 | 游戏窗口 | 使用窗口化，推荐 16:9、不低于 1538×870；不要最小化或切独占全屏。当前版本以系统前台真实键鼠输入为主 |
 | 语言 | 简体中文 / English（设置 → 界面语言，重启生效） |
-| 外观主题 | **仅未发布源码修复**：原生窗口右上角常驻「外观主题：☀ 日间 / ☾ 夜间」，原生设置页顶部提供同名卡片；两处同步，点击立即切换并只保存 `ui.theme`。当前 v1.1.0 下载包尚无原生入口，见顶部说明 |
+| 外观主题 | 原生窗口右上角常驻「外观主题：☀ 日间 / ☾ 夜间」，原生设置页顶部提供同名卡片；两处同步，点击立即切换并只保存 `ui.theme`。默认原生界面无需启用 HTML |
 | 首次启动 | 不会凭空生成配置；首次保存设置或切换主题后才写入运行目录 |
 
 > [!CAUTION]
@@ -47,19 +47,24 @@
 
 ---
 
-## v1.1.0 更新要点
+## v1.2.0 更新要点
 
-- **修复后台空闲也高占用 CPU：** OCR 默认限制为 2 个计算线程（可用 `CSP_OCR_THREADS` 覆盖）；助手被遮挡、最小化或正在执行任务时，不再反复抓屏 OCR，预览也加了单飞限频。2026-12-27 真实游戏回归中，助手任务期间平均约 1.19 核（进入世界后的任务段约 1.34 核）、任务结束静置 15 秒后约 0.01 核；旧版空闲曾持续约 2.3 核并在任务中冲到 8 核以上。
-- **修复启动误报与乱切页面：** 启动流程确认进入世界后直接记为成功；复检不会因一次 OCR 漏读就误报“启动失败”。退出面板只在识别到明确的非世界页时才按 ESC，未知/加载帧不再盲按；任务结束会尽量把游戏带回世界。
-- **修复焦点与协助报告：** 补全 Win32 窗口 API 声明，切前台短暂重试并以真实前台状态为准；游戏进程自己的弹窗按游戏可见处理。识别新版「协助报告」，只关闭并核对地产提示，不盲按 A 或「一键协助」。
-- **实机回归范围：** 最终管理员版从游戏关闭状态实际启动并进入世界；真实每日计划中地产收益领取成功、城中漫游正常查询后因无奖励跳过、结束后回到世界。由于当时精力不足一轮且没有待领奖励，本局没有实际进行战斗或领取测试，其他玩法的既有实机范围仍以功能表为准。
-- **构建完整性：** 正式包内重新运行自检（60 OK / 0 FAIL）与许可证载荷校验；打包过滤测试生成的 `__pycache__`，不夹带本机配置、日志、截图或抽卡存档。完整细节见 [更新日志](./docs/CHANGELOG.md)。
+- **原生界面补上日间 / 夜间主题入口：** 默认 Qt Widgets 标题栏右侧常驻「外观主题：☀ 日间 / ☾ 夜间」，原生设置页顶部也有同名卡片；两处实时同步，点击立即重绘整个界面并只保存 `ui.theme`。保存失败会回滚按钮和主题、显示“保存失败，当前仍为…”，不假装成功。支持 Tab / Shift+Tab / 空格及中英文标签。
+- **修复体力结算 OCR 异常值把正确扣减判错：** 2026-12-27 17:40 的日志里实际精力 59→29（正确扣 30）、计划 30、战斗与领奖各 1/1，却因结算 OCR 读到 `3` 被误报 mismatch。新逻辑解析原始文本与相邻字框拆位，并结合每轮计划档位和实测精力差交叉校验：异常 OCR 不再否决实测确认的 30，真实多扣、少扣、错档、领错档或多轮对调仍判失败，缺失读数不放宽容差。
+- **结算取证：** 每次领奖保存脱敏后的结算帧及同名 JSON（OCR 原文、分数、文字框、解析结果与可疑标记），保存在运行目录的 `shots/settle_cost_*.png` 及同名 `.json`；保存失败不影响已发生的领奖和报告。
+- **文档与默认模式对齐：** README 与现行指南明确默认是原生六页、HTML 仅是显式设置 `SP_WEB_UI` 的可选预览；历史 v1.1.0 包没有原生主题入口，升级到 v1.2.0 后可从此标题栏或设置页操作。
+- **验证范围：** 原生主题入口新增 10 项真实控件树/离屏 QTest 回归，结算解析与交叉校验新增 13 组离线回归；相关既有回归通过。结算冲突时保存实机帧的路径仍需真实消费性流程继续观察；本版未新增后台键鼠或自动消费玩法。
+
+### v1.1.0 稳定性修复（v1.2.0 继续包含）
+
+- OCR 默认限制为 2 个计算线程（`CSP_OCR_THREADS` 可覆盖）；助手隐藏、被遮挡或任务执行期间不再重复抓屏 OCR。2026-12-27 实机回归中助手任务期平均约 1.19 核，完成后静置 15 秒平均约 0.01 核。
+- 启动流程确认进入世界后直接记成功，不因复检 OCR 漏读误报失败；世界恢复不盲按 ESC。补全 Win32 原型并重试前台切换；安全关闭新版「协助报告」，不误点 A / 一键协助。
 
 ---
 
-## 界面预览（v1.1.0 历史文档示意图）
+## 界面预览（可选 HTML 前端历史示意图）
 
-> 下面两张图是 v1.1.0 文档沿用的历史界面示意图，**不是本次未发布修复的截图，也不代表默认原生界面的实际外观**；默认纯 Qt Widgets 原生六页的外观以运行的程序为准。
+> 下面两张图是文档沿用的可选本地 HTML 前端历史示意图，**不代表 v1.2.0 默认原生界面的实际外观**；默认纯 Qt Widgets 原生六页及新增主题按钮的外观以运行的程序与本版 Release 截图为准。
 
 <table>
   <tr>
@@ -80,7 +85,7 @@
 
 ## 能做什么
 
-| 模块 | 能力 | v1.1.0 验证口径 |
+| 模块 | 能力 | v1.2.0 验证口径 |
 |---|---|---|
 | **每日一条龙** | 按顺序执行已勾选阶段：启动游戏 → 自动日常 → 送礼 → 地产/城中漫游奖励 → 希尔伯特旅馆 → 可选的关闭游戏/关闭脚本 | 流程、勾选、持久化、干跑与结果表有离线回归；各游戏内子步骤的实机范围见下行 |
 | **刷取体力** | 有序多副本精力计划，可混排分类/副本/阶数/奖励档；固定次数或按当前精力自动，支持保留精力、上限与失败策略 | 单副本日常、领奖与结算核对有实机记录；**多副本计划、自动次数与跨条目切换仅完成离线验证**，实机仍待补 |
@@ -91,7 +96,7 @@
 | **抽卡记录** | 从游戏画面 OCR 读取破幕记录，识别相对旧档的新增，按卡池/时间筛选统计，导入导出 JSON/CSV | 曾有 247 行 OCR、新增 55 条（46 单抽、1 十连）实机；部分池翻页末页仍可能需重试 |
 | **独立任务与工具** | 刷体力一次、红藤/咖啡一局、送礼、地产、城中漫游、旅馆一次；回世界、截图、OCR、录制回放、传送 | 单项调用与界面离线回归；地图传送依赖 OCR 与当前语言/画面 |
 | **采集路线** | 内置金枝槲寄生·桥前区路线；逐点显示预期/实际拾取 | **实验性，尚不能作为稳定采集功能宣传**：两轮实机多次到达候选点但新增拾取为 0；其他采集物尚未形成可用路线 |
-| **日志与设置** | 实时日志、警告/错误计数、打开日志目录；语言、自动最小化、预览间隔、隐私遮挡（未发布修复另补原生「外观主题」日间/夜间入口，见顶部） | v1.1.0 正式包的原生界面没有可见主题切换入口；可选 HTML 的主题回归不等同于原生入口可用，未发布修复只完成离线界面回归、尚未重新打包发布 |
+| **日志与设置** | 实时日志、警告/错误计数、打开日志目录；外观主题（日间/夜间）、语言、自动最小化、预览间隔、隐私遮挡 | 原生标题栏常驻与设置页顶部主题入口有真实控件树/离屏交互回归；默认六页均可操作，保存失败回滚有测试 |
 
 快捷键：`F5` 开始每日任务 · `F6` 干跑分析（不点击） · `F8` 全局停止 · F9 结束录制。
 
@@ -122,13 +127,13 @@
 
 | 现象或限制 | 说明与处理 |
 |---|---|
-| 点了开始后助手/游戏窗口来回切换 | 当前任务设计会把游戏切到前台；助手会最小化，并在结束后恢复。后台输入只有调研，**v1.1.0 仍未实现**。请等待当前步骤结束按 F8，再操作电脑 |
+| 点了开始后助手/游戏窗口来回切换 | 当前任务设计会把游戏切到前台；助手会最小化，并在结束后恢复。后台输入只有调研，**v1.2.0 仍未实现**。请等待当前步骤结束按 F8，再操作电脑 |
 | 提示需要管理员 / 模拟输入无效 | 从资源管理器右键「以管理员身份运行」，确认 UAC 点「是」；不要只把 exe 拖进其它低权限终端启动 |
 | 找不到按钮、识别失败或结果标红 | 先核对游戏为 16:9、不低于 1538×870、语言与设置；在日志页看OCR/识别上下文，重启 CSP 后重试。游戏更新可能要重新适配 |
 | 采集路线走完仍 0 拾取 | 已知限制：接近/点击/延迟提示识别已修，但现有地面 2D 路线不能可靠到达屋顶等立体节点，未验证路线不内置 |
 | 多副本或新角色策略与预期不符 | 先按「仅离线验证」看待；建议先用一局/一档手动确认，保留精力，不要把重要资源全交给自动计划 |
-| 界面字体/主题看起来仍是旧版 | 关闭所有旧 CSP 进程，确认运行目录与左下角版本为 v1.1.0；不要从旧压缩包叠加覆盖，先解压到新空目录 |
-| 找不到日间/夜间（白天/黑夜）主题切换 | 这是 v1.1.0 的已知缺陷：正式默认原生界面没有可见入口，只有显式设置 `SP_WEB_UI` 的可选本地 HTML 页面才有胶囊。未发布源码修复已在原生窗口右上角与设置页顶部补入口（见顶部说明），尚未打包发布；在包含修复的新版本发布前，不要改动正在运行的 `ConvenientSilverPalace` 目录，也不要为此把默认启动改成 HTML |
+| 界面字体/主题看起来仍是旧版 | 关闭所有旧 CSP 进程，确认运行目录与左下角版本为 v1.2.0；不要从旧压缩包叠加覆盖，先解压到新空目录 |
+| 找不到日间/夜间（白天/黑夜）主题切换 | v1.2.0 已在默认原生窗口右上角常驻「外观主题：☀ 日间 / ☾ 夜间」，原生「设置」页顶部也有同名卡片，两处均可点击并同步。v1.1.0 及更早的正式包没有原生入口，请从新版 Release 升级；不需要启用可选 HTML |
 | 杀毒软件提示未知发布者 | 发布包没有代码签名证书，可能出现 SmartScreen 提示；请从本仓库 Releases 下载并核对 SHA-256，不要把安全软件加入永久白名单来绕过检查 |
 
 更多排查步骤：[docs/TROUBLESHOOTING.md](./docs/TROUBLESHOOTING.md)。开发与离线/实机验证记录：[docs/DEVELOPMENT.md](./docs/DEVELOPMENT.md)、[docs/RELEASE_DEPLOYMENT.md](./docs/RELEASE_DEPLOYMENT.md)。
@@ -165,16 +170,16 @@ CSP 参考了同类自动化工具在界面可读性、更新说明、状态表�
 <details>
 <summary><b>English Quick Start</b></summary>
 
-**Convenient Silver Palace (CSP) v1.1.0** is an unofficial Windows 11 x64 assistant for *Silver Palace*, using screen recognition and ordinary mouse/keyboard simulation. **It is not affiliated with or endorsed by the game's rights holders. Third-party automation is prohibited by the in-game Fair Operation Notice; use may lead to suspension or a permanent ban. Use at your own risk.** CSP does not modify game memory/files, bypass ACE, or buy/sell/convert anything.
+**Convenient Silver Palace (CSP) v1.2.0** is an unofficial Windows 11 x64 assistant for *Silver Palace*, using screen recognition and ordinary mouse/keyboard simulation. **It is not affiliated with or endorsed by the game's rights holders. Third-party automation is prohibited by the in-game Fair Operation Notice; use may lead to suspension or a permanent ban. Use at your own risk.** CSP does not modify game memory/files, bypass ACE, or buy/sell/convert anything.
 
-1. Download `CSP-v1.1.0-win64.zip` and its `.sha256` from [GitHub Releases](https://github.com/leerogerstheman/convenient-silver-palace/releases/latest); extract the **whole `ConvenientSilverPalace` folder** to a simple path.
+1. Download `CSP-v1.2.0-win64.zip` and its `.sha256` from [GitHub Releases](https://github.com/leerogerstheman/convenient-silver-palace/releases/latest); extract the **whole `ConvenientSilverPalace` folder** to a simple path.
 2. Start the game, log in and place it in windowed mode (16:9, at least 1538×870 is recommended; do not minimize or use exclusive fullscreen). Then run `ConvenientSilverPalace.exe` **as administrator**.
 3. Read the beginner guide first if you can read Chinese. The GUI defaults are **not read-only**: clear the ticks and select only a free step you understand before your first run. Press `F8` to stop.
 4. Switch the interface to English in **Settings → Interface language → English**, then restart. The six pages are Overview, Daily Tasks, Gacha Records, Independent Tasks, Logs and Settings.
 
 **Known limitations:** actual tasks steal foreground and inject system mouse/keyboard input; reliable background operation is **not implemented**. Don't touch the computer while a task runs. Multi-dungeon stamina auto plans and several new character policies are offline-tested only. Gathering routes are experimental (zero new pickups verified). Hotel difficulty III/IV self-selection is not automated. Tested target: Windows 11 x64; Windows 10 and other display/DPI/multi-monitor setups are unverified. No code-signing certificate is included.
 
-**v1.1.0:** fixes idle OCR CPU saturation and false daily-task failures; see the Chinese update notes above and the GitHub Release for validation scope.
+**v1.2.0:** adds an always-visible Day/Night appearance switch to the default native title bar and Settings page, and reconciles stamina-settlement OCR with measured stamina cost. See the Chinese update notes above and the GitHub Release for validation scope.
 
 Licence and source-material notes: [THIRD_PARTY_NOTICES.md](./THIRD_PARTY_NOTICES.md) · [docs/CREDITS.md](./docs/CREDITS.md). Project-specific source has no open-source licence at present.
 
