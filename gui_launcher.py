@@ -49,8 +49,8 @@ def _selftest() -> int:
     for rel in ["data/map.webp", "data/map_points.json", "data/gacha_icons.json",
                 "data/fight_strategy.txt", "templates",
                 "vendor/vgamepad-0.2.0", "vendor/oksp_ref", "gui/assets/bg.png",
-                "gui/assets/app.ico", "gui/assets/check.png", "gui/assets/chevron.png",
-                "gui/assets/gacha", "routes/mistletoe_bridgehead.json"]:
+                "gui/assets/app.ico", "gui/assets/app_256.png", "gui/assets/check.png",
+                "gui/assets/chevron.png", "gui/assets/gacha", "routes/mistletoe_bridgehead.json"]:
         lines.append(("OK   " if os.path.exists(os.path.join(root, rel)) else "MISS ") + rel)
     try:
         import cv2

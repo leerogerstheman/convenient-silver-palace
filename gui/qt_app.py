@@ -15,7 +15,7 @@ from collections import deque
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 
-from PySide6.QtCore import QObject, QSize, QTime, QTimer, Qt, Signal  # noqa: E402
+from PySide6.QtCore import QObject, QRectF, QSize, QTime, QTimer, Qt, Signal  # noqa: E402
 from PySide6.QtGui import (QBrush, QColor, QFont, QIcon, QImage, QLinearGradient,  # noqa: E402
                            QPainter, QPainterPath, QPen, QPixmap)
 from PySide6.QtWidgets import (QAbstractItemView, QApplication, QCheckBox, QComboBox,  # noqa: E402
@@ -38,6 +38,9 @@ from gui.web_theme import normalize_theme as _normalize_theme, theme_controller_
 ASSETS = os.path.join(ROOT, "gui", "assets")
 CHECK_ICON = os.path.join(ASSETS, "check.png").replace("\\", "/")
 CHEVRON_ICON = os.path.join(ASSETS, "chevron.png").replace("\\", "/")
+# In-product brand mark: the project's adopted app artwork (identical to the
+# 256px frame inside app.ico used for the window/taskbar/tray identity).
+BRAND_ICON_FILE = os.path.join(ASSETS, "app_256.png")
 GOLD = "#C8A25A"
 GREEN = "#6FCF97"
 RED = "#EB5757"
@@ -326,6 +329,74 @@ class ThemeSwitch(QWidget):
         self.saveFailed.emit(message)
 
 
+class BrandIcon(QWidget):
+    """Native-painted brand mark backed by the shipped application artwork.
+
+    The artwork is the project's own adopted app icon (``app_256.png``, the
+    same 256px frame as ``app.ico``), so the in-window mark, the taskbar icon
+    and the executable icon share one identity.  Painting from the 256px
+    source at paint time keeps it sharp at any logical size / device pixel
+    ratio.  A thin theme-aware hairline frames the warm tile on both the
+    Moonlit (dark) and Daylight (light) title-bar/sidebar surfaces.
+    """
+    THEME_RING = {qt_theme.THEME_DARK: (200, 162, 90, 170),
+                  qt_theme.THEME_LIGHT: (128, 101, 52, 165)}
+
+    def __init__(self, size: int = 24, parent: QWidget | None = None):
+        super().__init__(parent)
+        self._size = max(16, int(size))
+        self._theme = qt_theme.THEME_DARK
+        self._source = QPixmap(BRAND_ICON_FILE)
+        if self._source.isNull():
+            # Future-proofing if only the multi-size ICO is ever packaged.
+            self._source = QIcon(os.path.join(ASSETS, "app.ico")).pixmap(
+                self._size * 2, self._size * 2)
+        self.setObjectName("BrandIcon")
+        self.setFixedSize(self._size, self._size)
+        self.setFocusPolicy(Qt.NoFocus)
+        # Decorative: never steal title-bar drag / clicks from the window.
+        self.setAttribute(Qt.WA_TransparentForMouseEvents, True)
+        self.setAccessibleName("Convenient Silver Palace")
+
+    def sourceAvailable(self) -> bool:
+        return not self._source.isNull()
+
+    def theme(self) -> str:
+        return self._theme
+
+    def set_theme(self, theme: str) -> None:
+        theme = qt_theme.normalize_theme(theme)
+        if theme != self._theme:
+            self._theme = theme
+            self.update()
+
+    def sizeHint(self) -> QSize:
+        return QSize(self._size, self._size)
+
+    def minimumSizeHint(self) -> QSize:
+        return QSize(self._size, self._size)
+
+    def paintEvent(self, e):
+        p = QPainter(self)
+        p.setRenderHint(QPainter.Antialiasing, True)
+        p.setRenderHint(QPainter.SmoothPixmapTransform, True)
+        rect = QRectF(self.rect())
+        radius = rect.width() * 0.22
+        frame = rect.adjusted(0.5, 0.5, -0.5, -0.5)
+        if not self._source.isNull():
+            p.drawPixmap(rect.toRect(), self._source)
+        else:
+            # Never leave an empty hole if an asset is missing; keep the tile
+            # in the same brand gold so layout/readability still hold.
+            p.setPen(Qt.NoPen)
+            p.setBrush(QColor(qt_theme.color("gold", self._theme)))
+            p.drawRoundedRect(frame, radius, radius)
+        p.setBrush(Qt.NoBrush)
+        p.setPen(QPen(QColor(*self.THEME_RING[self._theme]), 1))
+        p.drawRoundedRect(frame, radius, radius)
+        p.end()
+
+
 class TitleBar(QWidget):
     def __init__(self, win: "MainWindow"):
         super().__init__(win)
@@ -333,6 +404,9 @@ class TitleBar(QWidget):
         self._drag = None
         lay = QHBoxLayout(self)
         lay.setContentsMargins(18, 10, 12, 6)
+        self.brand_icon = BrandIcon(24, self)
+        self.brand_icon.setProperty("brandRole", "title")
+        lay.addWidget(self.brand_icon, 0, Qt.AlignVCenter)
         dot = QLabel("◆")
         dot.setObjectName("TitleDot")
         self.title = QLabel("CSP · CONVENIENT SILVER PALACE")
@@ -710,6 +784,10 @@ class MainWindow(QMainWindow):
         """
         widgets = [getattr(self, "_titlebar", None), getattr(self, "_sidebar_frame", None)]
         widgets.extend(getattr(self, "nav_btns", []))
+        # Brand marks are custom-painted (source artwork + theme-aware ring),
+        # so push the active theme to them alongside the QSS repolish.
+        for mark in self.findChildren(BrandIcon):
+            mark.set_theme(self._native_theme)
         for widget in widgets:
             if widget is None:
                 continue
@@ -833,10 +911,13 @@ class MainWindow(QMainWindow):
         lay = QVBoxLayout(side)
         lay.setContentsMargins(10, 16, 10, 14)
         lay.setSpacing(4)
+        self._sidebar_brand_icon = BrandIcon(44, side)
+        self._sidebar_brand_icon.setProperty("brandRole", "sidebar")
         logo = QLabel("CSP")
         logo.setObjectName("SidebarLogo")
         sub = QLabel("CONVENIENT SILVER\nPALACE")
         sub.setObjectName("SidebarSub")
+        lay.addWidget(self._sidebar_brand_icon, 0, Qt.AlignLeft)
         lay.addWidget(logo)
         lay.addWidget(sub)
         lay.addSpacing(18)

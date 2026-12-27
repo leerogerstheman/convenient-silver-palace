@@ -79,6 +79,7 @@ __pycache__/
 !/tools/test_web_theme_offline.py
 !/tools/test_native_theme_offline.py
 !/tools/test_native_theme_entry_offline.py
+!/tools/test_native_title_icon_offline.py
 !/tools/test_native_theme_real_window.py
 !/tools/test_web_native_theme_offline.py
 !/tools/test_web_overview_reload_offline.py
