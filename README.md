@@ -4,7 +4,7 @@
 
 # Convenient Silver Palace
 
-**《白银之城》PC 端每日任务与采集助手 · v1.0.0**
+**《白银之城》PC 端每日任务与采集助手 · v1.1.0**
 
 [![GitHub Release](https://img.shields.io/github/v/release/leerogerstheman/convenient-silver-palace?label=release&style=flat-square)](https://github.com/leerogerstheman/convenient-silver-palace/releases/latest)
 [![Downloads](https://img.shields.io/github/downloads/leerogerstheman/convenient-silver-palace/total?label=downloads&style=flat-square)](https://github.com/leerogerstheman/convenient-silver-palace/releases)
@@ -25,7 +25,7 @@
 
 ## 立即下载
 
-从 **[GitHub Releases](https://github.com/leerogerstheman/convenient-silver-palace/releases/latest)** 下载 **`CSP-v1.0.0-win64.zip`** 和同名 `.sha256`，核对后解压到不含中文的路径（例如 `D:\CSP`）。
+从 **[GitHub Releases](https://github.com/leerogerstheman/convenient-silver-palace/releases/latest)** 下载 **`CSP-v1.1.0-win64.zip`** 和同名 `.sha256`，核对后解压到不含中文的路径（例如 `D:\CSP`）。
 
 | 项目 | 说明 |
 |---|---|
@@ -43,16 +43,26 @@
 
 ---
 
+## v1.1.0 更新要点
+
+- **修复后台空闲也高占用 CPU：** OCR 默认限制为 2 个计算线程（可用 `CSP_OCR_THREADS` 覆盖）；助手被遮挡、最小化或正在执行任务时，不再反复抓屏 OCR，预览也加了单飞限频。2026-12-27 真实游戏回归中，助手任务期间平均约 1.19 核（进入世界后的任务段约 1.34 核）、任务结束静置 15 秒后约 0.01 核；旧版空闲曾持续约 2.3 核并在任务中冲到 8 核以上。
+- **修复启动误报与乱切页面：** 启动流程确认进入世界后直接记为成功；复检不会因一次 OCR 漏读就误报“启动失败”。退出面板只在识别到明确的非世界页时才按 ESC，未知/加载帧不再盲按；任务结束会尽量把游戏带回世界。
+- **修复焦点与协助报告：** 补全 Win32 窗口 API 声明，切前台短暂重试并以真实前台状态为准；游戏进程自己的弹窗按游戏可见处理。识别新版「协助报告」，只关闭并核对地产提示，不盲按 A 或「一键协助」。
+- **实机回归范围：** 最终管理员版从游戏关闭状态实际启动并进入世界；真实每日计划中地产收益领取成功、城中漫游正常查询后因无奖励跳过、结束后回到世界。由于当时精力不足一轮且没有待领奖励，本局没有实际进行战斗或领取测试，其他玩法的既有实机范围仍以功能表为准。
+- **构建完整性：** 正式包内重新运行自检（60 OK / 0 FAIL）与许可证载荷校验；打包过滤测试生成的 `__pycache__`，不夹带本机配置、日志、截图或抽卡存档。完整细节见 [更新日志](./docs/CHANGELOG.md)。
+
+---
+
 ## 界面预览
 
 <table>
   <tr>
     <td align="center" width="50%">
-      <img src="./docs/images/v1/overview_light.png" alt="CSP v1.0.0 概览 · 白天主题" width="100%" />
+      <img src="./docs/images/v1/overview_light.png" alt="CSP 界面概览 · 白天主题" width="100%" />
       <br /><sub><strong>概览</strong> · 白天主题 · 实时画面与快捷操作</sub>
     </td>
     <td align="center" width="50%">
-      <img src="./docs/images/v1/daily_dark.png" alt="CSP v1.0.0 每日任务 · 黑夜主题" width="100%" />
+      <img src="./docs/images/v1/daily_dark.png" alt="CSP 每日任务 · 黑夜主题" width="100%" />
       <br /><sub><strong>每日任务</strong> · 黑夜主题 · 今日流程与勾选</sub>
     </td>
   </tr>
@@ -64,7 +74,7 @@
 
 ## 能做什么
 
-| 模块 | 能力 | v1.0.0 验证口径 |
+| 模块 | 能力 | v1.1.0 验证口径 |
 |---|---|---|
 | **每日一条龙** | 按顺序执行已勾选阶段：启动游戏 → 自动日常 → 送礼 → 地产/城中漫游奖励 → 希尔伯特旅馆 → 可选的关闭游戏/关闭脚本 | 流程、勾选、持久化、干跑与结果表有离线回归；各游戏内子步骤的实机范围见下行 |
 | **刷取体力** | 有序多副本精力计划，可混排分类/副本/阶数/奖励档；固定次数或按当前精力自动，支持保留精力、上限与失败策略 | 单副本日常、领奖与结算核对有实机记录；**多副本计划、自动次数与跨条目切换仅完成离线验证**，实机仍待补 |
@@ -106,12 +116,12 @@
 
 | 现象或限制 | 说明与处理 |
 |---|---|
-| 点了开始后助手/游戏窗口来回切换 | 当前任务设计会把游戏切到前台；助手会最小化，并在结束后恢复。后台输入只有调研，**v1.0.0 未实现**。请等待当前步骤结束按 F8，再操作电脑 |
+| 点了开始后助手/游戏窗口来回切换 | 当前任务设计会把游戏切到前台；助手会最小化，并在结束后恢复。后台输入只有调研，**v1.1.0 仍未实现**。请等待当前步骤结束按 F8，再操作电脑 |
 | 提示需要管理员 / 模拟输入无效 | 从资源管理器右键「以管理员身份运行」，确认 UAC 点「是」；不要只把 exe 拖进其它低权限终端启动 |
 | 找不到按钮、识别失败或结果标红 | 先核对游戏为 16:9、不低于 1538×870、语言与设置；在日志页看OCR/识别上下文，重启 CSP 后重试。游戏更新可能要重新适配 |
 | 采集路线走完仍 0 拾取 | 已知限制：接近/点击/延迟提示识别已修，但现有地面 2D 路线不能可靠到达屋顶等立体节点，未验证路线不内置 |
 | 多副本或新角色策略与预期不符 | 先按「仅离线验证」看待；建议先用一局/一档手动确认，保留精力，不要把重要资源全交给自动计划 |
-| 界面字体/主题看起来仍是旧版 | 关闭所有旧 CSP 进程，确认运行目录与 exe 版本为 v1.0.0；不要从旧压缩包叠加覆盖，先解压到新空目录 |
+| 界面字体/主题看起来仍是旧版 | 关闭所有旧 CSP 进程，确认运行目录与左下角版本为 v1.1.0；不要从旧压缩包叠加覆盖，先解压到新空目录 |
 | 杀毒软件提示未知发布者 | 发布包没有代码签名证书，可能出现 SmartScreen 提示；请从本仓库 Releases 下载并核对 SHA-256，不要把安全软件加入永久白名单来绕过检查 |
 
 更多排查步骤：[docs/TROUBLESHOOTING.md](./docs/TROUBLESHOOTING.md)。开发与离线/实机验证记录：[docs/DEVELOPMENT.md](./docs/DEVELOPMENT.md)、[docs/RELEASE_DEPLOYMENT.md](./docs/RELEASE_DEPLOYMENT.md)。
@@ -148,14 +158,16 @@ CSP 参考了同类自动化工具在界面可读性、更新说明、状态表�
 <details>
 <summary><b>English Quick Start</b></summary>
 
-**Convenient Silver Palace (CSP) v1.0.0** is an unofficial Windows 11 x64 assistant for *Silver Palace*, using screen recognition and ordinary mouse/keyboard simulation. **It is not affiliated with or endorsed by the game's rights holders. Third-party automation is prohibited by the in-game Fair Operation Notice; use may lead to suspension or a permanent ban. Use at your own risk.** CSP does not modify game memory/files, bypass ACE, or buy/sell/convert anything.
+**Convenient Silver Palace (CSP) v1.1.0** is an unofficial Windows 11 x64 assistant for *Silver Palace*, using screen recognition and ordinary mouse/keyboard simulation. **It is not affiliated with or endorsed by the game's rights holders. Third-party automation is prohibited by the in-game Fair Operation Notice; use may lead to suspension or a permanent ban. Use at your own risk.** CSP does not modify game memory/files, bypass ACE, or buy/sell/convert anything.
 
-1. Download `CSP-v1.0.0-win64.zip` and its `.sha256` from [GitHub Releases](https://github.com/leerogerstheman/convenient-silver-palace/releases/latest); extract the **whole `ConvenientSilverPalace` folder** to a simple path.
+1. Download `CSP-v1.1.0-win64.zip` and its `.sha256` from [GitHub Releases](https://github.com/leerogerstheman/convenient-silver-palace/releases/latest); extract the **whole `ConvenientSilverPalace` folder** to a simple path.
 2. Start the game, log in and place it in windowed mode (16:9, at least 1538×870 is recommended; do not minimize or use exclusive fullscreen). Then run `ConvenientSilverPalace.exe` **as administrator**.
 3. Read the beginner guide first if you can read Chinese. The GUI defaults are **not read-only**: clear the ticks and select only a free step you understand before your first run. Press `F8` to stop.
 4. Switch the interface to English in **Settings → Interface language → English**, then restart. The six pages are Overview, Daily Tasks, Gacha Records, Independent Tasks, Logs and Settings.
 
 **Known limitations:** actual tasks steal foreground and inject system mouse/keyboard input; reliable background operation is **not implemented**. Don't touch the computer while a task runs. Multi-dungeon stamina auto plans and several new character policies are offline-tested only. Gathering routes are experimental (zero new pickups verified). Hotel difficulty III/IV self-selection is not automated. Tested target: Windows 11 x64; Windows 10 and other display/DPI/multi-monitor setups are unverified. No code-signing certificate is included.
+
+**v1.1.0:** fixes idle OCR CPU saturation and false daily-task failures; see the Chinese update notes above and the GitHub Release for validation scope.
 
 Licence and source-material notes: [THIRD_PARTY_NOTICES.md](./THIRD_PARTY_NOTICES.md) · [docs/CREDITS.md](./docs/CREDITS.md). Project-specific source has no open-source licence at present.
 
