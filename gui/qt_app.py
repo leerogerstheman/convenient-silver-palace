@@ -234,6 +234,98 @@ class GachaChart(QWidget):
         p.end()
 
 
+class ThemeSwitch(QWidget):
+    """Visible day/night control bound to the window's shared ThemeController.
+
+    Both instances (title bar and native Settings page) are views over the same
+    controller.  A click asks the controller to persist the new value; the
+    checked state follows only the controller's authoritative ``current()`` and
+    ``changed`` signal, so a failed save rolls the buttons back to the theme
+    that is actually active and never pretends the choice was stored.  The
+    pair is kept mutually exclusive by ``_sync`` rather than Qt's
+    autoExclusive flag, which drops TabFocus from the checked button.
+    """
+
+    saveFailed = Signal(str)
+    _CHOICES = (
+        ("light", "☀ 日间", "外观主题：日间（浅色）",
+         "日间（浅色主题）：明亮暖白，适合白天使用"),
+        ("dark", "☾ 夜间", "外观主题：夜间（深色）",
+         "夜间（深色主题）：月夜银厅，默认外观，适合夜间使用"),
+    )
+
+    def __init__(self, controller, parent=None, *, with_caption: bool = True):
+        super().__init__(parent)
+        self.setObjectName("ThemeSwitch")
+        self._controller = controller
+        self._buttons: dict[str, QPushButton] = {}
+        lay = QHBoxLayout(self)
+        lay.setContentsMargins(0, 0, 0, 0)
+        lay.setSpacing(6)
+        self.caption: QLabel | None = None
+        if with_caption:
+            self.caption = QLabel(T("外观主题："))
+            self.caption.setObjectName("ThemeCaption")
+            lay.addWidget(self.caption)
+        for theme, label, accessible, tip in self._CHOICES:
+            b = QPushButton(T(label))
+            b.setObjectName("ThemeChoice")
+            b.setCheckable(True)
+            b.setCursor(Qt.PointingHandCursor)
+            b.setFocusPolicy(Qt.StrongFocus)
+            b.setMinimumHeight(26)
+            b.setAccessibleName(T(accessible))
+            b.setToolTip(T(tip))
+            b.clicked.connect(lambda _checked=False, value=theme: self._choose(value))
+            lay.addWidget(b)
+            self._buttons[theme] = b
+        self.btn_light = self._buttons["light"]
+        self.btn_dark = self._buttons["dark"]
+        self.error = QLabel("")
+        self.error.setObjectName("ThemeError")
+        self.error.setVisible(False)
+        lay.addWidget(self.error)
+        self._on_controller_changed(_normalize_theme(self._controller.current()))
+        self._controller.changed.connect(self._on_controller_changed)
+
+    def buttons(self) -> dict[str, QPushButton]:
+        return dict(self._buttons)
+
+    def _theme_word(self, theme: str) -> str:
+        return T("日间") if theme == "light" else T("夜间")
+
+    def _on_controller_changed(self, theme: str) -> None:
+        self._sync()
+        self._set_error("")
+
+    def _sync(self) -> None:
+        current = _normalize_theme(self._controller.current())
+        target = self._buttons.get(current)
+        if target is not None:
+            target.setChecked(True)
+        for name, button in self._buttons.items():
+            if name != current:
+                button.setChecked(False)
+
+    def _set_error(self, message: str) -> None:
+        self.error.setText(message)
+        self.error.setVisible(bool(message))
+
+    def _choose(self, theme: str) -> None:
+        result = self._controller.set_theme(theme)
+        if isinstance(result, dict) and result.get("ok"):
+            self._sync()
+            self._set_error("")
+            return
+        # The controller rolled its in-memory value back; mirror the real state
+        # and surface the failure in place instead of showing a false success.
+        current = _normalize_theme(self._controller.current())
+        self._sync()
+        message = T("保存失败，当前仍为{theme}", theme=self._theme_word(current))
+        self._set_error(message)
+        self.saveFailed.emit(message)
+
+
 class TitleBar(QWidget):
     def __init__(self, win: "MainWindow"):
         super().__init__(win)
@@ -249,6 +341,10 @@ class TitleBar(QWidget):
         lay.addSpacing(6)
         lay.addWidget(self.title)
         lay.addStretch(1)
+        # Always visible on every page and window size (outside the page stack).
+        self.theme_switch = ThemeSwitch(self.win._theme_controller, self)
+        lay.addWidget(self.theme_switch)
+        lay.addSpacing(10)
         for text, fn in [("—", self.win.showMinimized),
                          ("□", self.win.toggle_max),
                          ("✕", self.win.close)]:
@@ -487,6 +583,8 @@ class MainWindow(QMainWindow):
         self.bridge.close_app.connect(self._close_after_run)
 
         self._build()
+        for _switch in self.findChildren(ThemeSwitch):
+            _switch.saveFailed.connect(self._on_theme_save_failed)
         self._apply_native_theme(self._native_theme, initial=True)
         try:
             self._theme_controller.changed.connect(self._on_theme_controller_changed)
@@ -564,6 +662,12 @@ class MainWindow(QMainWindow):
     # ------------------------------------------------------------ native theme
     def _on_theme_controller_changed(self, theme: str) -> None:
         self._apply_native_theme(theme)
+
+    def _on_theme_save_failed(self, _message: str) -> None:
+        """Log a failed native theme save; the UI already shows the real state."""
+        theme = self._theme_controller.current()
+        word = T("日间") if theme == "light" else T("夜间")
+        self.log(T("外观主题保存失败，当前仍为{theme}；请检查配置文件是否可写。", theme=word), "warn")
 
     def _style_role(self, widget, role: str | None, extra: str = "") -> None:
         if widget is None:
@@ -2614,6 +2718,15 @@ class MainWindow(QMainWindow):
         v = QVBoxLayout(w)
         v.setContentsMargins(2, 4, 2, 2)
         v.setSpacing(12)
+        card, cl = self._card("外观主题")
+        theme_hint = QLabel(T("选择后立即切换整个界面并自动保存；窗口顶部右侧也始终可以切换。"))
+        theme_hint.setObjectName("Muted")
+        theme_hint.setWordWrap(True)
+        cl.addWidget(theme_hint)
+        self.settings_theme_switch = ThemeSwitch(self._theme_controller, with_caption=False)
+        cl.addWidget(self.settings_theme_switch, 0, Qt.AlignLeft)
+        v.addWidget(card)
+
         card, cl = self._card("常规")
         row_lang = QHBoxLayout()
         row_lang.setSpacing(8)

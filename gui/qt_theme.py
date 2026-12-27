@@ -232,6 +232,25 @@ QHeaderView::section {{
     padding: 5px 6px; font-size: 12px; font-weight: 600;
 }}
 QTableCornerButton::section {{ background: transparent; border: none; }}
+QPushButton#ThemeChoice {{
+    background: rgba(255, 255, 255, 0.06);
+    border: 1px solid rgba(255, 255, 255, 0.20);
+    border-radius: 13px; padding: 4px 13px; font-size: 12px; color: #D7DCE5;
+    min-height: 18px;
+}}
+QPushButton#ThemeChoice:hover {{
+    background: rgba(255, 255, 255, 0.12); border-color: rgba(200, 162, 90, 0.65); color: {TEXT};
+}}
+QPushButton#ThemeChoice:pressed {{ background: rgba(200, 162, 90, 0.30); }}
+QPushButton#ThemeChoice:checked {{
+    background: rgba(200, 162, 90, 0.26); border-color: {GOLD}; color: #F3D79E; font-weight: 600;
+}}
+QPushButton#ThemeChoice:checked:hover {{
+    background: rgba(200, 162, 90, 0.34); border-color: #E0BF7D; color: #FFF2D2;
+}}
+QPushButton#ThemeChoice:focus {{ border: 2px solid #F0D9A8; padding: 3px 12px; }}
+QLabel#ThemeCaption {{ color: #C7CEDA; font-size: 12px; font-weight: 600; }}
+QLabel#ThemeError {{ color: {RED}; font-size: 12px; font-weight: 600; }}
 QLabel#TitleDot {{ color: {GOLD}; font-size: 14px; }}
 QLabel#SidebarLogo {{ color: {GOLD}; font-size: 24px; font-weight: 800; }}
 QLabel#SidebarSub {{ color: #AEB7C7; font-size: 10px; letter-spacing: 2px; }}
@@ -266,6 +285,23 @@ QLabel#H2 {{ font-size: 14px; font-weight: 600; color: {gold}; }}
 QLabel#Muted {{ color: {muted}; font-size: 13px; }}
 QLabel#Body {{ font-size: 13px; color: {body}; }}
 QLabel#Big {{ font-size: 18px; font-weight: 600; }}
+QPushButton#ThemeChoice {{
+    background: rgba(255, 255, 255, 0.80);
+    border: 1px solid rgba(90, 98, 112, 0.55);
+    border-radius: 13px; padding: 4px 13px; font-size: 12px; color: {text};
+    min-height: 18px;
+}}
+QPushButton#ThemeChoice:hover {{ background: #FFFCF4; border-color: #7A571D; color: {text}; }}
+QPushButton#ThemeChoice:pressed {{ background: rgba(200, 162, 90, 0.34); }}
+QPushButton#ThemeChoice:checked {{
+    background: rgba(200, 162, 90, 0.30); border-color: #806A2F; color: #3B2A0D; font-weight: 600;
+}}
+QPushButton#ThemeChoice:checked:hover {{
+    background: rgba(200, 162, 90, 0.38); border-color: #7A571D; color: #2A1E08;
+}}
+QPushButton#ThemeChoice:focus {{ border: 2px solid #7A571D; padding: 3px 12px; }}
+QLabel#ThemeCaption {{ color: #3E4756; font-size: 12px; font-weight: 600; }}
+QLabel#ThemeError {{ color: #B3261E; font-size: 12px; font-weight: 600; }}
 QLabel#TitleDot {{ color: {gold}; font-size: 14px; }}
 QLabel#SidebarLogo {{ color: {gold}; font-size: 24px; font-weight: 800; }}
 QLabel#SidebarSub {{ color: {muted}; font-size: 10px; letter-spacing: 2px; }}

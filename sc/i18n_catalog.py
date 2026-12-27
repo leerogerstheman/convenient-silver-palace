@@ -322,6 +322,24 @@ EN: dict[str, str] = {
         "Screenshots and scratch files: shots\\ (old program screenshots are pruned by keep-days); logs and reports: logs\\; templates: templates\\",
     "F8：全局停止当前任务；停止按钮在「概览」页。":
         "F8: stop the current task globally; the Stop button is on the Overview page.",
+    # native day/night appearance theme selector (title bar + Settings page)
+    "外观主题": "Appearance theme",
+    "外观主题：": "Appearance theme:",
+    "外观主题：日间（浅色）": "Appearance theme: Day (light)",
+    "外观主题：夜间（深色）": "Appearance theme: Night (dark)",
+    "☀ 日间": "☀ Day",
+    "☾ 夜间": "☾ Night",
+    "日间": "Day",
+    "夜间": "Night",
+    "日间（浅色主题）：明亮暖白，适合白天使用":
+        "Day (light theme): bright warm white, suited to daytime use",
+    "夜间（深色主题）：月夜银厅，默认外观，适合夜间使用":
+        "Night (dark theme): Moonlit Salon, the default look, suited to low light",
+    "选择后立即切换整个界面并自动保存；窗口顶部右侧也始终可以切换。":
+        "Switches the whole interface immediately and saves automatically; the same switch is always at the top right of the window.",
+    "保存失败，当前仍为{theme}": "Not saved; still {theme}",
+    "外观主题保存失败，当前仍为{theme}；请检查配置文件是否可写。":
+        "Failed to save the appearance theme; it is still {theme}. Check that the configuration file is writable.",
     "界面语言（重启后生效）": "Interface language (takes effect after restart)",
     "执行任务时自动最小化窗口（避免挡住游戏截图）":
         "Minimize this window while a task runs (so it does not cover the game capture)",
