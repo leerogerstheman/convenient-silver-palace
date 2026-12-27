@@ -8,7 +8,9 @@
         {"enabled": true, "category": "日常筹备", "kind": "实战锻炼",
          "stage": "一阶", "cost": 30, "mode": "fixed", "runs": 2},
         {"enabled": true, "category": "潜质探索", "kind": "燃烧实验",
-         "stage": "auto", "cost": 60, "mode": "auto", "runs": 8}
+         "stage": "auto", "cost": 60, "mode": "auto", "runs": 8},
+        {"enabled": true, "category": "日常筹备", "kind": "动机分析",
+         "stage": "一阶", "cost": 30, "mode": "auto60", "runs": 1}
       ],
       "reserve": 60,          # 保留精力，不参与分配/守卫
       "on_short": "stop",     # 精力不足：stop=停止整个计划 / skip=跳过该条目
@@ -22,9 +24,16 @@
 
 * 先用保留精力之外的可用精力满足所有启用的**固定次数**条目（按顺序），
   自动条目只能使用满足固定条目之后的剩余额度；多个自动条目按顺序分配。
-* 自动条目：``min(上限 runs, 剩余额度 // 单轮消耗)``，余数留在账户里。
+* 自动条目（``auto``）：``min(上限 runs, 剩余额度 // 所选档位 cost)``，
+  余数留在账户里。
+* 自动最高条目（``auto60``，用户口径「按 60 精力算」）：单轮预算固定按
+  ``AUTO60_COST = 60`` 计，``最高轮次 = 剩余额度 // 60``；忽略 ``runs``
+  （不设手动上限），因此 240 精力最多 4 轮。它只影响**规划预算**：实际领奖
+  仍按所选档位 ``cost``（30 或 60）扣精力，``planned_cost`` 也是实际预计消耗。
+  选单倍 30 时这是保守规划（至少预留 60/轮），绝不因此多扣或多跑。
 * 读不到精力：固定条目仍按原次数执行（沿用旧行为，面板处还有一次守卫）；
-  自动条目计划 0 次，交给 ``on_short`` 决定停止或跳过，绝不盲刷。
+  所有自动条目（auto / auto60）计划 0 次，交给 ``on_short`` 决定停止或跳过，
+  绝不盲刷。
 * 显示精力超过上限时只按 240 计算（保守，不把溢出部分当作可花费）。
 """
 
@@ -34,7 +43,9 @@ STAMINA_CAP = 240
 COST = 30
 RUNS_MIN = 1
 RUNS_MAX = 8
-MODES = ("fixed", "auto")
+AUTO60_COST = 60
+AUTO60_MAX_RUNS = STAMINA_CAP // AUTO60_COST
+MODES = ("fixed", "auto", "auto60")
 ON_SHORT = ("stop", "skip")
 ON_FAIL = ("stop", "skip")
 STAGES = ("一阶", "二阶", "三阶", "四阶", "五阶", "六阶")
@@ -67,7 +78,13 @@ def normalize_entry(raw) -> dict:
     if stage in ("自动", "最高", "自动（最高已解锁）"):
         stage = "auto"
     mode_raw = str(raw.get("mode") or "fixed").strip().lower()
-    mode = "auto" if mode_raw in ("auto", "自动", "auto_runs") else "fixed"
+    if mode_raw in ("auto", "自动", "auto_runs"):
+        mode = "auto"
+    elif mode_raw in ("auto60", "auto_60", "auto-60", "max60", "自动最高",
+                      "自动最高60", "自动最高（60）", "按60精力算"):
+        mode = "auto60"
+    else:
+        mode = "fixed"
     return {
         "enabled": bool(raw.get("enabled", True)),
         "category": str(raw.get("category") or DEFAULT_CATEGORY),
@@ -160,13 +177,43 @@ def auto_runs(stamina, cost, reserve: int = 0, max_runs: int = RUNS_MAX,
     return max(0, min(max_runs, available // normalize_cost(cost)))
 
 
+def auto60_runs(stamina, reserve: int = 0, cap: int = STAMINA_CAP) -> int:
+    """Highest round count at a fixed 60-stamina planning basis per round.
+
+    This is the "auto highest, count 60 stamina per round" rule: the result
+    depends only on spendable stamina after the reserve (capped at 240), not
+    on the entry's actual reward cost or ``runs``. Unreadable stamina -> 0.
+    """
+    available = effective_stamina(stamina, reserve, cap)
+    if available is None:
+        return 0
+    return min(AUTO60_MAX_RUNS, available // AUTO60_COST)
+
+
+def budget_per_round(entry) -> int:
+    """Planning budget reserved for one round of an entry.
+
+    fixed/auto use the actual reward tier (30 or 60); auto60 always budgets
+    60 per round. The actual settlement cost is always ``entry['cost']``.
+    """
+    e = entry if isinstance(entry, dict) else {}
+    if e.get("mode") == "auto60":
+        return AUTO60_COST
+    return normalize_cost(e.get("cost", COST))
+
+
 def allocate(plan, stamina=None, cap: int = STAMINA_CAP) -> dict:
     """Pre-plan runs per entry from the current stamina reading.
 
     Returns ``{"entries": [...], "planned_runs", "planned_cost",
-    "stamina", "effective", "reserve", "fixed_required_cost"}``. Each per-entry
-    row has ``index, enabled, mode, cost, runs, planned, reason`` where reason
-    is ``disabled`` / ``stamina_unknown`` / ``insufficient`` / ``""``.
+    "planned_budget", "stamina", "effective", "reserve",
+    "fixed_required_cost"}``. Each per-entry row has ``index, enabled, mode,
+    cost, budget_cost, runs, planned, reason`` where reason is ``disabled`` /
+    ``stamina_unknown`` / ``insufficient`` / ``""``.
+
+    ``planned_cost`` is the expected real stamina charge (planned * actual
+    cost). ``planned_budget`` is the planning budget consumed (auto60 uses 60
+    per round even when cost is 30); the two differ only for auto60 at cost 30.
     """
     p = normalize_plan(plan)
     reserve = p["reserve"]
@@ -179,8 +226,10 @@ def allocate(plan, stamina=None, cap: int = STAMINA_CAP) -> dict:
     auto_left = 0 if eff is None else max(0, eff - total_fixed)
     rows = []
     for i, e in enumerate(p["entries"]):
+        unit = budget_per_round(e)
         row = {"index": i, "enabled": e["enabled"], "mode": e["mode"],
-               "cost": e["cost"], "runs": e["runs"], "planned": 0, "reason": ""}
+               "cost": e["cost"], "budget_cost": unit, "runs": e["runs"],
+               "planned": 0, "reason": ""}
         if not e["enabled"]:
             row["reason"] = "disabled"
         elif e["mode"] == "fixed":
@@ -195,19 +244,24 @@ def allocate(plan, stamina=None, cap: int = STAMINA_CAP) -> dict:
             if eff is None:
                 row["reason"] = "stamina_unknown"
             else:
-                n = min(e["runs"], auto_left // e["cost"])
+                if e["mode"] == "auto60":
+                    n = min(AUTO60_MAX_RUNS, auto_left // unit)
+                else:
+                    n = min(e["runs"], auto_left // unit)
                 if n > 0:
                     row["planned"] = n
-                    auto_left -= n * e["cost"]
+                    auto_left -= n * unit
                 else:
                     row["reason"] = "insufficient"
         rows.append(row)
     planned_runs = sum(r["planned"] for r in rows)
     planned_cost = sum(r["planned"] * r["cost"] for r in rows)
+    planned_budget = sum(r["planned"] * r["budget_cost"] for r in rows)
     return {
         "entries": rows,
         "planned_runs": planned_runs,
         "planned_cost": planned_cost,
+        "planned_budget": planned_budget,
         "stamina": stamina,
         "effective": eff,
         "reserve": reserve,
@@ -219,7 +273,7 @@ def stats(plan) -> dict:
     """Counts/costs for the GUI summary (no stamina reading needed)."""
     p = normalize_plan(plan)
     enabled = [e for e in p["entries"] if e["enabled"]]
-    return {
+    out = {
         "total": len(p["entries"]),
         "enabled": len(enabled),
         "fixed": sum(1 for e in enabled if e["mode"] == "fixed"),
@@ -231,3 +285,9 @@ def stats(plan) -> dict:
         "on_short": p["on_short"],
         "on_fail": p["on_fail"],
     }
+    auto60 = sum(1 for e in enabled if e["mode"] == "auto60")
+    if auto60:
+        # Additive key only when the mode is used, so the historical stats
+        # shape for fixed/auto-only plans stays byte-for-byte comparable.
+        out["auto60"] = auto60
+    return out

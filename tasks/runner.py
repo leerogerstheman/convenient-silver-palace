@@ -125,6 +125,11 @@ def stamina_expected(plan: dict) -> str:
         base = f"{e['category']}·{e['kind']}·{e['stage']}"
         if e["mode"] == "fixed":
             return f"{base} ×{e['runs']}（-{e['runs'] * e['cost']}）"
+        if e["mode"] == "auto60":
+            # Planning basis is 60 stamina/round; the actual claim tier (cost)
+            # still decides what is really deducted.
+            return (f"{base} 自动最高（按60精力/轮预算，实际每轮 -{e['cost']}，"
+                    "不设轮数上限）")
         return f"{base} 自动≤{e['runs']} 轮（每轮 -{e['cost']}）"
 
     parts = f"精力计划（共 {len(entries)} 条）：" + "；".join(desc(e) for e in entries)

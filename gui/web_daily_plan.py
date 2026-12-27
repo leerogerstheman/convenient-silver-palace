@@ -103,7 +103,7 @@ def _canon_entry(e: dict) -> dict:
     except (TypeError, ValueError):
         cost = 30
     mode = str(e.get("mode") or "fixed").strip().lower()
-    if mode not in ("fixed", "auto"):
+    if mode not in sp.MODES:
         mode = "fixed"
     return {
         "enabled": bool(e.get("enabled", True)),
@@ -387,7 +387,7 @@ def validate_plan(payload, existing_plan: dict | None = None) -> dict:
         if stage not in STAGES and stage != "auto":
             _fail(f"{base}.stage", "invalid_value")
         cost = _int(e, "cost", f"{base}.cost", 30, 60, choices=(30, 60))
-        emode = _enum(_text(e, "mode", f"{base}.mode", 16), f"{base}.mode", ("fixed", "auto"))
+        emode = _enum(_text(e, "mode", f"{base}.mode", 16), f"{base}.mode", sp.MODES)
         runs = _int(e, "runs", f"{base}.runs", sp.RUNS_MIN, sp.RUNS_MAX)
         entries.append({"enabled": enabled, "category": cat, "kind": kind, "stage": stage,
                         "cost": cost, "mode": emode, "runs": runs})

@@ -24,7 +24,9 @@ DAILY_DEFAULTS = {
     "stamina": {"category": "日常筹备", "kind": "实战锻炼", "stage": "一阶",
                 "runs": 1, "cost": 30, "ensure_settings": False},
     # 多副本精力计划（顺序=优先级）。entries: category/kind/stage/cost/mode/runs/enabled；
-    # mode=fixed 固定 runs 次，mode=auto 按当前精力自动算（runs 为上限，1..8）。
+    # mode=fixed 固定 runs 次；mode=auto 按当前精力自动算（runs 为上限，1..8）；
+    # mode=auto60 自动取最高轮次，按 60 精力/轮作规划预算（忽略 runs，实际领奖
+    # 仍按 cost 档位 30/60 扣精力；240 精力时最多 4 轮）。
     # reserve=保留精力；on_short/on_fail=stop 停止整个计划 / skip 跳过当前条目。
     # 旧配置没有 stamina_plan 时由 load() 从上面的 stamina 自动迁移成一条固定计划。
     "stamina_plan": {

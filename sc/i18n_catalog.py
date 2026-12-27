@@ -716,8 +716,13 @@ EN: dict[str, str] = {
     "#": "#",
     "固定次数": "Fixed runs",
     "按精力自动": "Auto by stamina",
-    "固定次数：按「轮数」执行；按精力自动：用当前精力计算可刷轮数，「轮数」作为上限（1–8），扣除保留精力，余数保留":
-        "Fixed runs: use the Runs count. Auto by stamina: compute affordable runs from the current stamina; Runs is the upper limit (1–8), the reserve is subtracted, and remainders are kept.",
+    "自动最高（60精力/轮）": "Auto max (60 stamina/run)",
+    "固定次数：按「轮数」执行。按精力自动：用当前精力 ÷ 所选领奖档（30/60）计算轮数，「轮数」为上限（1–8）。自动最高（60精力/轮）：不看「轮数」，用当前精力 ÷ 60 取最高轮次，实际领奖仍按所选 30/60 档扣精力；都先扣除保留精力，余数保留":
+        "Fixed runs: run the Runs count. Auto by stamina: compute runs from current stamina ÷ the selected reward tier (30/60); Runs is the upper limit (1–8). Auto max (60 stamina/run): ignore Runs and take the highest count from current stamina ÷ 60; actual claims are still charged at the selected 30/60 tier. Both subtract the reserve first and keep the remainder.",
+    "自动最高模式不使用「轮数」：按可用精力 ÷ 60 计算最高轮次":
+        "Auto max ignores Runs: the highest count is available stamina ÷ 60",
+    "固定次数为执行轮数；按精力自动时作为上限（1–8）":
+        "Fixed: number of runs to execute; Auto by stamina: upper limit (1–8)",
     "＋ 添加条目": "＋ Add entry",
     "删除选中": "Remove selected",
     "上移": "Move up",
@@ -736,15 +741,18 @@ EN: dict[str, str] = {
     "双倍 60": "Double 60",
     "单倍 30": "Single 30",
     "自动≤{n}": "Auto ≤{n}",
+    "自动最高(60/轮)": "Auto max (60/run)",
     "≤{n}": "≤{n}",
     "固定 {n}": "Fixed {n}",
     "-{n}": "-{n}",
     "停用": "Off",
     "共 {n} 条：固定 {f} 条 / 自动 {a} 条；固定预计消耗 {c} 精力（自动条目运行时按当前精力计算）。":
         "{n} entries: {f} fixed / {a} auto; fixed entries cost {c} stamina (auto entries are computed from the live stamina at run time).",
+    " 其中自动最高 {m} 条：按 60 精力/轮预算取最高轮次（忽略「轮数」），实际领奖仍按所选 30/60 档扣精力，余数保留。":
+        " Among them {m} auto-max: highest runs at a 60 stamina/run budget (Runs ignored); actual claims are still charged at the selected 30/60 tier and the remainder is kept.",
     " 保留 {r} 精力。": " Reserve {r} stamina.",
-    "计划按表格顺序逐条执行（上移/下移或选中改参数）：固定次数先占预算，自动次数只花剩余精力（扣除保留精力；读不到精力时自动条目按 0 次处理，不再盲刷）。每轮打完立刻领奖；精力不足 / 条目失败按上面的规则停止或跳过，避免继续白耗。领奖面板消耗 30（双倍 60）；战斗设置默认不调整。":
-        "Entries run from top to bottom (move up/down or select a row to edit): fixed runs claim their budget first and auto runs spend only the remainder after the reserve (when stamina cannot be read, auto entries plan 0 runs instead of blind-farming). Each run claims its reward immediately; shortages/failures stop or skip by the rules above so nothing keeps burning stamina. Reward panel costs 30 (double 60); combat settings are not changed by default.",
+    "计划按表格顺序逐条执行（上移/下移或选中改参数）：固定次数先占预算，自动次数只花满足固定条目后的剩余精力（扣除保留精力）；「自动最高（60精力/轮）」按每轮 60 精力预算取最高轮次，忽略「轮数」，实际领奖仍按所选 30/60 档扣费。读不到精力时所有自动条目按 0 次处理，不再盲刷。每轮打完立刻领奖；精力不足 / 条目失败按上面的规则停止或跳过，避免继续白耗。领奖面板消耗 30（双倍 60）；战斗设置默认不调整。":
+        "Entries run from top to bottom (move up/down or select a row to edit): fixed runs claim their budget first; auto runs spend only what remains after fixed entries (minus the reserve). Auto max (60 stamina/run) takes the highest count at a 60-stamina budget per run and ignores Runs; actual claims are still charged at the selected 30/60 tier. When stamina cannot be read, all auto entries plan 0 runs instead of blind-farming. Each run claims its reward immediately; shortages/failures stop or skip by the rules above so nothing keeps burning stamina. Reward panel costs 30 (double 60); combat settings are not changed by default.",
     # ---------------- local web UI · logs slice (web/logs.html + logs.js)
     "日志操作": "Log actions",
     "日志内容": "Log content",

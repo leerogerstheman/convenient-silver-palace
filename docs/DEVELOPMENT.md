@@ -2,7 +2,15 @@
 
 面向想从源码运行、修改或构建 CSP 的用户。普通使用者请看 [README](../README.md) 和 [USER_GUIDE](USER_GUIDE.md)。
 
-## 2026-12-26：抽卡记录页时间筛选（近 180 天 / 至今）与页签联动验证
+## 2026-12-27 夜：每日刷取体力「自动最高（60精力/轮）」
+
+- **现状核对**：v1.2.0 的原生每日任务页已有「固定次数 / 按精力自动」下拉与上限 `runs`（1–8），并非只缺 UI 入口；既有 `auto` 按条目实际领奖档 `cost`（30 或 60）计算 `min(runs, 可用//cost)`，固定条目先按实际成本预留、扣除 `reserve`、读数上限 240、未知读数计划 0。用户要的「自动判断最高轮次按六十精力算」与此不同，因此新增第三模式而不改旧 `auto`/`fixed` 语义。
+- **`tasks/stamina_plan.py`**：`MODES=("fixed","auto","auto60")`，`AUTO60_COST=60`、`AUTO60_MAX_RUNS=4`；`normalize_entry` 接受 `auto60`（及 `auto_60`/`max60` 等别名）；新增 `auto60_runs(stamina,reserve)` 与 `budget_per_round(entry)`。`allocate` 中 `auto60` 忽略 `runs`，每轮占 60 规划额度、`planned=auto_left//60`，共享固定条目预留后的余量并按行序分配；行新增 `budget_cost`，结果新增 `planned_budget`。`planned_cost` 仍为真实预计扣费 `planned × cost`（30 档时与 `planned_budget` 不同）。`stats` 仅在用到时新增 `auto60` 计数，旧统计形状不变。
+- **`tasks/training.py` / `tasks/runner.py`**：未知精力时 `auto60` 与 `auto` 一样按 0 安全回退；条目起跑与逐轮守卫的预算门槛对 `auto60` 用 60（即使领奖档为 30）；实际领奖仍传 `cost=30/60`，`claimed_costs`/`planned_cost`/结算核对按真实扣费。返回的条目含 `budget_cost`，汇总新增 `planned_budget`；`stamina_expected` 明示「自动最高（按60精力/轮预算，实际每轮 -cost，不设轮数上限）」。runner 对 `planned_runs`、战斗/领奖数与结算消耗的核对逻辑不变，因此实际少跑（次数/消耗不符）仍如实记 `mismatch`，安全跳过记 `skip`。
+- **`gui/qt_app.py` + `sc/i18n_catalog.py`**：原生每日页模式下拉新增可见项「自动最高（60精力/轮）」；选中后「轮数」输入禁用并提示该模式不使用它；表格次数列显示「自动最高(60/轮)」、预计消耗按 4×实际领奖档上限显示；摘要显示自动最高条数/60 预算/实际仍按 30/60 档扣费；中英词条、提示与说明同步。配置保存 `mode="auto60"`，保留 `reserve`/`on_short`/`on_fail`，重启由 `plan_from_config → normalize_entry` 恢复；旧固定/自动行为与旧镜像不变。
+- **可选 HTML**：`gui/web_daily_plan.py` 的宽松规范化与严格校验接受 `auto60`；`web/daily.js` 编辑器加同一选项（自动最高时禁用轮数）并补中英动态摘要/行文案。默认原生 Qt 六页不依赖 HTML。
+- **离线回归**：新增 `tools/test_daily_round_auto_offline.py`：纯函数 0/59/60/119/120/…/239/240/溢出边界、reserve、30/60 档差异、余数、未知/禁用、固定优先与多自动行序优先级、配置往返；真实 `Trainer.run` 假 Live 循环核对 30/60 档实际轮次与扣费、`runs=1` 被忽略、运行中 59 精力（够 30 不够 60）停跑；`DailyRunner` 从临时配置读取 `auto60`，核对报告 expected/actual、自然恢复 +12 容差、运行中掉到 59 时如实 `mismatch`、0 轮 `skip`；真实离屏 `MainWindow` 可见下拉项/禁用轮数/摘要/表格/保存/重启恢复/旧模式兼容/英文；可选 HTML schema 往返。全部仅假 Live、临时配置，无真实点击/扣体。
+- **未实机验证**：`auto60` 的真实游戏选档/领奖/跨条目与 OCR 时序仍属离线验证范围；未消耗任何真实精力、未改游戏资源或用户配置。
 
 - `gui/qt_app.py`
   - `g_range` 只保留两项：`近 180 天`（data `"180"`，默认）与 `至今`（data `"all"`）。`_gacha_records()` 仍返回 `(hist, recs, days)`：`days is None` 表示至今、不设时间下限，其余为近 N 天；仍先对完整历史调用 `gacha.enrich()` 再按时间/卡池过滤，所以表内 `since` 不被时间窗截断。

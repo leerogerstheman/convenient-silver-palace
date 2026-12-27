@@ -1057,7 +1057,8 @@ class Trainer:
                 st = int(start_stamina)
             except (TypeError, ValueError):
                 st = None
-        has_auto = any(entries_all[i]["mode"] == "auto" for i in enabled_idx)
+        has_auto = any(entries_all[i]["mode"] in ("auto", "auto60")
+                       for i in enabled_idx)
         if has_auto and st is None and not dry:
             try:
                 from tasks import hub
@@ -1072,8 +1073,11 @@ class Trainer:
                 self._log("自动次数：读不到当前精力 → 自动条目按 0 次处理（安全回退）")
         stamina_before = st
         alloc = sp.allocate(plan, st)
+        budget_note = ""
+        if alloc.get("planned_budget", alloc["planned_cost"]) != alloc["planned_cost"]:
+            budget_note = f"（按 60 精力/轮规划的预算额度 {alloc['planned_budget']} 精力）"
         self._log(f"历练计划：{len(enabled_idx)} 条启用，计划 {alloc['planned_runs']} 轮，"
-                  f"预计消耗 {alloc['planned_cost']} 精力，当前精力 {st}，保留 {plan['reserve']}；"
+                  f"预计消耗 {alloc['planned_cost']} 精力{budget_note}，当前精力 {st}，保留 {plan['reserve']}；"
                   f"不足={plan['on_short']}，失败={plan['on_fail']}")
         if dry:
             r = self.enter_battle(kind=first["kind"], stage=first["stage"],
@@ -1086,6 +1090,7 @@ class Trainer:
             info = alloc["entries"][ei]
             er = {"index": ei, "category": e["category"], "kind": e["kind"],
                   "stage": e["stage"], "mode": e["mode"], "cost": e["cost"],
+                  "budget_cost": int(info.get("budget_cost") or sp.budget_per_round(e)),
                   "runs_requested": e["runs"], "planned": int(info.get("planned", 0)),
                   "done": 0, "claimed": 0, "cost_settled": 0,
                   "status": "pending", "reason": info.get("reason", "")}
@@ -1107,12 +1112,13 @@ class Trainer:
             t = self.text()
             st_now = read_stamina(t)
             avail = sp.effective_stamina(st_now, plan["reserve"]) if st_now is not None else None
-            if e["mode"] == "auto" and avail is not None:
-                allowed = min(planned, avail // e["cost"])
+            unit = int(info.get("budget_cost") or sp.budget_per_round(e))
+            if e["mode"] in ("auto", "auto60") and avail is not None:
+                allowed = min(planned, avail // unit)
                 if allowed <= 0:
                     er["status"] = "skipped"
                     er["reason"] = "insufficient"
-                    self._log(f"条目 {ei + 1} 精力不足 → 跳过本条")
+                    self._log(f"条目 {ei + 1} 精力不足（可用 {avail}，每轮预算 {unit}） → 跳过本条")
                     if plan["on_short"] == "skip":
                         continue
                     stop_reason = "insufficient"
@@ -1127,8 +1133,14 @@ class Trainer:
                     continue
                 stop_reason = "insufficient"
                 break
+            if e["mode"] == "auto60":
+                rule_txt = f"自动最高（按 {unit} 精力/轮预算，实际领奖每轮扣 {e['cost']}）"
+            elif e["mode"] == "auto":
+                rule_txt = "自动"
+            else:
+                rule_txt = "固定"
             self._log(f"条目 {ei + 1}/{len(enabled_idx)}：{e['category']}·{e['kind']}·{e['stage']} "
-                      f"{'自动' if e['mode'] == 'auto' else '固定'} {planned} 轮 ×{e['cost']} 精力")
+                      f"{rule_txt} {planned} 轮")
             entry_short = False
             entry_failed = False
             entry_reason = ""
@@ -1138,11 +1150,13 @@ class Trainer:
                 st_round = read_stamina(t)
                 avail_round = (sp.effective_stamina(st_round, plan["reserve"])
                                if st_round is not None else None)
-                if avail_round is not None and avail_round < e["cost"]:
+                if avail_round is not None and avail_round < unit:
                     entry_short = True
                     entry_reason = "insufficient"
+                    need_txt = (f"{unit}（按 60 精力/轮自动预算）"
+                                if e["mode"] == "auto60" else str(unit))
                     self._log(f"条目 {ei + 1} 第 {i + 1}/{planned} 轮：可用精力 "
-                              f"{avail_round}<{e['cost']} → 不再进入")
+                              f"{avail_round}<{need_txt} → 不再进入")
                     break
                 r = self.enter_battle(kind=e["kind"], stage=e["stage"], cost=e["cost"],
                                       category=e["category"])
@@ -1266,6 +1280,7 @@ class Trainer:
                "claimed_costs": claimed_costs,
                "claimed_cost_evidence": claimed_cost_evidence,
                "planned_cost": alloc["planned_cost"],
+               "planned_budget": alloc.get("planned_budget", alloc["planned_cost"]),
                "planned_runs": alloc["planned_runs"],
                "runs_done": sum(er["done"] for er in entry_results),
                "claims": sum(er["claimed"] for er in entry_results),

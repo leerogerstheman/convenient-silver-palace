@@ -1299,7 +1299,8 @@ class MainWindow(QMainWindow):
         self.tr_mode = QComboBox()
         self.tr_mode.addItem(T("固定次数"), "fixed")
         self.tr_mode.addItem(T("按精力自动"), "auto")
-        self.tr_mode.setToolTip(T("固定次数：按「轮数」执行；按精力自动：用当前精力计算可刷轮数，「轮数」作为上限（1–8），扣除保留精力，余数保留"))
+        self.tr_mode.addItem(T("自动最高（60精力/轮）"), "auto60")
+        self.tr_mode.setToolTip(T("固定次数：按「轮数」执行。按精力自动：用当前精力 ÷ 所选领奖档（30/60）计算轮数，「轮数」为上限（1–8）。自动最高（60精力/轮）：不看「轮数」，用当前精力 ÷ 60 取最高轮次，实际领奖仍按所选 30/60 档扣精力；都先扣除保留精力，余数保留"))
         row.addWidget(self.tr_mode)
         lay.addLayout(row)
 
@@ -1352,9 +1353,11 @@ class MainWindow(QMainWindow):
         lay.addWidget(self.tr_plan_summary)
 
         shint = QLabel("计划按表格顺序逐条执行（上移/下移或选中改参数）：固定次数先占预算，"
-                       "自动次数只花剩余精力（扣除保留精力；读不到精力时自动条目按 0 次处理，"
-                       "不再盲刷）。每轮打完立刻领奖；精力不足 / 条目失败按上面的规则停止或跳过，"
-                       "避免继续白耗。领奖面板消耗 30（双倍 60）；战斗设置默认不调整。")
+                       "自动次数只花满足固定条目后的剩余精力（扣除保留精力）；「自动最高（60精力/轮）」"
+                       "按每轮 60 精力预算取最高轮次，忽略「轮数」，实际领奖仍按所选 30/60 档扣费。"
+                       "读不到精力时所有自动条目按 0 次处理，不再盲刷。每轮打完立刻领奖；"
+                       "精力不足 / 条目失败按上面的规则停止或跳过，避免继续白耗。"
+                       "领奖面板消耗 30（双倍 60）；战斗设置默认不调整。")
         shint.setObjectName("Muted")
         shint.setWordWrap(True)
         lay.addWidget(shint)
@@ -1584,7 +1587,10 @@ class MainWindow(QMainWindow):
                 cost = 60 if int(e.get("cost", 30) or 30) == 60 else 30
                 cost_txt = T("双倍 60") if cost == 60 else T("单倍 30")
                 runs = int(e.get("runs", 1) or 1)
-                if e.get("mode") == "auto":
+                if e.get("mode") == "auto60":
+                    mode_txt = T("自动最高(60/轮)")
+                    spend = T("≤{n}", n=stamina_sp.AUTO60_MAX_RUNS * cost)
+                elif e.get("mode") == "auto":
                     mode_txt = T("自动≤{n}", n=runs)
                     spend = T("≤{n}", n=runs * cost)
                 else:
@@ -1631,7 +1637,20 @@ class MainWindow(QMainWindow):
             self.tr_mode.setCurrentIndex(i if i >= 0 else 0)
         finally:
             self._plan_loading = prev_loading
+        self._sync_tr_mode_controls()
         self._update_stamina_plan_summary()
+
+    def _sync_tr_mode_controls(self):
+        """auto60 derives the highest run count itself; runs is not an input."""
+        if not hasattr(self, "tr_runs") or not hasattr(self, "tr_mode"):
+            return
+        mode = self.tr_mode.currentData() or "fixed"
+        if mode == "auto60":
+            self.tr_runs.setEnabled(False)
+            self.tr_runs.setToolTip(T("自动最高模式不使用「轮数」：按可用精力 ÷ 60 计算最高轮次"))
+        else:
+            self.tr_runs.setEnabled(self.ck_auto.isChecked())
+            self.tr_runs.setToolTip(T("固定次数为执行轮数；按精力自动时作为上限（1–8）"))
 
     def _on_tr_row_selected(self):
         if getattr(self, "_plan_loading", False):
@@ -1700,8 +1719,12 @@ class MainWindow(QMainWindow):
         if not st["enabled"]:
             self.tr_plan_summary.setText(T("精力计划：没有启用的条目。"))
             return
+        auto_total = st["auto"] + st.get("auto60", 0)
         txt = T("共 {n} 条：固定 {f} 条 / 自动 {a} 条；固定预计消耗 {c} 精力（自动条目运行时按当前精力计算）。",
-                n=st["total"], f=st["fixed"], a=st["auto"], c=st["fixed_cost"])
+                n=st["total"], f=st["fixed"], a=auto_total, c=st["fixed_cost"])
+        if st.get("auto60"):
+            txt += T(" 其中自动最高 {m} 条：按 60 精力/轮预算取最高轮次（忽略「轮数」），实际领奖仍按所选 30/60 档扣精力，余数保留。",
+                     m=st["auto60"])
         if st["reserve"]:
             txt += T(" 保留 {r} 精力。", r=st["reserve"])
         self.tr_plan_summary.setText(txt)
@@ -1809,6 +1832,7 @@ class MainWindow(QMainWindow):
         if hotel_on and multi:
             self.sp_hotel_rooms.setValue(12)
         self.sp_hotel_rooms.setEnabled(hotel_on and not multi)
+        self._sync_tr_mode_controls()
         for w in (self.ck_close_game, self.ck_close_script):
             w.setEnabled(self.ck_end.isChecked())
 
