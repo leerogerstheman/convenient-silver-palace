@@ -2,15 +2,15 @@
 
 分支 `feat/gather-route-v2`，基线 v1.3.0 `ea6a3f6`。本文件只描述**已实现**的后端；没有改游戏配置/用户 `routes/*.json`，没有操作游戏或桌面。所有实机结论需 lead 在 live 窗口独立取得。
 
-> **2026-12-28 07:40 主代理实机补记（覆盖下文过时判断）**
+> **2026-12-28 08:06 主代理实机补记（覆盖下文过时判断）**
 >
-> 后端已合入本地 `main`（`adecc48` + merge `c57d1fe`）；主代理随后在 `main` 又补了一次实机证据时序修正（见 §7），离线回归现为 **36 tests OK**。本轮由主代理独占实机键鼠/OCR 做了多轮验证，结果如下：
+> 后端已合入本地 `main`（`adecc48` + merge `c57d1fe`）；主代理随后在 `main` 又补了一次实机证据时序修正（见 §7），离线回归现为 **36 tests OK**。本轮由主代理独占实机键鼠/OCR 做了多轮验证，**08:03:43 取得一次严格正向实机验收：`status=completed, collected=1, target=picked, trigger=grab_left, qty_confidence=high`；背包由 ×58→×59。** 详情见 §8。此前负例与限制如下：
 >
 > - **路书/移动原型走通，但尚无成功采集。** 从 TP0001 传送落点 `3045.289,4970.186` 出发，v2 自动走过内圈铺装弧线、石拱廊和园路，到达教堂北区水泵花带；一张实拍帧 `_research/gather-routes-v2/live/p4_garden_scan/scan_50.jpg` 可见蓝白发光株。随后以 `proximity` 等策略运行的 P4 五目标得到 `not_reached(blocked)`×1、`no_gain(proximity_timeout)`×4、`collected=0`。这些是运行事实，不能叫路线验收成功。
 > - **布客区**：修正转向速度反馈和 18ms 小侧向修正后，v2 从 TP0601 完整走到 GM0601/GM0602 两处，仍为 0 条严格获得。全景只见小型装饰蓝花；没有可归因于采集物的命中证据。
 > - **桥前区**：新引擎从 TP0202 走到 GM0205、GM0208，各 F 两次无严格获得；继续时游戏断线（错误码 80），GM0211 未测到。重启并回到世界后完成上面的 P3/P4 实机。
 > - **关键研究更正：看见青白发光株不等于已经会采。** 逐帧复核 P3/P4 后发现，右侧 `金枝槲寄生 ×1` 滚出之前角色有短促主动出手/金色划击特效；之前视频报告的“走近自动拾取、无需左键”是稀疏取帧漏检。详细更正见 `_research/gather-routes-v2/phase1/p4_attack_correction.md`。因此 §2 把 `proximity` 当作最可能成功写法的文字已经过时；它是**探测/等待动作**，不是已证实的采集动作。
-> - **攻击尝试仍未验收。** 主代理原地试过 F、长按/短点左键、结合 W/S/D 位移与转身、以及多次短点；也打开游戏“背包→其他材料”只读核对，`金枝槲寄生` 在短点测试前后均显示 `×58`。没有严格新 toast，库存也未观察到 +1，故不能宣称实际采到；更没有证据把任何一次负例断言为“已采/刷新/机制不对”。功效、瞄准方向、距离、按键时序与目标刷新仍待解决。
+> - **早期攻击尝试未验收，后由 08:03 正向证据补齐。** 主代理原地试过 F、长按/短点左键、结合 W/S/D 位移与转身、以及多次短点；也打开游戏“背包→其他材料”只读核对，`金枝槲寄生` 在早期短点测试前后均显示 `×58`。那些负例说明没瞄准/贴足/时机不对不等于目标不可采；不能断言“已采/刷新/机制不对”。最终成功手法见 §8。
 > - 研究草稿/证据均为本地，不随仓库发布；含 UID 或私有画面的原始帧不要提交。当前没有新的可发布预设，不应将 `routes/mistletoe_boutique_circle.json` 或研究目录的 Mistletoe 草稿列为已验证路线。
 
 ## 1. 完成内容（可直接用）
@@ -93,7 +93,7 @@ target：`status ∈ pending|picked|inconclusive|no_gain|not_reached|aim_unverif
 - **hold_left** 仍实验性：anchor 模板只是画面一致性验证，不等于目标可采；没有实机成功 hold route 前 UI 不应宣称支持。长按默认 4000ms、wait 8000ms 可配置；弱完成只待复核。
 - **`look` 无 anchor** 只是相对鼠标移动 + 等 settle，标记 observed/experimental，不能作为 hold 的瞄准依据；锚点模板匹配对分辨率/语言/画面设置敏感，失败会 fail closed。
 - **`verification`/route promotion** 没有 CLI 自动写回功能；按原路线保留人工维护。旧 `route_record` 与 `test_routes_offline` 的旧路径未改，避免破坏兼容；`run_routes` 实机 path 变更只由本轮测试与 dry 验证覆盖，未做纯实机旧三连回归。
-- 测试是 FakeIO/虚拟时钟：36 个新测试通过不等于实机成功率；真实 OCR 延迟/交互范围/刷新/长按完成提示需 lead live 验证。主代理已做真实链路 smoke/行走/负例（§7），但尚无正向实机验收。
+- 测试是 FakeIO/虚拟时钟：36 个新测试通过不等于实机成功率；真实 OCR 延迟/交互范围/刷新/长按完成提示需 lead live 验证。主代理已做真实链路 smoke/行走/负例（§7），并有一次严格正向的实机验收（§8）；不代表所有点位/刷新周期均已验证。
 
 ## 5. 自测（全部从 %TEMP% 以 `python -B -X utf8`、`PYTHONUTF8/IOENCODING=utf-8` 跑，无真实键鼠）
 
@@ -126,3 +126,11 @@ python -B -X utf8 main.py route_migrate mistletoe_bridgehead --out <temp_new.jso
 - `tools/test_gather_v2_offline.py`：新增朝向速度不衰减、保留小侧向修正、`grab_left` 仅鼠标且需严格获得、长按期间 toast 出现且结束时已消失仍能记账等回归；共 **36 tests OK**。
 - 真实链路 smoke：`live/v2_runs/20261228-060507-smoke_gather_v2_move_c7-f0fb`、`...060645...c8-0dbd` 均 completed；P4 完整试跑 `...065013-mistletoe_church_north_gardens-0834`；布客完整走到两点 `...062106-mistletoe_boutique_circle-9a30`；桥前网络中断 `...063811-mistletoe_bridgehead-4e10`。不要只凭数量填路线通过。
 - 游戏操作仅经键鼠/OCR/游戏自身地图和背包界面；没有读写游戏内存/改游戏文件。用户账号 UID 与原始帧只留本地。
+
+## 8. 首次正向实机验收：蓝白发光株 ×1（2026-12-28 08:03:43）
+
+- **证据目录**：`F:\bsp\_research\gather-routes-v2\live\v2_runs\20261228-080326-probe_p4_cyan_close_and_hold_attack-3dcb`（manifest/journal/ocr/frames/result/state 齐）。`result.json`: run `completed, ok=true, collected=1`; target `P4_real_cyan_upright_01` `status=picked, trigger=grab_left, units_confirmed=1, qty_confidence=high, event_ids=[t00-evt-0001]`。journal 08:03:43.014 `gain_observation phase=during_hold, raw=金枝栅寄生x1, qty=1`（OCR 把“槲”误作“栅”，严格别名解析归一），证据帧 `frames/t00-s02-a1-gain-held.jpg`。画面右侧清楚显示蓝白图标 `金枝槲寄生 ×1`，角色伸手、手旁白色环状光效；原先位于前方花带的亮蓝白直立发光株已不在原位。
+- **独立库存核对**：成功后打开游戏“背包→其他材料”，同一蓝白果穗图标选中详情读数为 `×59`；此前 07:20、07:32 两次只读检查均为 `×58`。读后截图 `live/p4_inventory/after_attack_probes.png`，归档 `live/verified_inventory_x59_20261228-080504.png`；命中画面归档 `live/verified_pickup_gain_x1_20261228-080343.jpg`。没有用奖励/任务/其他物品冒充。
+- **实机成功动作**：先在道路上通过慢速环视找到右侧橙粉花带中的**竖直、饱和青蓝/冷白发光株**；用鼠标相对转向让目标落在准星附近（最终证据 `live/p4_aim38/p4_aim38_20.jpg`，青白目标原图坐标约 x975,y512；扫描图 `live/p4_garden_scan/scan_38.jpg`）。正向 W 走 500ms 再次截图，目标仍居中且更大（`...walk500-0ea8/frames/t00-s00-raw-w.jpg`）；再 W 走 300ms 到近身（该 run 的 `t00-s00-raw-w.jpg` baseline 可见其很近）。随后 `pickup.method=grab_left, hold_ms=1800, attempts=2, wait_ms=5000`，**只在按住期间** OCR 即读到新严格获得，第一次尝试即成功并释放。无需 F、右键或等待自动拾取；不要照抄早期“proximity”。按键语义按 HUD 为左键“抓取”，动作是持续短程抓取/出手，不把它再误称为已证的普通攻击。
+- **为什么这次被记到**：提交 `62148d0` 让 `OwnedInput.mouse_down` 保留按键并由引擎在按住期间反复读帧；新 toast 在按键尚未松开时已出现，旧实现要松键后才 OCR 会漏记。该正向 run 的 journal `input_down < gain_observation < input_up`；`frames/...gain-held.jpg` 是按住期间留存的原始命中画面。
+- **路线化边界**：本次是“实机视觉闭环定位 + v2 动作执行”的正向探针，不是从固定传送点一键开始的完整发布预设。已验证可复用的要素是：到目标区域→目视找到蓝白直立发光株并转向居中→分小段 W 靠近并逐步截图确认目标变大且在正前→近身按住左键最长1.8s，同时严格监测 toast→成功后立即松键、结果/库存双证据。不同机器视角灵敏度、目标距离/遮挡与刷新仍需路线录制；当前未将研究探针放进 `routes/`，也不声称其余节点或每日刷新验证完成。
