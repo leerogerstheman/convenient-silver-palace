@@ -1,5 +1,15 @@
 # 更新日志
 
+## v1.4.2 — 2026-12-30
+
+日间/夜间主题切换性能修复。默认界面、主题配色、配置键和任务逻辑不变；v1.4.1 的断线恢复、抽卡提前停止翻页与动机缩略图全部保留。
+
+### 外观主题：消除整应用样式表重刷
+- **原因：** `MainWindow._apply_native_theme()` 每次切换都会通过 `qt_theme.apply_app_theme()` 调用 `QApplication.setStyleSheet()`，让 Qt 重新解析/传播样式并重刷整应用的 671–725 个控件（包含当时不可见的页面和抽卡表）。本机 Windows QPA 隔离测量中，仅这一步就约 1.44–2.65 秒；它是主线程同步执行，不是截屏、OCR、网络或动画等待，也不是屏幕渲染本身需要这么久。
+- **修复：** 新增 `qt_theme.apply_app_palette()`（只更新全应用调色板和 `csp_native_theme` 属性）与 `qt_theme.apply_window_theme()`（把主题 QSS 只设在 `MainWindow` 上，由子控件继承）。`MainWindow` 启动时清掉任何遗留的应用级 QSS；入口 `main()` 只先应用调色板；托盘 `QMenu` 以 `MainWindow` 为父对象，继续继承同一套主题样式。保留 `apply_app_theme()` 供独立预览工具/单测使用。
+- **实测：** 同一台 Windows 桌面、同源码、临时配置与隔离的 302 条抽卡记录回放：应用级 `setStyleSheet` 为 1.44–2.65 秒，窗口级为 0.38–0.40 秒；修复后一次完整 `set_theme`（含配置保存、窗口样式、标题栏/控件更新）约 0.58 秒，离屏约 0.42 秒。主题切换仍是同步即时生效，不改为延迟动画。
+- **验证：** `test_native_theme_offline.py` 9 项、`test_native_theme_entry_offline.py` 10 项、`test_web_native_theme_offline.py` 40/40、真实 Windows 窗口像素/DWM 回归 75/75、`test_gui_layout_offline.py` 6 项、`test_gui_value_dropdowns_offline.py` 通过。真实窗口测试同步修订了过期的按钮枚举（只看 3 个最小化/最大化/关闭按钮）和 QSS 断言（检查窗口级 QSS，且全应用 QSS 为空）。
+
 ## v1.4.1 — 2026-12-30
 
 稳定性、抽卡体验与素材补齐更新。默认仍是纯 Qt Widgets 原生六页，不改默认配置，不新增后台键鼠能力；v1.4.0 的咖啡工坊、地产两段式协助、历练连续多轮、月卡守卫与希尔伯特旅馆长跑均保留。

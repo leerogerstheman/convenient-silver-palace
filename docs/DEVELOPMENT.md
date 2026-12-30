@@ -2,6 +2,13 @@
 
 面向想从源码运行、修改或构建 CSP 的用户。普通使用者请看 [README](../README.md) 和 [USER_GUIDE](USER_GUIDE.md)。
 
+## 2026-12-30：主题切换性能（v1.4.2）
+
+- 现象与定位：日间/夜间点击后约 3–4 秒才完成。隔离计时确认 `QApplication.setStyleSheet(LIGHT_QSS/DARK_QSS)` 位于主线程同步路径，一次性重新样式化整个进程的 671–725 个控件（含隐藏页面）；Windows QPA 实测这一步 1.44–2.65 秒，不是渲染/OCR/网络/动画延迟。
+- 改动：`gui/qt_theme.py` 增加 `apply_app_palette()`（全应用轻量调色板 + 属性）与 `apply_window_theme()`（只对 `MainWindow` 设置主题 QSS，子控件继承）；`apply_app_theme()` 仍作为独立工具/单测的全应用兼容路径。`gui/qt_app.py` 的 `MainWindow` 改用窗口级 QSS，构建时清空遗留应用级 QSS，`main()` 启动只先设调色板，托盘菜单 `QMenu(self)` 随主窗口继承主题。`ThemeController`、`ui.theme` 保存/失败回滚、DWM 标题栏、颜色 token 与任务逻辑未改。
+- 实测（同机隔离、只读 live 历史的副本、302 条抽卡记录）：应用级 setStyleSheet 1.44–2.65 秒 → 窗口级 0.38–0.40 秒；完整 `set_theme` 约 0.58 秒（离屏约 0.42 秒）。基准脚本与结果：`F:\bsp\_research\theme-latency-20261230\`。
+- 回归：`test_native_theme_offline.py`、`test_native_theme_entry_offline.py`、`test_web_native_theme_offline.py`、`test_native_theme_real_window.py`、`test_gui_layout_offline.py`、`test_gui_value_dropdowns_offline.py` 均通过；原测试中 `app.styleSheet()` 的过时断言改为验证窗口级 QSS 且应用级为空。未改动真实 `config.json`、抽卡存档或游戏。
+
 ## 2026-12-30：抽卡记录提前停止翻页（v1.4.1）
 
 - `tasks/gacha.py`：`GachaScraper` 增加可选 `history`（不传时只读加载默认存档）；新增 `_HistoryView` / `_EarlyStopTracker`，`scrape_banner()` 逐页核对旧档。整页记录（按 `type,name,banner,time` 同签名计数得到与 `merge_records_ex` 一致的 `n`，再以 `record_key` 对照）全部命中且同秒批次闭合时提前停止；有新增时读到第一张全旧页为止。旧档校验包含字段/重算 key/重复/连续 `n`/条数容量；空档、异常页形、漏读、歧义或无法排除缺页时回退原全量翻页。每池独立，`scrape_stats`/`last_banner_stats` 记录页数、停止页、原因与诊断。

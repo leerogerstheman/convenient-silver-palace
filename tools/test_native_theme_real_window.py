@@ -268,7 +268,9 @@ def _measure_window(win, arr) -> dict:
     s_rect = _widget_rect(win, sidebar, dpr)
     top_bottom = min(H, t_rect[3] + 1)
     left_right = min(W, s_rect[2] + 1)
-    buttons = [b for b in title.findChildren(QPushButton) if b.isVisible()]
+    # Only the three minimize/maximize/close controls; the title bar also
+    # hosts the two ThemeSwitch buttons, which are covered by the entry tests.
+    buttons = [b for b in title.window_buttons if b.isVisible()]
     controls = []
     for b in buttons:
         rect = _widget_rect(win, b, dpr)
@@ -363,7 +365,8 @@ def run_child_native_only(config_path: str, outdir: Path) -> int:
         _pump(app, 0.95)  # let scheduled DWM re-applies settle
         checks.require(startup_theme == "light" and win._native_theme == "light" and
                        win._theme_controller.current() == "light", "native-only boot reads saved ui.theme=light")
-        checks.require(app.styleSheet() == qt_theme.LIGHT_QSS, "native-only app stylesheet is LIGHT_QSS")
+        checks.require(win.styleSheet() == qt_theme.LIGHT_QSS, "native-only window stylesheet is LIGHT_QSS")
+        checks.require(app.styleSheet() == "", "theme QSS is window-scoped, not process-wide")
         checks.require(app.palette().color(QPalette.ColorRole.Window).name().lower() == "#f4f1e9",
                        "native-only app palette is the light palette")
         checks.require(not win._web_pages and "gui.web_host" not in sys.modules and
@@ -419,7 +422,8 @@ def _json_state(win, app, host, hwnd, config_path: Path, tag: str) -> dict:
         "tag": tag, "native_theme": win._native_theme, "controller": win._theme_controller.current(),
         "config_memory": (win.cfg.get("ui") or {}).get("theme"),
         "config_disk": json.loads(Path(config_path).read_text(encoding="utf-8")).get("ui", {}).get("theme"),
-        "app_is_light_qss": app.styleSheet() == __import__("gui.qt_theme", fromlist=["x"]).LIGHT_QSS,
+        "win_is_light_qss": win.styleSheet() == __import__("gui.qt_theme", fromlist=["x"]).LIGHT_QSS,
+        "app_has_qss": bool(app.styleSheet()),
         "app_palette_window": app.palette().color(QPalette.ColorRole.Window).name(),
         "dwm_readback": {"attribute": attr, "hr": hr, "value": val},
         "native_titlebar_info": info,
@@ -539,7 +543,8 @@ def run_parent(outdir: Path, temp_cfg_dir: Path) -> int:
                        "real top chrome is custom Qt TitleBar + QFrame#Sidebar with six Nav buttons")
         st_dark = _json_state(win, app, host, hwnd, cfg_path, "dark_initial")
         checks.require(st_dark["native_theme"] == "dark" and st_dark["controller"] == "dark" and
-                       st_dark["app_is_light_qss"] is False and st_dark["config_disk"] == "dark" and
+                       st_dark["win_is_light_qss"] is False and st_dark["app_has_qss"] is False and
+                       st_dark["config_disk"] == "dark" and
                        st_dark["web"]["data_theme"] == "dark" and st_dark["web"]["persist"] == "config",
                        "initial native+web+disk state is dark", st_dark)
         hr0, val0 = _dwm_get(hwnd, 20)
@@ -587,7 +592,8 @@ def run_parent(outdir: Path, temp_cfg_dir: Path) -> int:
         _pump(app, 0.98)  # all delayed titlebar re-applies plus compositor settle
         st_light = _json_state(win, app, host, hwnd, cfg_path, "light_after_real_click")
         checks.require(st_light["native_theme"] == "light" and st_light["controller"] == "light" and
-                       st_light["app_is_light_qss"] is True and st_light["app_palette_window"].lower() == "#f4f1e9" and
+                       st_light["win_is_light_qss"] is True and st_light["app_has_qss"] is False and
+                       st_light["app_palette_window"].lower() == "#f4f1e9" and
                        st_light["config_disk"] == "light" and st_light["web"]["data_theme"] == "light" and
                        st_light["web"]["CspTheme.get"] == "light",
                        "native QSS/palette, controller, disk, and overview all report light", st_light)
@@ -620,7 +626,8 @@ def run_parent(outdir: Path, temp_cfg_dir: Path) -> int:
         checks.require(win.stack.currentIndex() == 5 and win.stack.isVisible() and not host.isVisible(),
                        "navigated to native settings page (stack visible, overview Web host hidden)")
         st_native = _json_state(win, app, host, hwnd, cfg_path, "light_native_settings")
-        checks.require(st_native["native_theme"] == "light" and st_native["app_is_light_qss"] is True and
+        checks.require(st_native["native_theme"] == "light" and st_native["win_is_light_qss"] is True and
+                       st_native["app_has_qss"] is False and
                        st_native["current_index"] == 5, "native settings keeps native light theme")
         _nimg, arr_native = _capture_window(win, hwnd, app, outdir / "light_native_settings.png")
         native_metrics = _measure_window(win, arr_native)
@@ -648,7 +655,8 @@ def run_parent(outdir: Path, temp_cfg_dir: Path) -> int:
         _pump(app, 0.35)
         st_fail = _json_state(win, app, host, hwnd, cfg_path, "light_after_failed_save")
         checks.require(st_fail["native_theme"] == "light" and st_fail["controller"] == "light" and
-                       st_fail["app_is_light_qss"] is True and st_fail["config_disk"] == "light" and
+                       st_fail["win_is_light_qss"] is True and st_fail["app_has_qss"] is False and
+                       st_fail["config_disk"] == "light" and
                        st_fail["web"]["data_theme"] == "light",
                        "failed dark save keeps native shell, controller, disk and page light", st_fail)
         checks.require(cfg_path.read_bytes() == disk_before_fail, "failed save did not modify isolated config.json")
@@ -670,7 +678,8 @@ def run_parent(outdir: Path, temp_cfg_dir: Path) -> int:
         _pump(app, 1.02)  # > max reapply delay 700ms + compositor settle
         st_back = _json_state(win, app, host, hwnd, cfg_path, "dark_roundtrip")
         checks.require(st_back["native_theme"] == "dark" and st_back["controller"] == "dark" and
-                       st_back["app_is_light_qss"] is False and st_back["app_palette_window"].lower() == "#f3f3f3" and
+                       st_back["win_is_light_qss"] is False and st_back["app_has_qss"] is False and
+                       st_back["app_palette_window"].lower() == "#f3f3f3" and
                        st_back["config_disk"] == "dark" and st_back["web"]["data_theme"] == "dark",
                        "native QSS/palette, controller, disk, and page restored to dark", st_back)
         checks.require(json.loads(cfg_path.read_text(encoding="utf-8")) == original_cfg,

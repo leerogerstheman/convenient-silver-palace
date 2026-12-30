@@ -2,7 +2,7 @@
 
 本文面向想了解采集路线原理、或想添加新材料/新城区路线的高级用户。普通使用者只需要看 [README](../README.md) 的「采集路线」和 [USER_GUIDE](USER_GUIDE.md)。
 
-当前版本：v1.4.1（2026-12-27）；路线基础设施沿用 2026-12-22 的研究口径，采集成功率限制见 [GATHER_ROUTES_STATUS.md](GATHER_ROUTES_STATUS.md)。
+当前版本：v1.4.2（2026-12-30）；路线基础设施沿用 2026-12-22 的研究口径，采集成功率限制见 [GATHER_ROUTES_STATUS.md](GATHER_ROUTES_STATUS.md)。
 
 ## 1. 它解决什么问题
 

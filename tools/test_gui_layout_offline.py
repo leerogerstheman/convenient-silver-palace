@@ -422,7 +422,8 @@ class LayoutRegression(unittest.TestCase):
         counts = {}
         for theme in ("dark", "light"):
             w = self.new_window("zh", theme)
-            self.assertEqual(APP.styleSheet(), qt_theme.qss_for(theme))
+            self.assertEqual(w.styleSheet(), qt_theme.qss_for(theme))
+            self.assertEqual(APP.styleSheet(), "")
             self.populate(w)
             for width, height in ((1600, 1000), (1300, 880), (1080, 700), (1024, 720), (900, 600)):
                 self.resize(w, width, height)
@@ -599,7 +600,8 @@ class LayoutRegression(unittest.TestCase):
     # ------------------------------------- 5. English long copy -> scroll, not clip
     def test_english_long_copy_uses_visible_scrollable_fallback(self):
         w = self.new_window("en", "dark")
-        self.assertEqual(APP.styleSheet(), qt_theme.DARK_QSS)
+        self.assertEqual(w.styleSheet(), qt_theme.DARK_QSS)
+        self.assertEqual(APP.styleSheet(), "")
         self.populate(w)
         self.resize(w, 1300, 880)
         self.goto(w, 5)

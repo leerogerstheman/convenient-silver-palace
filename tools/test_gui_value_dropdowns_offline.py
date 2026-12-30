@@ -700,7 +700,8 @@ def test_minimum_size_themes_and_evidence():
         # ---- Moonlit dark ----
         _goto(w, 1)
         _reveal(w, w.sp_vine_claims)
-        assert w._native_theme == "dark" and APP.styleSheet() == qt_theme.DARK_QSS
+        assert w._native_theme == "dark" and w.styleSheet() == qt_theme.DARK_QSS
+        assert APP.styleSheet() == ""
         _save_window_shot(w, "dark_daily_min_1080x700_claims.png",
                           "Moonlit dark, minimum 1080x700 window, daily page scrolled to claims row")
         view = _open_popup(w.sp_vine_claims)
@@ -717,7 +718,8 @@ def test_minimum_size_themes_and_evidence():
         result = w._theme_controller.set_theme("light")
         _pump(0.35)
         assert result == {"ok": True, "theme": "light"}, result
-        assert w._native_theme == "light" and APP.styleSheet() == qt_theme.LIGHT_QSS
+        assert w._native_theme == "light" and w.styleSheet() == qt_theme.LIGHT_QSS
+        assert APP.styleSheet() == ""
         assert config.load()["ui"]["theme"] == "light"
         _goto(w, 1)
         _assert_visible_and_unclipped(w, w.sp_vine_claims)
@@ -755,7 +757,8 @@ def test_minimum_size_themes_and_evidence():
         result = w._theme_controller.set_theme("dark")
         _pump(0.35)
         assert result == {"ok": True, "theme": "dark"}
-        assert w._native_theme == "dark" and APP.styleSheet() == qt_theme.DARK_QSS
+        assert w._native_theme == "dark" and w.styleSheet() == qt_theme.DARK_QSS
+        assert APP.styleSheet() == ""
         _goto(w, 5)
         _assert_visible_and_unclipped(w, w.sp_shot_days)
         view = _open_popup(w.sp_shot_days)

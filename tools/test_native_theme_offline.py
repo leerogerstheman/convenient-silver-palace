@@ -411,14 +411,15 @@ class NativeThemeTests(unittest.TestCase):
             self.assertTrue(all(theme == "dark" for _win, theme in seen))
             self.assertEqual(w._native_titlebar.get("theme"), "dark")
         self.assertEqual(w._native_theme, "dark")
-        qt_theme.apply_app_theme(self.app, "dark")
+        qt_theme.apply_app_palette(self.app, "dark")
 
     # -------------------------------------------------------------- MainWindow
     def test_dark_window_pixel_stable_across_light_roundtrip_and_live_roles(self):
         w, cfg = self._make_window(None)
         self.assertEqual(w._native_theme, "dark")
         self.assertEqual(w._theme_controller.current(), "dark")
-        self.assertEqual(self.app.styleSheet(), qt_theme.DARK_QSS)
+        self.assertEqual(w.styleSheet(), qt_theme.DARK_QSS)
+        self.assertEqual(self.app.styleSheet(), "", "window-scoped QSS must not walk QApplication")
         self.assertEqual(w.preview.objectName(), "PreviewCanvas")
         self.assertIn("#151a21", w.g_table.horizontalHeader().styleSheet())
 
@@ -448,7 +449,8 @@ class NativeThemeTests(unittest.TestCase):
         res = w._theme_controller.set_theme("light")
         self.assertEqual(res, {"ok": True, "theme": "light"})
         self.assertEqual(w._native_theme, "light")
-        self.assertEqual(self.app.styleSheet(), qt_theme.LIGHT_QSS)
+        self.assertEqual(w.styleSheet(), qt_theme.LIGHT_QSS)
+        self.assertEqual(self.app.styleSheet(), "")
         self.assertEqual(self.app.palette().color(QPalette.ColorRole.Window).name().lower(), "#f4f1e9")
         self.assertEqual(w._native_titlebar.get("theme"), "light")
         saved = json.loads(_read(config.PATH))
@@ -482,7 +484,8 @@ class NativeThemeTests(unittest.TestCase):
         res = w._theme_controller.set_theme("dark")
         self.assertEqual(res, {"ok": True, "theme": "dark"})
         self.assertEqual(w._native_theme, "dark")
-        self.assertEqual(self.app.styleSheet(), qt_theme.DARK_QSS)
+        self.assertEqual(w.styleSheet(), qt_theme.DARK_QSS)
+        self.assertEqual(self.app.styleSheet(), "")
         self.assertEqual(self.app.palette().color(QPalette.ColorRole.Window), self.base_window)
         self.assertIn("#eb5757", w.status.styleSheet().lower())
         self.assertEqual(w.status_daily.table.item(0, 1).foreground().color().name().lower(), "#eb5757")
@@ -506,7 +509,8 @@ class NativeThemeTests(unittest.TestCase):
         self.assertEqual(sorted(m for m in sys.modules if m.startswith("PySide6.QtWebEngine")), [])
         self.assertEqual(w._native_theme, "light")
         self.assertEqual(w._theme_controller.current(), "light")
-        self.assertEqual(self.app.styleSheet(), qt_theme.LIGHT_QSS)
+        self.assertEqual(w.styleSheet(), qt_theme.LIGHT_QSS)
+        self.assertEqual(self.app.styleSheet(), "")
         self.assertEqual(self.app.palette().color(QPalette.ColorRole.Window).name().lower(), "#f4f1e9")
         self.assertIn("#ece6d8", w.g_table.horizontalHeader().styleSheet().lower())
         self.assertIn("#4d4433", w.g_table.horizontalHeader().styleSheet().lower())
@@ -519,8 +523,7 @@ class NativeThemeTests(unittest.TestCase):
         self.assertEqual(w.status_daily.table.item(0, 1).foreground().color().name().lower(), "#b3261e")
         self.assertEqual(w.status_daily.table.item(0, 3).foreground().color().name().lower(), "#b3261e")
         self._write_cfg("dark")
-        self.app.setStyleSheet(qt_theme.DARK_QSS)
-        self.app.setPalette(self.base_palette)
+        qt_theme.apply_app_palette(self.app, "dark")
 
     def test_persist_failure_keeps_native_shell_unchanged(self):
         w, _cfg = self._make_window("dark")
@@ -538,7 +541,8 @@ class NativeThemeTests(unittest.TestCase):
         self.assertEqual(w.cfg["ui"]["theme"], "dark")
         self.assertEqual(w._theme_controller.current(), "dark")
         self.assertEqual(w._native_theme, "dark")
-        self.assertEqual(self.app.styleSheet(), qt_theme.DARK_QSS)
+        self.assertEqual(w.styleSheet(), qt_theme.DARK_QSS)
+        self.assertEqual(self.app.styleSheet(), "")
         self.assertEqual(self.app.palette().color(QPalette.ColorRole.Window), self.base_window)
         self.assertEqual(w._native_titlebar.get("theme"), "dark")
         saved = json.loads(_read(config.PATH))
@@ -553,10 +557,11 @@ class NativeThemeTests(unittest.TestCase):
         self.assertEqual(w.cfg["ui"]["theme"], "light")
         self.assertEqual(w._theme_controller.current(), "light")
         self.assertEqual(w._native_theme, "light")
-        self.assertEqual(self.app.styleSheet(), qt_theme.LIGHT_QSS)
+        self.assertEqual(w.styleSheet(), qt_theme.LIGHT_QSS)
+        self.assertEqual(self.app.styleSheet(), "")
         self.assertEqual(self.app.palette().color(QPalette.ColorRole.Window).name().lower(), "#f4f1e9")
         self.assertEqual(w._native_titlebar.get("theme"), "light")
-        qt_theme.apply_app_theme(self.app, "dark")
+        qt_theme.apply_app_palette(self.app, "dark")
 
 
 if __name__ == "__main__":

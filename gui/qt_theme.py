@@ -516,8 +516,15 @@ def _light_palette(base=None):
     return pal
 
 
-def apply_app_theme(app, theme):
-    """Apply the native QSS + palette for ``theme`` to ``app`` (idempotent)."""
+def apply_app_palette(app, theme):
+    """Apply the theme's app-wide palette and property without restyling widgets.
+
+    Theme switches in the real main window use a window-scoped stylesheet
+    (``apply_window_theme``).  ``QApplication.setStyleSheet`` re-polishes every
+    widget in the process and measured about four times slower than setting the
+    same QSS on the one top-level window.  The palette is still app-wide and
+    cheap, so standalone popups and fallback controls get matching colours.
+    """
     theme = normalize_theme(theme)
     if app is None:
         return theme
@@ -538,7 +545,6 @@ def apply_app_theme(app, theme):
                 app.setPalette(_light_palette(getattr(app, "_csp_dark_palette", None)))
             except Exception:
                 pass
-        app.setStyleSheet(LIGHT_QSS)
     else:
         base = getattr(app, "_csp_dark_palette", None)
         if QPalette is not None and base is not None:
@@ -546,11 +552,36 @@ def apply_app_theme(app, theme):
                 app.setPalette(base)
             except Exception:
                 pass
-        app.setStyleSheet(DARK_QSS)
     try:
         app.setProperty("csp_native_theme", theme)
     except Exception:
         pass
+    return theme
+
+
+def apply_window_theme(window, theme):
+    """Apply ``theme``'s native QSS to one top-level window and its children.
+
+    MainWindow owns every native page and popup except the tray menu (which is
+    parented to MainWindow).  Scoping the QSS here avoids the process-wide
+    re-polish that made a Day/Night click take seconds.
+    """
+    theme = normalize_theme(theme)
+    if window is None:
+        return theme
+    window.setStyleSheet(qss_for(theme))
+    try:
+        window.setProperty("csp_native_theme", theme)
+    except Exception:
+        pass
+    return theme
+
+
+def apply_app_theme(app, theme):
+    """Compatibility full app-wide QSS + palette path (standalone tools/tests)."""
+    theme = apply_app_palette(app, theme)
+    if app is not None:
+        app.setStyleSheet(qss_for(theme))
     return theme
 
 
@@ -680,5 +711,5 @@ __all__ = [
     "GOLD", "GREEN", "RED", "AMBER", "TEXT", "MUTED", "ROLE_COLORS", "WINDOW_SURFACE",
     "TITLEBAR_COLORS", "TITLEBAR_REAPPLY_DELAYS_MS",
     "DARK_QSS", "LIGHT_QSS", "QSS", "qss_for", "color", "role_for", "normalize_theme",
-    "apply_app_theme", "apply_titlebar_theme",
+    "apply_app_palette", "apply_window_theme", "apply_app_theme", "apply_titlebar_theme",
 ]

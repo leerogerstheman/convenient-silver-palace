@@ -21,7 +21,7 @@ from PySide6.QtCore import QObject, QTimer, Signal, Slot
 
 from sc import i18n
 
-APP_VERSION = "v1.4.1"
+APP_VERSION = "v1.4.2"
 RING_MAX = 3000
 BATCH_MAX = 100
 BATCHES_PER_TICK = 5      # <= 500 records / 50 ms = 10k records/s drain ceiling

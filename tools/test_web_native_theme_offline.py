@@ -171,7 +171,7 @@ def main() -> int:
         check(host is not None and bridge is not None, "real MainWindow created the Web overview host/bridge")
         check(w._overview_bridge is bridge and host._theme_controller is w._theme_controller,
               "overview host shares MainWindow's single ThemeController")
-        check(w._native_theme == "dark" and QAPP.styleSheet() == qt_theme.DARK_QSS,
+        check(w._native_theme == "dark" and w.styleSheet() == qt_theme.DARK_QSS and QAPP.styleSheet() == "",
               "native shell starts dark with the original Moonlit QSS")
         check(wait_until(lambda: doc_attr(host.page, "data-ready") == "1", 20, "overview ready"), "overview page ready")
         check(wait_until(lambda: bridge._preview_active and bridge._frame_count >= 2, 12, "preview frames"),
@@ -187,7 +187,8 @@ def main() -> int:
         click_theme(host.page, "light")
         check(wait_until(lambda: w._native_theme == "light", 6, "native follows light click"),
               "clicking 白天 in the web page immediately switches the native shell to light")
-        check(QAPP.styleSheet() == qt_theme.LIGHT_QSS, "application QSS is the Daylight native stylesheet")
+        check(w.styleSheet() == qt_theme.LIGHT_QSS and QAPP.styleSheet() == "",
+              "window QSS is the Daylight native stylesheet")
         check(QAPP.palette().color(QPalette.ColorRole.Window).name().lower() == "#f4f1e9",
               "application light palette is applied")
         check(w._theme_controller.current() == "light" and w.cfg["ui"]["theme"] == "light",
@@ -225,7 +226,7 @@ def main() -> int:
         check(wait_until(lambda: doc_attr(host.page, "data-theme") == "light", 6, "web rolled back light"),
               "web page rolls back to the confirmed light theme")
         pump(QAPP, 0.25)
-        check(w._native_theme == "light" and QAPP.styleSheet() == qt_theme.LIGHT_QSS,
+        check(w._native_theme == "light" and w.styleSheet() == qt_theme.LIGHT_QSS and QAPP.styleSheet() == "",
               "native shell stays light (no optimistic native change on failed save)")
         check(QAPP.palette().color(QPalette.ColorRole.Window).name().lower() == "#f4f1e9",
               "light palette stays applied after failed save")
@@ -248,7 +249,8 @@ def main() -> int:
         w._theme_controller._save = good_save
         click_theme(host.page, "dark")
         check(wait_until(lambda: w._native_theme == "dark", 6, "native follows dark"), "native shell returns to dark")
-        check(QAPP.styleSheet() == qt_theme.DARK_QSS, "application QSS returns to the original Moonlit dark")
+        check(w.styleSheet() == qt_theme.DARK_QSS and QAPP.styleSheet() == "",
+              "window QSS returns to the original Moonlit dark")
         check(QAPP.palette().color(QPalette.ColorRole.Window) == base_window,
               "application original palette is restored exactly")
         check(isinstance(w._native_titlebar, dict) and w._native_titlebar.get("theme") == "dark",

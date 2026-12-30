@@ -863,7 +863,12 @@ class MainWindow(QMainWindow):
         self._gacha_last_view = None
         app = QApplication.instance()
         if app is not None:
-            qt_theme.apply_app_theme(app, self._native_theme)
+            qt_theme.apply_app_palette(app, self._native_theme)
+            # MainWindow owns its theme QSS (window-scoped restyle is much
+            # faster than resetting QApplication's stylesheet).  Drop a legacy
+            # app-wide stylesheet if an embedding script installed one.
+            if app.styleSheet():
+                app.setStyleSheet("")
         self.game: Game | None = None
         self.busy = False
         self._photo = None
@@ -973,7 +978,9 @@ class MainWindow(QMainWindow):
             p.drawText(pm.rect(), Qt.AlignCenter, "CSP")
             p.end()
             tray = QSystemTrayIcon(QIcon(pm), self)
-            menu = QMenu()
+            # Parent the tray menu to MainWindow so it inherits the same
+            # window-scoped Day/Night stylesheet as every native page.
+            menu = QMenu(self)
             menu.addAction("显示窗口").triggered.connect(self.restore_window)
             menu.addAction("立即每日").triggered.connect(self.do_daily)
             menu.addSeparator()
@@ -1076,7 +1083,8 @@ class MainWindow(QMainWindow):
         self._native_theme = theme
         app = QApplication.instance()
         if app is not None:
-            qt_theme.apply_app_theme(app, theme)
+            qt_theme.apply_app_palette(app, theme)
+        qt_theme.apply_window_theme(self, theme)
         for card in self.findChildren(StatCard):
             card.set_theme(theme)
         for panel in self.findChildren(StatusPanel):
@@ -1230,7 +1238,7 @@ class MainWindow(QMainWindow):
         self.btn_admin.setObjectName("Ghost")
         self.btn_admin.clicked.connect(self.elevate)
         lay.addWidget(self.btn_admin)
-        ver = QLabel("v1.4.1 · Python + Qt")
+        ver = QLabel("v1.4.2 · Python + Qt")
         ver.setObjectName("SidebarVer")
         lay.addWidget(ver)
         return side
@@ -4091,7 +4099,7 @@ def main():
         except Exception:
             pass
     app = QApplication(sys.argv)
-    qt_theme.apply_app_theme(app, ((config.load().get("ui") or {}).get("theme")))
+    qt_theme.apply_app_palette(app, ((config.load().get("ui") or {}).get("theme")))
     app.setFont(QFont("Microsoft YaHei UI", 9))
     try:
         icon_path = os.path.join(ASSETS, "app.ico")

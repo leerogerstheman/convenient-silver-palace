@@ -4,7 +4,7 @@
 
 # Convenient Silver Palace
 
-**《白银之城》PC 端每日任务与采集助手 · v1.4.1**
+**《白银之城》PC 端每日任务与采集助手 · v1.4.2**
 
 [![GitHub Release](https://img.shields.io/github/v/release/leerogerstheman/convenient-silver-palace?label=release&style=flat-square)](https://github.com/leerogerstheman/convenient-silver-palace/releases/latest)
 [![Downloads](https://img.shields.io/github/downloads/leerogerstheman/convenient-silver-palace/total?label=downloads&style=flat-square)](https://github.com/leerogerstheman/convenient-silver-palace/releases)
@@ -22,13 +22,13 @@
 > CSP 只做屏幕识别与普通键鼠/手柄模拟，不读写游戏内存、不修改客户端或数据、不绕过 ACE 反作弊，也不提供防封保证。它不会购买、充值、分解、兑换或出售任何游戏物品。下载即表示你理解并自行承担账号、数据与设备风险。
 
 > [!NOTE]
-> **v1.4.1 更新：** 断网错误码 80 可进入严格识别与自动恢复流程（真实页面顺序已由人工点击后的只读监测证实，自动点击整链仍未端到端实测）；抽卡记录刷新遇到整页匹配旧存档会提前停止继续翻页；补齐了抽卡页的动机缩略图。界面保持 v1.4.0 的原生六页与操作方式，版本号显示 **v1.4.1**。
+> **v1.4.2 更新：** 日间/夜间主题切换不再重设整个应用的样式表，改为只刷新主窗口；同机隔离实测核心样式刷新从约 1.4–2.7 秒降到约 0.4 秒，整次切换约 0.6 秒。主题颜色、配置保存/失败回滚和全部任务功能不变；v1.4.1 的断线恢复、抽卡提前停止翻页与动机缩略图全部保留。版本号显示 **v1.4.2**。
 
 ---
 
 ## 立即下载
 
-从 **[GitHub Releases](https://github.com/leerogerstheman/convenient-silver-palace/releases/latest)** 下载 **`CSP-v1.4.1-win64.zip`** 和同名 `.sha256`，核对后解压到不含中文的路径（例如 `D:\CSP`）。升级时请解压到新的空目录，再把旧运行目录的 `_internal\config.json` 与 `_internal\data\gacha_history.json` 手动备份过去。
+从 **[GitHub Releases](https://github.com/leerogerstheman/convenient-silver-palace/releases/latest)** 下载 **`CSP-v1.4.2-win64.zip`** 和同名 `.sha256`，核对后解压到不含中文的路径（例如 `D:\CSP`）。升级时请解压到新的空目录，再把旧运行目录的 `_internal\config.json` 与 `_internal\data\gacha_history.json` 手动备份过去。
 
 | 项目 | 说明 |
 |---|---|
@@ -49,6 +49,12 @@
 
 ---
 
+## v1.4.2 更新要点
+
+- **日间/夜间主题切换提速：** 原因是旧路径在每次点击后同步调用 `QApplication.setStyleSheet()`，让 Qt 重新样式化整个进程的控件（含隐藏页与抽卡表）；不是渲染、OCR 或网络等待。现在应用调色板和属性仍全局更新，但主题 QSS 只设在 `MainWindow`，并由子控件继承；托盘菜单也挂到主窗口下继承同一主题。
+- **界面与状态不变：** 两套配色、标题栏/DWM、两个主题入口的选中状态、`ui.theme` 配置键及保存失败回滚都保持原行为。隔离环境同机实测：核心样式刷新从 1.44–2.65 秒降到 0.38–0.40 秒，包含保存和窗口更新的整次切换约 0.58 秒。
+- **验证范围：** 原生主题/入口/网页主题桥接/真实窗口像素与 DWM/布局/下拉框等回归通过；计时来自离屏及真实 Windows QPA 隔离窗口，不改动真实用户配置、游戏或存档。
+
 ## v1.4.1 更新要点
 
 - **错误码 80 断线恢复：** `sc/live_guard.py` 新增专用严格识别（标题「提示」、正文「网络波动，连接已断开，请重新登录」、「错误码：80」、精确按钮「确认」），命中后点一次确认并核实离开弹窗，再复用登录流程：连续识别确认登录/标题页、等待资源完整性检查、点「登入」和 `CLICK TO START` 的实际提示位置、处理登录后的月卡两段提示，连续确认世界 HUD 才记成功；需要人工的选服/账号/验证/更新页不点击。确认与重新登录有冷却、次数、超时上限；完成后停止原任务上下文并如实报告 `network_restored=true`，不盲目续跑旧战斗。普通短暂网络弹窗的原行为保留。
@@ -67,7 +73,7 @@
 - **启动器多窗口与核验加强：** 自动启动忽略 Qt 内部/托盘辅助窗口，只操作真正的启动器主窗口，减少多窗口误选；旅馆/历练添加 GuardedLive 识别与安全交接。新增/扩展离线回归覆盖咖啡多局与旧配置迁移、地产两段式白名单、月卡两帧、启动窗口过滤、再来一次状态机、双倍结算换算及组合路径。
 - **验证边界：** 旅馆整夜实机达到周积分上限；地产两段式有现场 OCR/操作证据；其余新增流程主要为真实截图/OCR 样例回放和离线假对象回归。咖啡连续多局、月卡实机命中、断网重连、x60 记账新规则和「再来一次」在实际任务中的持续使用仍应在之后实玩中核对日志与结果；游戏或 UI 更新可能改变按钮文案，程序会在不确定时停止或回退。`test_p0_offline.py` 仍存在与本版无关的既有 GUI 阶数文案断言失败，未用改动测试掩盖。
 
-### v1.3.0 界面与次数控制（v1.4.1 继续包含）
+### v1.3.0 界面与次数控制（v1.4.2 继续包含）
 
 - **原生窗口左上品牌图标：** 标题栏最左用上项目已有官方应用插画（24×24），侧栏品牌区放大显示 44×44；不遮标题、不改窗口按钮，不抢拖动或点击，日夜主题自动重绘。
 - **可缩放、可滚动、不截字：** 修复非全屏时横向内容被隐藏滚动条裁切的问题。无边框窗口支持左右/上下及对角拖动缩放并带右下角手柄，默认 `1300×880`、最小 `900×600`；六个原生页按需出现横/纵滚动条，按钮/下拉/参数行整项换行，长文字与表格行重算高度，公开可读悬停提示；滑动条夜/日主题友好。
@@ -93,7 +99,7 @@
 
 ## 界面预览（可选 HTML 前端历史示意图）
 
-> 下面两张图是文档沿用的可选本地 HTML 前端历史示意图，**不代表 v1.4.1 默认原生界面的实际外观**；默认纯 Qt Widgets 原生六页、品牌图标、下拉框及滚动条的外观以运行的程序与本版 Release 截图为准。
+> 下面两张图是文档沿用的可选本地 HTML 前端历史示意图，**不代表 v1.4.2 默认原生界面的实际外观**；默认纯 Qt Widgets 原生六页、品牌图标、下拉框及滚动条的外观以运行的程序与本版 Release 截图为准。
 
 <table>
   <tr>
@@ -114,7 +120,7 @@
 
 ## 能做什么
 
-| 模块 | 能力 | v1.4.1 验证口径 |
+| 模块 | 能力 | v1.4.2 验证口径 |
 |---|---|---|
 | **每日一条龙** | 按顺序执行已勾选阶段：启动游戏 → 自动日常 → 送礼 → 地产/城中漫游奖励 → 希尔伯特旅馆 → 可选的关闭游戏/关闭脚本 | 流程、勾选、持久化、干跑与结果表有离线回归；各游戏内子步骤的实机范围见下行 |
 | **刷取体力** | 有序多副本精力计划，可混排分类/副本/阶数/奖励档；固定次数、按当前精力自动，或自动最高轮次（按 60 精力/轮预算，实际领奖仍按所选档位扣）；支持保留精力、上限与失败策略 | 单副本日常、领奖与结算核对有实机记录；**多副本计划、自动次数（含自动最高 60/轮）与跨条目切换仅完成离线验证**，实机仍待补 |
@@ -156,14 +162,14 @@
 
 | 现象或限制 | 说明与处理 |
 |---|---|
-| 点了开始后助手/游戏窗口来回切换 | 当前任务设计会把游戏切到前台；助手会最小化，并在结束后恢复。后台输入只有调研，**v1.4.1 仍未实现**。请等待当前步骤结束按 F8，再操作电脑 |
+| 点了开始后助手/游戏窗口来回切换 | 当前任务设计会把游戏切到前台；助手会最小化，并在结束后恢复。后台输入只有调研，**v1.4.2 仍未实现**。请等待当前步骤结束按 F8，再操作电脑 |
 | 提示需要管理员 / 模拟输入无效 | 从资源管理器右键「以管理员身份运行」，确认 UAC 点「是」；不要只把 exe 拖进其它低权限终端启动 |
 | 找不到按钮、识别失败或结果标红 | 先核对游戏为 16:9、不低于 1538×870、语言与设置；在日志页看OCR/识别上下文，重启 CSP 后重试。游戏更新可能要重新适配 |
 | 采集路线走完仍 0 拾取 | 已知限制：接近/点击/延迟提示识别已修，但现有地面 2D 路线不能可靠到达屋顶等立体节点，未验证路线不内置 |
 | 多副本或新角色策略与预期不符 | 先按「仅离线验证」看待；建议先用一局/一档手动确认，保留精力，不要把重要资源全交给自动计划 |
-| 界面字体/主题看起来仍是旧版 | 关闭所有旧 CSP 进程，确认运行目录与左下角版本为 v1.4.1；不要从旧压缩包叠加覆盖，先解压到新空目录 |
-| 找不到日间/夜间（白天/黑夜）主题切换 | v1.4.1 延续默认原生窗口右上角「外观主题：☀ 日间 / ☾ 夜间」与设置页同名卡片，两处均可点击并同步。v1.1.0 及更早的正式包没有原生入口，请从新版 Release 升级；不需要启用可选 HTML |
-| 文字显示不全或窗口不能缩放 | v1.4.1 延续可拖四边/四角或右下角手柄；内容超出时会出现可见的横/纵滚动条，中文页面按宽度换行。若刚升级仍异常，先确认未从旧安装目录叠加文件，并反馈页面、窗口尺寸与缩放比例 |
+| 界面字体/主题看起来仍是旧版 | 关闭所有旧 CSP 进程，确认运行目录与左下角版本为 v1.4.2；不要从旧压缩包叠加覆盖，先解压到新空目录 |
+| 找不到日间/夜间（白天/黑夜）主题切换 | v1.4.2 延续默认原生窗口右上角「外观主题：☀ 日间 / ☾ 夜间」与设置页同名卡片，两处均可点击并同步。v1.1.0 及更早的正式包没有原生入口，请从新版 Release 升级；不需要启用可选 HTML |
+| 文字显示不全或窗口不能缩放 | v1.4.2 延续可拖四边/四角或右下角手柄；内容超出时会出现可见的横/纵滚动条，中文页面按宽度换行。若刚升级仍异常，先确认未从旧安装目录叠加文件，并反馈页面、窗口尺寸与缩放比例 |
 | 杀毒软件提示未知发布者 | 发布包没有代码签名证书，可能出现 SmartScreen 提示；请从本仓库 Releases 下载并核对 SHA-256，不要把安全软件加入永久白名单来绕过检查 |
 
 更多排查步骤：[docs/TROUBLESHOOTING.md](./docs/TROUBLESHOOTING.md)。开发与离线/实机验证记录：[docs/DEVELOPMENT.md](./docs/DEVELOPMENT.md)、[docs/RELEASE_DEPLOYMENT.md](./docs/RELEASE_DEPLOYMENT.md)。
@@ -200,16 +206,16 @@ CSP 参考了同类自动化工具在界面可读性、更新说明、状态表�
 <details>
 <summary><b>English Quick Start</b></summary>
 
-**Convenient Silver Palace (CSP) v1.4.1** is an unofficial Windows 11 x64 assistant for *Silver Palace*, using screen recognition and ordinary mouse/keyboard simulation. **It is not affiliated with or endorsed by the game's rights holders. Third-party automation is prohibited by the in-game Fair Operation Notice; use may lead to suspension or a permanent ban. Use at your own risk.** CSP does not modify game memory/files, bypass ACE, or buy/sell/convert anything.
+**Convenient Silver Palace (CSP) v1.4.2** is an unofficial Windows 11 x64 assistant for *Silver Palace*, using screen recognition and ordinary mouse/keyboard simulation. **It is not affiliated with or endorsed by the game's rights holders. Third-party automation is prohibited by the in-game Fair Operation Notice; use may lead to suspension or a permanent ban. Use at your own risk.** CSP does not modify game memory/files, bypass ACE, or buy/sell/convert anything.
 
-1. Download `CSP-v1.4.1-win64.zip` and its `.sha256` from [GitHub Releases](https://github.com/leerogerstheman/convenient-silver-palace/releases/latest); extract the **whole `ConvenientSilverPalace` folder** to a simple path.
+1. Download `CSP-v1.4.2-win64.zip` and its `.sha256` from [GitHub Releases](https://github.com/leerogerstheman/convenient-silver-palace/releases/latest); extract the **whole `ConvenientSilverPalace` folder** to a simple path.
 2. Start the game, log in and place it in windowed mode (16:9, at least 1538×870 is recommended; do not minimize or use exclusive fullscreen). Then run `ConvenientSilverPalace.exe` **as administrator**.
 3. Read the beginner guide first if you can read Chinese. The GUI defaults are **not read-only**: clear the ticks and select only a free step you understand before your first run. Press `F8` to stop.
 4. Switch the interface to English in **Settings → Interface language → English**, then restart. The six pages are Overview, Daily Tasks, Gacha Records, Independent Tasks, Logs and Settings.
 
 **Known limitations:** actual tasks steal foreground and inject system mouse/keyboard input; reliable background operation is **not implemented**. Don't touch the computer while a task runs. Multi-dungeon stamina auto plans and several new character policies are offline-tested only. Gathering routes are experimental (zero new pickups verified). Hotel difficulty III/IV self-selection is not automated. Tested target: Windows 11 x64; Windows 10 and other display/DPI/multi-monitor setups are unverified. No code-signing certificate is included.
 
-**v1.4.1:** adds strict error-80 disconnect recovery with re-login/world confirmation, early-stop pagination for gacha history when a fully matched old page is reached, and 67 newly filled motive thumbnails from nod.wiki. Manual retest confirmed the real page sequence; fully automatic recovery has not yet been end-to-end verified in-game. **v1.4.0:** adds configurable daily Coffee House session/claim budgets and multi-session handling, two-stage estate assistance flow, direct “Again” continuation between budgeted training rounds, corrected x60 double-reward stamina accounting, safer hotel/combat overlay handoff, and monthly-card/network guards. The overnight hotel run reached the weekly 3000/3000 cap. **v1.3.0:** native brand icons, responsive resizable/scrollable pages, numeric drop-downs and initial auto-max/independent controls. See the Chinese notes above and the GitHub Release for exact validation scope and limits.
+**v1.4.2:** speeds up the native Day/Night switch by applying the theme QSS to the main window instead of resetting the application-wide stylesheet; palette, visual result, persistence and failure rollback are unchanged. In isolated desktop measurements the core style refresh dropped from about 1.44–2.65 s to 0.38–0.40 s, with the full switch taking about 0.58 s. **v1.4.1:** adds strict error-80 disconnect recovery with re-login/world confirmation, early-stop pagination for gacha history when a fully matched old page is reached, and 67 newly filled motive thumbnails from nod.wiki. Manual retest confirmed the real page sequence; fully automatic recovery has not yet been end-to-end verified in-game. **v1.4.0:** adds configurable daily Coffee House session/claim budgets and multi-session handling, two-stage estate assistance flow, direct “Again” continuation between budgeted training rounds, corrected x60 double-reward stamina accounting, safer hotel/combat overlay handoff, and monthly-card/network guards. The overnight hotel run reached the weekly 3000/3000 cap. **v1.3.0:** native brand icons, responsive resizable/scrollable pages, numeric drop-downs and initial auto-max/independent controls. See the Chinese notes above and the GitHub Release for exact validation scope and limits.
 
 Licence and source-material notes: [THIRD_PARTY_NOTICES.md](./THIRD_PARTY_NOTICES.md) · [docs/CREDITS.md](./docs/CREDITS.md). Project-specific source has no open-source licence at present.
 

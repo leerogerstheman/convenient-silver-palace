@@ -1,5 +1,5 @@
 # -*- mode: python ; coding: utf-8 -*-
-"""PyInstaller packaging for Convenient Silver Palace (CSP) v1.4.1.
+"""PyInstaller packaging for Convenient Silver Palace (CSP) v1.4.2.
 
 Usage (project root):
   python -m PyInstaller --noconfirm --clean ConvenientSilverPalace.spec
