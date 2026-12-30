@@ -603,9 +603,13 @@ class DailyRunner:
             # No world-recovery ESC, no post-run stamina OCR: freeze input and
             # hand the exact status to the outer watchdog.
             self._fatal_abort = abort_code
+            if abort_code == "network_relogin_recovered":
+                tail = ("已自动重新登录并确认回到游戏世界；原历练上下文中断，"
+                        "未继续旧轮次/未补发输入，请重新发起任务")
+            else:
+                tail = "已停止发键并保留当前画面，等待外部 watchdog"
             self._result("auto.stamina", "fail",
-                         f"{abort_code}：历练本局中止（已完成 {fin} 轮）；"
-                         "已停止发键并保留当前画面，等待外部 watchdog",
+                         f"{abort_code}：历练本局中止（已完成 {fin} 轮）；{tail}",
                          res.get("error") or res.get("stop_reason") or abort_code)
             return
         after = None
@@ -1075,10 +1079,14 @@ class DailyRunner:
             # Honest structured failure: no settle/quit/purchase was sent after
             # the abort; progress is preserved for the external watchdog.
             self._fatal_abort = code
+            if code == "network_relogin_recovered":
+                tail = "；已自动重新登录并确认回到游戏世界，原旅馆局不续跑，请重新发起任务"
+            else:
+                tail = "；已停止发键并保留当前画面，等待外部 watchdog"
             self._result("hotel", "fail",
                          f"{code}：旅馆本局中止；每周积分 {wb}→{wa}；"
                          f"已确认通关房间 {res.get('rooms_cleared', 0)}；"
-                         f"结算 {len(rewards)} 次；用时 {res.get('elapsed', 0):.0f}s",
+                         f"结算 {len(rewards)} 次；用时 {res.get('elapsed', 0):.0f}s{tail}",
                          res.get("detail") or code)
             return
         if res.get("ok"):
@@ -1167,8 +1175,12 @@ class DailyRunner:
                 self.log(traceback.format_exc())
                 self._result(item, "fail", f"异常：{e}")
             if self._fatal_abort:
-                self.log(f"严重状态 {self._fatal_abort}：停止执行后续任务步骤，"
-                         "保留当前画面/进度，交由外部 watchdog 继续")
+                if self._fatal_abort == "network_relogin_recovered":
+                    self.log("网络恢复状态 network_relogin_recovered：已自动重新登录并确认回到游戏世界；"
+                             "原任务上下文已中断，停止执行后续任务步骤，不自动续跑旧状态，请重新发起任务")
+                else:
+                    self.log(f"严重状态 {self._fatal_abort}：停止执行后续任务步骤，"
+                             "保留当前画面/进度，交由外部 watchdog 继续")
                 break
             if item == "end.close_game":
                 # 关闭游戏后，后续（关闭脚本）仍可执行
@@ -1199,13 +1211,19 @@ class DailyRunner:
             report["abort"] = self._fatal_abort
             if self._fatal_abort.startswith("network_"):
                 report["network_error"] = self._fatal_abort
+            if self._fatal_abort == "network_relogin_recovered":
+                report["network_restored"] = True
         if self._task_log_path:
             report["task_log"] = self._task_log_path
         path = self._write_report(report)
         report["report_path"] = path
         summary = self._summary(ok)
         if self._fatal_abort:
-            summary += f"；中止状态 {self._fatal_abort}（保留画面等待 watchdog）"
+            if self._fatal_abort == "network_relogin_recovered":
+                summary += ("；中止状态 network_relogin_recovered"
+                            "（已自动重新登录并确认回到世界，原任务停止，请重新发起）")
+            else:
+                summary += f"；中止状态 {self._fatal_abort}（保留画面等待 watchdog）"
         done_ev = {"type": "done", "ok": ok, "summary": summary,
                    "results": self.results, "close_script": close_script,
                    "report_path": path, "cleanup_world": cleanup_world,
@@ -1214,6 +1232,8 @@ class DailyRunner:
             done_ev["abort"] = self._fatal_abort
             if self._fatal_abort.startswith("network_"):
                 done_ev["network_error"] = self._fatal_abort
+            if self._fatal_abort == "network_relogin_recovered":
+                done_ev["network_restored"] = True
         self.emit(done_ev)
         self.log(f"每日任务结束：{summary}（{report['elapsed']:.0f}s）", "ok" if ok else "warn")
         return report

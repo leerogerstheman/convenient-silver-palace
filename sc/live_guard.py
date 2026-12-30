@@ -33,6 +33,7 @@ from .monthly_card import (
     detect_monthly_reward,
     normalize_ocr_text,
 )
+from . import relogin as _relogin
 
 
 class GuardAbort(RuntimeError):
@@ -58,6 +59,41 @@ class NetworkUnavailable(GuardAbort):
 
 class NetworkSessionLost(GuardAbort):
     code = "network_relogin_required"
+
+
+class NetworkReloginRecovered(GuardAbort):
+    """Error-80 dialog handled AND the game was confirmed back in the world.
+
+    This still unwinds the interrupted task: a logout destroys its in-flight
+    context (hotel room / training run / combat), so continuing old state would
+    be unsafe.  The runner reports it as a structured network abort.
+    """
+    code = "network_relogin_recovered"
+
+
+class NetworkDisconnectUnconfirmed(NetworkUnavailable):
+    """Error-80 family recognised, but evidence was partial/low confidence."""
+    code = "network_disconnect_unconfirmed"
+
+
+class NetworkPromptUnconfirmed(NetworkUnavailable):
+    """One 确认 was sent for this sighting but the dialog never went away."""
+    code = "network_prompt_unconfirmed"
+
+
+class NetworkTransitionTimeout(NetworkUnavailable):
+    """Dialog went away but no verified login/title page appeared in time."""
+    code = "network_transition_timeout"
+
+
+class NetworkReloginTimeout(NetworkSessionLost):
+    """Reached a verified login flow but did not reach the world in budget."""
+    code = "network_relogin_timeout"
+
+
+class NetworkRepeatedDisconnect(NetworkUnavailable):
+    """Error-80 prompt kept returning beyond the bounded confirm budget."""
+    code = "network_repeated_disconnect"
 
 
 # ------------------------------------------------------------------ network OCR
@@ -109,6 +145,232 @@ def _has_any(norm: str, words) -> bool:
     return any(w in norm for w in words)
 
 
+# --------------------------------------------------- error-80 disconnect family
+# Live evidence 2026-12-30 (game_network_error_80.png, 1550x902 game frame):
+#   title  提示                              at (0.478, 0.438)
+#   body   网络波动，连接已断开，请重新登录      at (0.705, 0.636)
+#   code   错误码：80                         at (0.705, 0.664)
+#   button 确认                               at (0.705, 0.860)
+# The modal is right of centre.  The detector requires every semantic piece
+# (title + all three message clauses + exact code 80 + exact button 确认) in
+# conservative central zones with relational geometry, not a bitmap.  A
+# partial/low-confidence/other-code hit is reported as ``session_lost_uncertain``
+# with NO click target so the guard can stop loudly instead of guessing.
+_SESSION_LOST_MIN_SCORE = 0.80
+_SL_TITLE_ZONE = (0.18, 0.82, 0.16, 0.62)
+_SL_MESSAGE_ZONE = (0.20, 0.95, 0.28, 0.84)
+_SL_CODE_ZONE = (0.20, 0.95, 0.40, 0.88)
+_SL_BUTTON_ZONE = (0.28, 0.90, 0.60, 0.95)
+_SL_BUTTON_TEXT = "确认"
+_SESSION_WAVE = "网络波动"
+_DISCONNECT_RE = re.compile(r"连接(?:已|已经)?断开")
+_RELOGIN_RE = re.compile(r"(?:请)?重新登[录陆入]")
+_ERROR_CODE_RE = re.compile(r"错误码(\d+)")
+
+
+def _frac(item, width, height):
+    return item["cx"] / float(width), item["cy"] / float(height)
+
+
+def _in_frac(item, zone, width, height) -> bool:
+    x0, x1, y0, y1 = zone
+    fx, fy = _frac(item, width, height)
+    return x0 <= fx <= x1 and y0 <= fy <= y1
+
+
+def _union_box(items):
+    xs = [it["box"][0] for it in items]
+    ys = [it["box"][1] for it in items]
+    x2 = max(it["box"][0] + it["box"][2] for it in items)
+    y2 = max(it["box"][1] + it["box"][3] for it in items)
+    return (min(xs), min(ys), x2 - min(xs), y2 - min(ys))
+
+
+def assess_session_lost_dialog(hits, width: int, height: int,
+                               min_score: float = _SESSION_LOST_MIN_SCORE) -> dict:
+    """Classify the error-80 "network fluctuation / reconnect" modal.
+
+    Returns ``{"status": "none"}`` when the screen is not this dialog family,
+    ``{"status": "target", ...}`` with the exact safe click when every piece is
+    present and confident, or ``{"status": "uncertain", "reason": ...}`` with
+    no click target.  Pure function over OCR hits with boxes.
+    """
+    width, height = int(width), int(height)
+    if width <= 0 or height <= 0:
+        return {"status": "none"}
+    parsed = _coerce_hits(hits)
+    if not parsed:
+        return {"status": "none"}
+
+    central = sorted((it for it in parsed if _in_frac(it, _EVIDENCE_ZONE, width, height)),
+                     key=lambda it: (it["cy"], it["cx"]))
+    central_join = "".join(it["norm"] for it in central)
+    code_any = _ERROR_CODE_RE.search(central_join)
+    relogin_any = bool(_RELOGIN_RE.search(central_join))
+    disconnect_any = bool(_DISCONNECT_RE.search(central_join))
+    family = (_SESSION_WAVE in central_join
+              or (disconnect_any and relogin_any)
+              or bool(code_any and code_any.group(1) == "80"
+                      and (disconnect_any or relogin_any)))
+    if not family:
+        return {"status": "none"}
+
+    # --- title / message / code / button evidence (exact semantics).
+    title_hits = [it for it in parsed if it["norm"] == "提示"
+                  and _in_frac(it, _SL_TITLE_ZONE, width, height)]
+    title = max(title_hits, key=lambda it: it["score"]) if title_hits else None
+
+    clause_hits = []
+    for it in parsed:
+        norm = it["norm"]
+        if norm == "提示" or _ERROR_CODE_RE.search(norm):
+            continue
+        if not any((_SESSION_WAVE in norm, _DISCONNECT_RE.search(norm),
+                    _RELOGIN_RE.search(norm))):
+            continue
+        if not _in_frac(it, _SL_MESSAGE_ZONE, width, height):
+            continue
+        if norm == _SL_BUTTON_TEXT:
+            continue
+        clause_hits.append(it)
+    clause_hits.sort(key=lambda it: (it["cy"], it["cx"]))
+    msg_join = "".join(it["norm"] for it in clause_hits)
+    have_wave = _SESSION_WAVE in msg_join
+    have_disconnect = bool(_DISCONNECT_RE.search(msg_join))
+    have_relogin = bool(_RELOGIN_RE.search(msg_join))
+    msg_ok = have_wave and have_disconnect and have_relogin
+    msg_box = _union_box(clause_hits) if clause_hits else None
+    msg_cx = (msg_box[0] + msg_box[2] / 2.0) if msg_box else None
+    msg_cy = (msg_box[1] + msg_box[3] / 2.0) if msg_box else None
+    observed_msg = " | ".join(it["text"] for it in clause_hits)
+
+    code_hits = [it for it in parsed if _ERROR_CODE_RE.search(it["norm"])
+                 and _in_frac(it, _SL_CODE_ZONE, width, height)]
+    code_hit = max(code_hits, key=lambda it: it["score"]) if code_hits else None
+    code_num = None
+    if code_hit is not None:
+        m = _ERROR_CODE_RE.search(code_hit["norm"])
+        code_num = int(m.group(1)) if m else None
+
+    confirm_hits = [it for it in parsed if it["norm"] == _SL_BUTTON_TEXT]
+    confirm_zone = [it for it in confirm_hits
+                    if _in_frac(it, _SL_BUTTON_ZONE, width, height)]
+
+    # Observed text for logs (even when incomplete).
+    observed_all = " | ".join(it["text"] for it in central)[:180]
+    result = {
+        "kind": "session_lost_uncertain",
+        "status": "uncertain",
+        "evidence": "session_lost_uncertain",
+        "message": observed_msg or observed_all,
+        "box": msg_box,
+        "button": None,
+        "click": None,
+        "button_box": None,
+        "error_code": code_num,
+        "title": title["text"] if title is not None else None,
+        "confidence": 0.0,
+        "observed_text": observed_all,
+    }
+
+    def uncertain(reason: str, detail: str, **extra):
+        out = dict(result)
+        out["reason"] = reason
+        out["detail"] = detail
+        out.update(extra)
+        return out
+
+    # A different explicit code is never this error-80 strategy.
+    if code_num is not None and code_num != 80:
+        return uncertain("other_error_code",
+                         f"识别到错误码 {code_num}，不是错误码 80；不自动点击")
+    if title is None:
+        return uncertain("missing_title",
+                         "未识别到位于弹窗上方的标题「提示」")
+    if not clause_hits:
+        return uncertain("missing_message",
+                         "未识别到位于中央正文区的断线说明")
+    missing = []
+    if not have_wave:
+        missing.append("网络波动")
+    if not have_disconnect:
+        missing.append("连接已断开")
+    if not have_relogin:
+        missing.append("请重新登录")
+    if missing:
+        return uncertain("missing_message_clause",
+                         "正文缺少关键子句：" + "、".join(missing))
+    if code_hit is None:
+        return uncertain("missing_error_code", "未识别到位于正文下方的「错误码：80」")
+    if code_num != 80:
+        return uncertain("other_error_code",
+                         f"错误码无法确认为 80（读到 {code_num}）；不自动点击")
+    if not confirm_hits:
+        others = [it["text"] for it in parsed
+                  if it["norm"] in _BUTTON_PRIORITY and _in_frac(it, _SL_BUTTON_ZONE, width, height)]
+        detail = ("未识别到精确的「确认」按钮"
+                  + (f"（只看到 {'、'.join(others[:4])}，不在本策略白名单）" if others else ""))
+        return uncertain("missing_confirm_button", detail)
+    if not confirm_zone:
+        return uncertain("button_geometry", "「确认」不在弹窗下方中央按钮区")
+
+    # Relational geometry: title above message, code under body, button lower
+    # in the same modal column.  Thresholds fit both the raw 1550x902 frame and
+    # Live's normalised 1538x870 frame (and the checked-in centre crop).
+    if not (title["cy"] < msg_cy - 0.04 * height):
+        return uncertain("title_geometry", "标题「提示」不在正文上方")
+    if not (msg_cy + 0.01 * height <= code_hit["cy"] <= msg_cy + 0.12 * height):
+        return uncertain("code_geometry", "错误码不在正文正下方")
+    valid_buttons = []
+    for it in confirm_zone:
+        if it["cy"] <= code_hit["cy"] + 0.10 * height:
+            continue
+        if abs(it["cx"] - msg_cx) > 0.10 * width:
+            continue
+        if abs(it["cx"] - code_hit["cx"]) > 0.10 * width:
+            continue
+        valid_buttons.append(it)
+    if not valid_buttons:
+        return uncertain("button_geometry",
+                         "「确认」未位于错误码下方并与弹窗正文列对齐")
+    if len(valid_buttons) > 1:
+        return uncertain("ambiguous_button", "存在多个可能的目标「确认」按钮，拒绝猜测")
+
+    # Confidence gate applies to every piece actually used for the click.
+    lows = []
+    for label, it in [("标题", title), ("正文", clause_hits[0] if len(clause_hits) == 1 else None),
+                      ("错误码", code_hit), ("确认按钮", valid_buttons[0])]:
+        if it is not None and it["score"] + 1e-9 < min_score:
+            lows.append(f"{label}={it['score']:.2f}")
+    low_clause = [it for it in clause_hits if it["score"] + 1e-9 < min_score]
+    if low_clause and not any(x.startswith("正文=") for x in lows):
+        lows.append("正文=" + ",".join(f"{it['score']:.2f}" for it in low_clause))
+    if lows:
+        return uncertain("low_confidence",
+                         f"OCR 置信度低于 {min_score:.2f}：" + "；".join(lows),
+                         confidence=min(it["score"] for it in [title, code_hit, valid_buttons[0]] + clause_hits))
+    button = valid_buttons[0]
+    confidence = min(it["score"] for it in [title, code_hit, button] + clause_hits)
+    return {
+        "kind": "session_lost_error80",
+        "status": "target",
+        "evidence": "session_lost_error80",
+        "message": observed_msg,
+        "box": msg_box,
+        "title": title["text"],
+        "title_box": title["box"],
+        "body": observed_msg,
+        "error_code": 80,
+        "code_text": code_hit["text"],
+        "code_box": code_hit["box"],
+        "button": button["text"],
+        "click": (int(button["cx"]), int(button["cy"])),
+        "button_box": button["box"],
+        "confidence": round(float(confidence), 4),
+        "reason": "",
+    }
+
+
 def match_network_dialog(hits, width: int, height: int,
                          min_score: float = _NET_MIN_SCORE) -> dict | None:
     """Recognise an explicit network-error modal from OCR hits with boxes.
@@ -122,6 +384,16 @@ def match_network_dialog(hits, width: int, height: int,
     parsed = _coerce_hits(hits)
     if not parsed:
         return None
+
+    # The error-80 session-expired modal has its own strict recogniser and
+    # bounded relogin strategy.  Target returns its verified click; uncertain
+    # returns a no-click verdict so the generic whitelist can never bypass the
+    # stricter confidence / code / geometry checks.
+    verdict = assess_session_lost_dialog(hits, width, height)
+    if verdict.get("status") == "target":
+        return verdict
+    if verdict.get("status") == "uncertain":
+        return verdict
 
     def in_zone(item, zone):
         x0, x1, y0, y1 = zone
@@ -273,6 +545,10 @@ class GuardReport:
         self.network_seen = False
         self.network_recovered = False
         self.network_clicks = 0
+        self.network_kind = None
+        self.network_confirms = 0
+        self.relogin_page_clicks = 0
+        self.relogin_monthly_clicks = 0
         self.network_last_message = None
         self.abort = None
 
@@ -288,6 +564,12 @@ class LiveGuard:
                  max_clicks_per_stage: int = 4, monthly_timeout: float = 35.0,
                  network_timeout: float = 60.0, network_max_clicks: int = 3,
                  network_click_cooldown: float = 4.0, poll: float = 0.35,
+                 network_confirm_timeout: float = 12.0,
+                 network_transition_timeout: float = 15.0,
+                 network_relogin_timeout: float = 45.0,
+                 network_max_confirms: int = 2,
+                 relogin_max_clicks: int = 4,
+                 relogin_click_cooldown: float = 3.0,
                  clock=None):
         self.log = log or (lambda *a: None)
         self.clock = clock
@@ -308,6 +590,19 @@ class LiveGuard:
         self.network_epoch = 0
         self.network_last_message = None
         self.network_failures = 0
+        self.network_confirm_timeout = float(network_confirm_timeout)
+        self.network_transition_timeout = float(network_transition_timeout)
+        self.network_relogin_timeout = float(network_relogin_timeout)
+        self.network_max_confirms = max(1, int(network_max_confirms))
+        self.relogin_max_clicks = max(0, int(relogin_max_clicks))
+        self.relogin_click_cooldown = max(0.0, float(relogin_click_cooldown))
+        # Error-80 diagnostics (generic transient dialogs keep their old fields).
+        self.session_lost_events = 0
+        self.session_confirms = 0
+        self.session_page_clicks = 0
+        self.session_monthly_clicks = 0
+        self.session_relogin_successes = 0
+        self.session_relogin_failures = 0
         self.monthly_episodes = 0
         self.monthly_clicks_total = 0
         self.last_report = None
@@ -376,8 +671,17 @@ class LiveGuard:
                     dialog = None
             if dialog is not None:
                 report.network_seen = True
+                report.network_kind = dialog.get("kind") or "generic_transient"
                 report.network_last_message = dialog.get("message")
                 self._release(release)
+                kind = dialog.get("kind")
+                if kind == "session_lost_uncertain":
+                    self._refuse_session_lost(dialog)
+                if kind == "session_lost_error80":
+                    # Never returns normally: either raises the structured
+                    # recovered/interrupted abort, or a failure subclass.
+                    self._recover_session_lost(dialog, capture, click, report)
+                    continue
                 report.network_clicks += self._recover_network(
                     dialog, capture, click, report, recapture)
                 frame, hits, text = recapture()
@@ -411,6 +715,446 @@ class LiveGuard:
         report.reward_clicks = self.monthly.reward_clicks
         self.last_report = report
         return report
+
+    # ------------------------------------------------- error-80 relogin flow
+    def _refuse_session_lost(self, dialog):
+        """Strict recogniser saw the error-80 family but could not verify it."""
+        reason = dialog.get("reason") or "unconfirmed"
+        detail = dialog.get("detail") or "证据不完整"
+        observed = dialog.get("observed_text") or dialog.get("message") or ""
+        self.network_failures += 1
+        self.session_relogin_failures += 1
+        msg = (f"错误码80断线提示识别不充分（{reason}：{detail}）；观测文字={observed[:160]!r}；"
+               "为避免误点，未发送任何点击/按键，停止当前任务，请人工确认画面后重新登录")
+        self._log(msg)
+        raise self._trip(NetworkDisconnectUnconfirmed(
+            "network_disconnect_unconfirmed", msg, reason=reason,
+            observed=observed, error_code=dialog.get("error_code")))
+
+    def _session_fail(self, exc_cls, detail, **info):
+        self.network_failures += 1
+        self.session_relogin_failures += 1
+        code = getattr(exc_cls, "code", "network_unavailable")
+        self._log(f"断线自动恢复失败（{code}）：{detail}")
+        return exc_cls(code, detail, **info)
+
+    def _recover_session_lost(self, dialog, capture, click, report):
+        """Handle one error-80 outage: confirm once, verify login page, relogin.
+
+        Always raises: ``NetworkReloginRecovered`` only after two stable world
+        HUD reads, ``NetworkSessionLost`` when a human/auth step is genuinely
+        needed, or a specific timeout/unconfirmed subclass.  The interrupted
+        task is never resumed blindly after a logout.
+        """
+        now = self._now()
+        if self.network_outage_started is None:
+            self.network_outage_started = now
+            self.network_attempts_this_outage = 0
+            self.network_last_click_at = None
+        self.network_last_message = dialog.get("message")
+        self.session_lost_events += 1
+        self._log(
+            "检测到错误码 80 断线提示：标题={!r} 正文={!r} 错误码={} OCR置信度={:.3f}；"
+            "释放按键后每次弹窗只点一次精确「确认」，核实登录页后才自动重新进入世界".format(
+                dialog.get("title"), dialog.get("message"), dialog.get("error_code"),
+                float(dialog.get("confidence") or 0.0)))
+
+        overall_deadline = self.network_outage_started + self.network_timeout
+        confirms_here = 0
+        page_clicks = 0
+        monthly = MonthlyCardFlow(click_interval=1.5, max_clicks_per_stage=2)
+        awaiting_clear = False
+        confirm_deadline = None
+        last_confirm_at = None
+        cleared_at = None
+        transition_deadline = None
+        login_reached_at = None
+        relogin_deadline = None
+        logged_kinds = set()
+        stable_key = None
+        stable_count = 0
+        stable_world = 0
+        last_page_click_at = None
+        last_screen_text = ""
+        last_screen_kind = ""
+
+        frame = None
+        hits = []
+        cur_dialog = dialog
+        text = ""
+
+        def grab():
+            f, hs = capture()
+            hs = list(hs or ())
+            try:
+                d = detect_network_dialog(f, hs) if f is not None and hs else None
+            except Exception as exc:  # noqa: BLE001
+                self._log(f"重新登录过程中弹窗识别异常（忽略本帧，不点击）：{exc}")
+                d = None
+            return f, hs, d, join_hits(hs)
+
+        def timeout_now(remaining):
+            if (cur_dialog is not None and cur_dialog.get("kind") == "session_lost_error80"
+                    and awaiting_clear):
+                return self._session_fail(
+                    NetworkPromptUnconfirmed,
+                    f"已点击「确认」1 次，但 {self.network_confirm_timeout:.0f}s 内断线弹窗仍在"
+                    f"（总时限 {self.network_timeout:.0f}s）；不重复点击，停止当前任务",
+                    clicks=confirms_here)
+            if login_reached_at is not None:
+                tail = ""
+                if monthly.total_clicks or monthly.legend_seen or monthly.reward_seen:
+                    tail = "；" + monthly.timeout_detail()
+                return self._session_fail(
+                    NetworkReloginTimeout,
+                    f"已核实到达登录/标题流程并等待 {now - login_reached_at:.1f}s，"
+                    f"但仍未连续确认回到游戏世界；确认点击 {confirms_here} 次，"
+                    f"标题/登录点击 {page_clicks}/{self.relogin_max_clicks} 次，"
+                    f"月卡提示点击 {monthly.total_clicks} 次{tail}；最后画面={last_screen_text[:120]!r}；"
+                    "已停止所有输入，请人工检查登录状态",
+                    clicks=confirms_here, relogin_clicks=page_clicks,
+                    monthly_clicks=monthly.total_clicks)
+            if cleared_at is not None:
+                return self._session_fail(
+                    NetworkTransitionTimeout,
+                    f"断线弹窗已消失，但 {now - cleared_at:.1f}s 内未核实到登录/标题/世界页面"
+                    f"（最后画面={last_screen_text[:120]!r}）；未点击未知/过渡画面，停止当前任务",
+                    clicks=confirms_here)
+            return self._session_fail(
+                NetworkUnavailable,
+                f"错误码80断线恢复超过总时限 {self.network_timeout:.0f}s（确认点击 {confirms_here} 次）；"
+                "已停止所有输入")
+
+        while True:
+            now = self._now()
+            remaining = overall_deadline - now
+            if remaining <= 0:
+                raise self._trip(timeout_now(remaining))
+
+            if cur_dialog is not None:
+                kind = cur_dialog.get("kind")
+                if kind == "session_lost_error80":
+                    # Any sighting resets the login-page/world confirmation.
+                    stable_key, stable_count, stable_world = None, 0, 0
+                    cleared_at = transition_deadline = None
+                    login_reached_at = relogin_deadline = None
+                    logged_kinds = set()
+                    if not awaiting_clear:
+                        # New distinct sighting: one confirm click, bounded by
+                        # total confirms per outage and a cooldown between them.
+                        if confirms_here >= self.network_max_confirms:
+                            raise self._trip(self._session_fail(
+                                NetworkRepeatedDisconnect,
+                                f"错误码80断线提示重复出现，确认点击已达上限 "
+                                f"{confirms_here}/{self.network_max_confirms} 次；"
+                                "网络仍不稳定，停止重试与所有输入，请人工检查网络后重新登录",
+                                clicks=confirms_here))
+                        if last_confirm_at is not None:
+                            gap = now - last_confirm_at
+                            if gap < self.network_click_cooldown:
+                                wait = min(max(0.05, self.poll),
+                                           self.network_click_cooldown - gap,
+                                           max(0.05, remaining))
+                                self._sleep(wait)
+                                frame, hits, cur_dialog, text = grab()
+                                continue
+                        pt = cur_dialog.get("click")
+                        if click is None or pt is None:
+                            raise self._trip(self._session_fail(
+                                NetworkUnavailable,
+                                "错误码80断线提示已识别，但当前任务没有可用的安全点击通道；"
+                                "未点击，停止当前任务", clicks=confirms_here))
+                        last_confirm_at = now
+                        self.network_last_click_at = now
+                        confirms_here += 1
+                        self.network_attempts_this_outage += 1
+                        self.network_clicks += 1
+                        self.session_confirms += 1
+                        report.network_clicks += 1
+                        report.network_confirms += 1
+                        self._log(
+                            f"断线提示（错误码80）：点击「{cur_dialog.get('button')}」@ {pt}"
+                            f"（本次提示仅点 1 次；本段恢复第 {confirms_here}/{self.network_max_confirms} 次；"
+                            f"OCR置信度 {float(cur_dialog.get('confidence') or 0.0):.3f}）")
+                        try:
+                            click(int(pt[0]), int(pt[1]))
+                        except Exception as exc:  # noqa: BLE001
+                            raise self._trip(self._session_fail(
+                                NetworkUnavailable,
+                                f"断线提示「确认」点击通道异常：{exc}；未确认弹窗关闭，不重试、停止当前任务",
+                                clicks=confirms_here)) from exc
+                        awaiting_clear = True
+                        confirm_deadline = min(now + self.network_confirm_timeout, overall_deadline)
+                        wait = min(max(0.05, self.poll),
+                                   max(0.05, confirm_deadline - self._now()),
+                                   max(0.05, remaining))
+                        self._sleep(wait)
+                        frame, hits, cur_dialog, text = grab()
+                        continue
+                    # Already clicked for this sighting: wait, never re-click
+                    # the same still-visible prompt.
+                    if now >= confirm_deadline:
+                        raise self._trip(self._session_fail(
+                            NetworkPromptUnconfirmed,
+                            f"已点击「确认」1 次，但 {now - last_confirm_at:.1f}s 内弹窗仍在；"
+                            "不重复点击，停止当前任务（可人工确认网络后重试）",
+                            clicks=confirms_here))
+                    wait = min(max(0.05, self.poll),
+                               max(0.05, confirm_deadline - now),
+                               max(0.05, remaining))
+                    self._sleep(wait)
+                    frame, hits, cur_dialog, text = grab()
+                    continue
+                if kind == "session_lost_uncertain":
+                    self._refuse_session_lost(cur_dialog)
+                # A different/other network dialog during this recovery is
+                # unexpected: stop, never silently fall back to generic clicks.
+                raise self._trip(self._session_fail(
+                    NetworkDisconnectUnconfirmed,
+                    "错误码80处理过程中出现其他/无法确认的网络弹窗："
+                    f"{cur_dialog.get('message') or cur_dialog.get('observed_text') or ''!r}；"
+                    "未继续点击，停止当前任务",
+                    reason="unexpected_network_dialog", clicks=confirms_here))
+
+            # Dialog not visible on the latest OCR pass.
+            if awaiting_clear:
+                awaiting_clear = False
+                cleared_at = now
+                transition_deadline = min(cleared_at + self.network_transition_timeout,
+                                          overall_deadline)
+                self._log(
+                    f"断线提示已消失（点击「确认」后 {now - last_confirm_at:.1f}s）；"
+                    "尚未计为恢复成功，继续核实是否到达重新登录/标题页面")
+            if cleared_at is None:
+                cleared_at = now
+                transition_deadline = min(cleared_at + self.network_transition_timeout,
+                                          overall_deadline)
+
+            # The two-stage monthly-card notice can follow a login even after
+            # this disconnect; reuse the same strict recognisers/click points.
+            legend = reward = None
+            if frame is not None and hits:
+                try:
+                    legend = detect_monthly_card(frame, hits)
+                    reward = None if legend is not None else detect_monthly_reward(frame, hits)
+                except Exception as exc:  # noqa: BLE001
+                    self._log(f"重新登录后月卡提示识别异常（忽略本帧，不点击）：{exc}")
+                    legend = reward = None
+            if legend is not None or reward is not None:
+                stable_key, stable_count, stable_world = None, 0, 0
+                if login_reached_at is None:
+                    login_reached_at = now
+                    relogin_deadline = min(overall_deadline,
+                                           now + self.network_relogin_timeout)
+                    self._log("断线后已进入登录后月卡提示阶段，等待按两段式提示返回世界")
+                if now >= relogin_deadline:
+                    raise self._trip(timeout_now(remaining))
+                stage = "legend" if legend is not None else "reward"
+                item = legend if legend is not None else reward
+                if monthly.take_click(stage, now):
+                    if click is None:
+                        raise self._trip(self._session_fail(
+                            NetworkReloginTimeout,
+                            "断线后出现月卡提示，但没有可用的点击通道；未点击，停止当前任务",
+                            clicks=confirms_here))
+                    cx, cy = item.click
+                    try:
+                        click(int(cx), int(cy))
+                    except Exception as exc:  # noqa: BLE001
+                        raise self._trip(self._session_fail(
+                            NetworkReloginTimeout,
+                            f"断线后推进月卡提示点击失败（{stage}）：{exc}；停止当前任务",
+                            clicks=confirms_here)) from exc
+                    self.session_monthly_clicks += 1
+                    report.relogin_monthly_clicks += 1
+                    self._log(
+                        f"重新登录：月卡{'图例' if stage == 'legend' else '奖励页'} "
+                        f"{item.describe()} → 点击「{item.click_reason}」({int(cx)},{int(cy)})，"
+                        "等待下一稳定页面")
+                wait = min(max(0.05, self.poll),
+                           max(0.05, relogin_deadline - self._now()),
+                           max(0.05, remaining))
+                self._sleep(wait)
+                frame, hits, cur_dialog, text = grab()
+                continue
+
+            width = int(frame.shape[1]) if frame is not None else 0
+            height = int(frame.shape[0]) if frame is not None else 0
+            screen = _relogin.classify_recovery_screen(hits, width, height)
+            kind = screen.get("kind")
+            last_screen_kind = kind
+            last_screen_text = screen.get("text") or text
+
+            if kind == "world":
+                stable_key, stable_count = None, 0
+                stable_world += 1
+                if stable_world >= 2:
+                    self.network_outage_started = None
+                    self.network_recoveries += 1
+                    self.network_epoch += 1
+                    self.session_relogin_successes += 1
+                    detail = (
+                        f"错误码80断线提示已安全处理：点击「确认」{confirms_here} 次，"
+                        f"核实到达登录流程后按现有登录链路点击 {page_clicks} 次、"
+                        f"月卡提示 {monthly.total_clicks} 次，连续两次识别到世界 HUD，"
+                        "已确认回到游戏世界。原任务上下文已因登出中断，未继续其攻击/结算/退出等输入；"
+                        "请重新发起需要继续的任务")
+                    self._log(
+                        f"断线自动恢复成功：已确认回到游戏世界（确认 {confirms_here} 次、"
+                        f"登录链路 {page_clicks} 次、月卡 {monthly.total_clicks} 次）；"
+                        "原任务停止，不盲目续跑旧状态")
+                    raise self._trip(NetworkReloginRecovered(
+                        "network_relogin_recovered", detail, error_code=80,
+                        confirms=confirms_here, relogin_clicks=page_clicks,
+                        monthly_clicks=monthly.total_clicks,
+                        world_confirmed=True, screen="world"))
+                wait = min(max(0.05, self.poll), max(0.05, remaining))
+                self._sleep(wait)
+                frame, hits, cur_dialog, text = grab()
+                continue
+
+            if kind in ("login", "title"):
+                stable_world = 0
+                if stable_key == kind:
+                    stable_count += 1
+                else:
+                    stable_key, stable_count = kind, 1
+                if stable_count < 2:
+                    wait = min(max(0.05, self.poll), max(0.05, remaining))
+                    self._sleep(wait)
+                    frame, hits, cur_dialog, text = grab()
+                    continue
+                if login_reached_at is None:
+                    login_reached_at = now
+                    relogin_deadline = min(overall_deadline,
+                                           now + self.network_relogin_timeout)
+                if kind not in logged_kinds:
+                    logged_kinds.add(kind)
+                    label = "登录页" if kind == "login" else "标题页"
+                    self._log(
+                        f"已核实离开断线弹窗并到达{label}（连续两次稳定识别："
+                        f"{last_screen_text[:120]!r}）；开始复用现有登录流程自动重新进入游戏")
+                if now >= relogin_deadline:
+                    raise self._trip(timeout_now(remaining))
+                if kind == "login" and not screen.get("button_found"):
+                    # OCR missed the verified button label: never center-click.
+                    wait = min(max(0.05, self.poll),
+                               max(0.05, relogin_deadline - now),
+                               max(0.05, remaining))
+                    self._sleep(wait)
+                    frame, hits, cur_dialog, text = grab()
+                    continue
+                if page_clicks >= self.relogin_max_clicks:
+                    raise self._trip(self._session_fail(
+                        NetworkReloginTimeout,
+                        f"标题/登录页自动点击已达上限 {page_clicks}/{self.relogin_max_clicks} 次，"
+                        f"仍未确认进入世界；最后画面={last_screen_text[:120]!r}；"
+                        "停止所有输入，请人工登录",
+                        clicks=confirms_here, relogin_clicks=page_clicks))
+                if (last_page_click_at is not None
+                        and now - last_page_click_at < self.relogin_click_cooldown):
+                    wait = min(max(0.05, self.poll),
+                               self.relogin_click_cooldown - (now - last_page_click_at),
+                               max(0.05, relogin_deadline - now),
+                               max(0.05, remaining))
+                    self._sleep(wait)
+                    frame, hits, cur_dialog, text = grab()
+                    continue
+                pt = screen.get("click")
+                if not pt:
+                    raise self._trip(self._session_fail(
+                        NetworkReloginTimeout,
+                        f"{kind} 页面没有已验证的安全点击目标；未点击，停止当前任务",
+                        clicks=confirms_here, relogin_clicks=page_clicks))
+                if click is None:
+                    raise self._trip(self._session_fail(
+                        NetworkReloginTimeout,
+                        "已核实到达标题/登录页，但没有可用的点击通道；未点击，停止当前任务",
+                        clicks=confirms_here, relogin_clicks=page_clicks))
+                last_page_click_at = now
+                page_clicks += 1
+                self.session_page_clicks += 1
+                report.relogin_page_clicks += 1
+                if kind == "login":
+                    desc = f"登录页 「{screen.get('label')}」@ {pt}"
+                else:
+                    desc = f"标题画面中央 @ {pt}"
+                self._log(
+                    f"重新登录：点击{desc}（第 {page_clicks}/{self.relogin_max_clicks} 次；"
+                    f"仅在已验证的{'登录' if kind == 'login' else '标题'}页动作，间隔≥"
+                    f"{self.relogin_click_cooldown:.0f}s；等待确认进入世界）")
+                try:
+                    click(int(pt[0]), int(pt[1]))
+                except Exception as exc:  # noqa: BLE001
+                    raise self._trip(self._session_fail(
+                        NetworkReloginTimeout,
+                        f"重新登录点击失败（{desc}）：{exc}；停止当前任务",
+                        clicks=confirms_here, relogin_clicks=page_clicks)) from exc
+                wait = min(max(0.05, self.poll),
+                           max(0.05, relogin_deadline - self._now()),
+                           max(0.05, remaining))
+                self._sleep(wait)
+                frame, hits, cur_dialog, text = grab()
+                continue
+
+            # Not a world/login/title page: never click here.
+            stable_key, stable_count, stable_world = None, 0, 0
+            if kind == "manual":
+                reason = screen.get("reason") or "人工步骤"
+                if login_reached_at is not None:
+                    detail = (
+                        f"自动重新登录中出现需要人工处理的页面（{reason}）："
+                        f"{last_screen_text[:120]!r}；已停止输入，未选择服务器/输入账号/提交凭据，"
+                        f"请人工完成该步骤（已确认点击 {confirms_here} 次、"
+                        f"登录链路 {page_clicks} 次）")
+                else:
+                    detail = (
+                        f"断线提示已消失，但恢复画面需要人工处理（{reason}）："
+                        f"{last_screen_text[:120]!r}；未发送服务器选择/账号/凭据/登录点击，"
+                        "请人工登录后重新发起任务")
+                self.network_failures += 1
+                self.session_relogin_failures += 1
+                self._log(f"断线恢复需要人工：{detail}")
+                raise self._trip(NetworkSessionLost(
+                    "network_relogin_required", detail, screen=kind,
+                    reason=reason, clicks=confirms_here, relogin_clicks=page_clicks))
+            if kind == "update":
+                reason = screen.get("reason") or "更新提示"
+                detail = (f"断线恢复画面出现更新/资源检查提示（{reason}）：{last_screen_text[:120]!r}；"
+                          "不由断线策略自动点击，停止当前任务，请人工处理更新后重新登录")
+                self.network_failures += 1
+                self.session_relogin_failures += 1
+                self._log(detail)
+                raise self._trip(NetworkSessionLost(
+                    "network_relogin_required", detail, screen="update",
+                    reason=reason, clicks=confirms_here, relogin_clicks=page_clicks))
+
+            if login_reached_at is not None:
+                # Loading/unknown transitions after our login/title click are
+                # normal; wait until the bounded relogin deadline, no input.
+                if now >= relogin_deadline:
+                    raise self._trip(timeout_now(remaining))
+                wait = min(max(0.05, self.poll),
+                           max(0.05, relogin_deadline - now),
+                           max(0.05, remaining))
+                self._sleep(wait)
+                frame, hits, cur_dialog, text = grab()
+                continue
+
+            # After confirm but before reaching any known login page: blank /
+            # loading / unknown text simply gets polled until a bounded timeout.
+            if now >= transition_deadline:
+                raise self._trip(self._session_fail(
+                    NetworkTransitionTimeout,
+                    f"断线弹窗已消失 {now - cleared_at:.1f}s，但未核实到登录/标题页面"
+                    f"（最后画面 {kind}/{last_screen_kind}={last_screen_text[:120]!r}）；"
+                    "未点击未知或过渡画面，停止当前任务，请人工确认并登录",
+                    clicks=confirms_here, screen=kind))
+            wait = min(max(0.05, self.poll),
+                       max(0.05, transition_deadline - now),
+                       max(0.05, remaining))
+            self._sleep(wait)
+            frame, hits, cur_dialog, text = grab()
 
     # -------------------------------------------------------------- network
     def _recover_network(self, dialog, capture, click, report, recapture):

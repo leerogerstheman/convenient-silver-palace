@@ -19,6 +19,7 @@ from sc import w32  # noqa: E402
 from sc.monthly_card import (  # noqa: E402
     MonthlyCardFlow, detect_monthly_card, detect_monthly_reward,
 )
+from sc.relogin import login_page_action as _login_page_action  # noqa: E402
 from sc.vision import Ocr  # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -403,6 +404,19 @@ def in_world(img, txt: str, hwnd: int | None = None) -> bool:
     return bool(TemplateBank().find(f, "world_minimap", 0.65))
 
 
+def _network_family(hits, width: int, height: int):
+    """Strict error-80 family verdict only (never generic transient dialogs)."""
+    from sc.live_guard import match_network_dialog
+    try:
+        verdict = match_network_dialog(list(hits), int(width), int(height))
+    except Exception:
+        return None
+    kind = str((verdict or {}).get("kind") or "")
+    if kind.startswith("session_lost"):
+        return verdict
+    return None
+
+
 def main() -> bool:
     """Run the launch chain; return True only after the world HUD was seen."""
     import cv2
@@ -454,6 +468,45 @@ def main() -> bool:
         hits = ocr_hits(img)
         txt = " ".join(h[0] for h in hits)
 
+        # 真实断网现场（错误码 80）不是更新弹窗：复用守卫的严格识别与
+        # 「确认一次 → 核实登录页 → 点击登入/标题 → 月卡提示 → 世界」状态机。
+        # 只有专用 family 命中才进入；普通标题/登录/月卡/更新路径保持原样。
+        if hits:
+            from sc.live_guard import (
+                GuardAbort, LiveGuard, NetworkReloginRecovered,
+            )
+            verdict = _network_family(hits, wd, ht)
+            if verdict is not None:
+                log("检测到错误码 80 断线提示：交由有界自动重登流程（确认一次→核实登录页→进入世界）")
+
+                class _GuardClock:
+                    def time(self):
+                        return time.time()
+
+                    def sleep(self, seconds):
+                        time.sleep(seconds)
+
+                def _capture_live():
+                    im = w32.capture(x, y, wd, ht)
+                    return im, ocr_hits(im)
+
+                def _click_frame(cx, cy):
+                    w32.click(x + int(cx), y + int(cy))
+
+                guard = LiveGuard(log=log, clock=_GuardClock())
+                try:
+                    guard.service(_capture_live, click=_click_frame, initial=(img, hits))
+                except NetworkReloginRecovered as exc:
+                    log(f">>> 断线自动恢复已确认进入游戏世界：{exc.detail}")
+                    try:
+                        cv2.imwrite(os.path.join(SHOT, "launch_world.png"), img)
+                    except Exception:
+                        pass
+                    return True
+                except GuardAbort as exc:
+                    log(f"断线自动恢复未完成（{exc.code}）：{exc.detail}")
+                    return False
+
         if "更新已完成" in txt or "重新启动游戏" in txt:
             log("更新弹窗 → 确认并等待自动重启")
             pt = None
@@ -504,28 +557,25 @@ def main() -> bool:
             continue
 
         # 登录画面（右上「登入」、右下「退出」、左下版本号）：点「登入」
-        if ("登入" in txt or "登录" in txt) and "退出" in txt and "更新" not in txt:
-            hit, label = None, ""
-            for t2, _s, box in hits:
-                s2 = t2.replace(" ", "")
-                if s2 in ("登入", "登录", "登入游戏", "登录游戏", "进入游戏"):
-                    hit, label = box, t2
-                    break
-            if hit:
-                w32.click(x + hit[0] + hit[2] // 2, y + hit[1] + hit[3] // 2)
-                log(f"登录画面点击「{label}」@ ({hit[0] + hit[2] // 2},{hit[1] + hit[3] // 2})")
+        # 判断与点击目标由 sc.relogin 提供，断线重登复用同一套已验证规则。
+        step = _login_page_action(hits, wd, ht)
+        if step["kind"] == "login":
+            cx, cy = step["click"]
+            w32.click(x + cx, y + cy)
+            if step.get("button_found"):
+                log(f"登录画面点击「{step.get('label')}」@ ({cx},{cy})")
             else:
-                w32.click(x + wd // 2, y + int(ht * 0.6))
                 log("登录画面没找到「登入」按钮，点画面中心")
             time.sleep(4)
             continue
 
         # 标题画面：CLICK TO START（不在世界时每 15s 点一次中央）
-        if ("CLICK" in txt.upper().replace(" ", "") or "白银之城" in txt) and "更新" not in txt:
+        if step["kind"] == "title":
             if not hasattr(main, "_last_click") or time.time() - main._last_click > 15:
-                w32.click(x + wd // 2, y + int(ht * 0.55))
+                cx, cy = step["click"]
+                w32.click(x + cx, y + cy)
                 main._last_click = time.time()
-                log(f"标题画面点击 ({wd//2},{int(ht*0.55)})")
+                log(f"标题画面点击 ({cx},{cy})")
                 time.sleep(3)
                 continue
 

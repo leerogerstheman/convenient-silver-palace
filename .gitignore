@@ -71,6 +71,7 @@ __pycache__/
 !/tools/test_combined_stamina_again_offline.py
 !/tools/test_daily_coffee_runs_offline.py
 !/tools/test_live_guard_overnight_offline.py
+!/tools/test_disconnect_error80_offline.py
 !/tools/test_vine_offline.py
 !/tools/test_todo.py
 !/tools/test_fast100.py
