@@ -43,7 +43,7 @@ from typing import Any
 
 from PySide6.QtCore import QObject, Qt, QTimer, Signal, Slot
 
-APP_VERSION = "v1.4.0"
+APP_VERSION = "v1.4.1"
 EMIT_INTERVAL_MS = 80          # state pushes are coalesced to <= 12.5 Hz
 PREVIEW_MAX_WIDTH = 960
 PREVIEW_JPEG_QUALITY = 72

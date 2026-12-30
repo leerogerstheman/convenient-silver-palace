@@ -2,13 +2,31 @@
 
 面向想从源码运行、修改或构建 CSP 的用户。普通使用者请看 [README](../README.md) 和 [USER_GUIDE](USER_GUIDE.md)。
 
-## 2026-12-30：断线错误码 80 自动恢复（未发布源码改动）
+## 2026-12-30：抽卡记录提前停止翻页（v1.4.1）
+
+- `tasks/gacha.py`：`GachaScraper` 增加可选 `history`（不传时只读加载默认存档）；新增 `_HistoryView` / `_EarlyStopTracker`，`scrape_banner()` 逐页核对旧档。整页记录（按 `type,name,banner,time` 同签名计数得到与 `merge_records_ex` 一致的 `n`，再以 `record_key` 对照）全部命中且同秒批次闭合时提前停止；有新增时读到第一张全旧页为止。旧档校验包含字段/重算 key/重复/连续 `n`/条数容量；空档、异常页形、漏读、歧义或无法排除缺页时回退原全量翻页。每池独立，`scrape_stats`/`last_banner_stats` 记录页数、停止页、原因与诊断。
+- `tasks/daily.py`：每日抽卡步骤先读旧档并传给同一采集器；后续仍由原 `merge_records_ex()` 完成去重、`n`、颜色回填、`fix_names()`、新增统计与存档写入。旧档更早页原本缺失的 `color` 不会因提前停止而在本次补齐（已知取舍）。
+- **测试：** `tools/test_gacha.py` 新增 17 个离线用例（无新增各池仅第 1 页、新增边界页、同秒/同名跨页、旧档缺行/坏 key/序号不连续回退、其它池损坏、`color`/纠名、`scan_gacha` 契约）；并通过只读真实存档的页形回放：三池均停在第 1 页、新增 0、合并前后存档一致。`test_gacha_icons.py`、`test_web_gacha_static.py`、`test_web_gacha_bridge.py`、`test_p0_offline.py` 通过；`test_web_integration_offline.py` 在当前环境缺少 `PySide6.QtWebChannel`，导入失败，与本改动无关。
+
+## 2026-12-30：动机缩略图补齐（v1.4.1）
+
+- 来源：第三方社区 wiki nod.wiki `sp=motives` 图鉴两页（<https://nod.wiki/zh-cn/silver-palace/wiki?sp=motives&pg=1>、`pg=2`），72 条卡片 / 71 个不同中文名（14 个 5★、40 个 4★、18 个 3★；「洞若观火之谜」同名两卡，采用靠前的 `CI-SP-ITM-A75E58`，另一张记于清单 `alternates`）。
+- 产出：`gui/assets/gacha/motive_*.jpg` 新增 67 张 128×128 JPEG（原 1048×588 RGBA WebP 避开透明圆角裁 584×584 后 LANCZOS 缩放）；`data/gacha_icons.json` 现覆盖全部 71 个动机名，保留原 4 张动机图与全部角色映射；真实存档 36 个不同名称 0 缺图。`nod_wiki` 与逐名 `source/crop/ref` 记录来源、非官方、授权未核实。
+- 工具与测试：新增 `tools/fetch_nod_motive_icons.py`（静态索引快照、按 ref 缓存、RIFF 长度校验、真实解码、可重复运行）；更新 `tools/test_gacha_icons.py`、`tools/test_web_gacha_render.py`。通过：`test_gacha_icons.py`、`test_web_gacha_bridge.py`（33）、`test_web_gacha_static.py`（74 checks）、`test_web_gacha_render.py`（WebEngine venv，3278 checks/20 截图）、`test_gui_i18n_offline.py`、`test_gui_actions_offline.py`。`test_i18n_offline.py` 仍有既有基线缺 `tasks/gather_route.py:387` 词条，本轮未改该文件。
+- 同步修改抽卡页页脚与中英 i18n（不再把全部素材称为官方）、`docs/CREDITS.md`、`THIRD_PARTY_NOTICES.md`、`docs/USER_GUIDE.md`。证据：`F:\bsp\_research\gacha-motive-icons\review\motive_new_contact_sheet.png`、`F:\bsp\_research\gacha-motive-icons\render-evidence\gacha_verify_report.json`（研究目录，不入库）。
+eview\motive_new_contact_sheet.png`、`F:sp\_research\gacha-motive-icons
+ender-evidence\gacha_verify_report.json`（研究目录，不入库）。
+
+## 2026-12-30：断线错误码 80 自动恢复（v1.4.1）
+
+> 状态：已整合入 v1.4.1；以下为从实现、真机尝试到人工点击只读监测与修正的过程记录，最终交付边界见 CHANGELOG。
+
 
 - **触发与现状：** v1.4.0 的 `LiveGuard` 只把网络弹窗当通用短暂异常：识别到网络正文后在白名单按钮中点一次，弹窗消失若落到登录页则以 `network_relogin_required` 中止，不负责重登；`tasks/launch.main` 能处理标题→登录→月卡→世界，但遇到错误码 80 弹窗没有分支。
 - **识别：** `sc/live_guard.py` 的 `assess_session_lost_dialog` / `match_network_dialog` 增加 `session_lost_error80` 专用判定与 `session_lost_uncertain` 无点击判定：标题「提示」、正文同时含「网络波动」「连接已断开」「请重新登录」（允许标点/空格/常见 OCR 异体与多行拼接）、精确 `错误码：80`、精确按钮「确认」；保守区域见 `_SL_*_ZONE`，每项置信度阈值 `_SESSION_LOST_MIN_SCORE=0.80`。`match_network_dialog` 只在此专用判定返回 `none` 时才走原通用逻辑，因此其它错误码、其它按钮、低置信度不会被通用白名单兜底点击。
 - **状态机：** `LiveGuard._recover_session_lost`：确认一次（不重复点同一提示）→ 等弹窗消失 → 连续两次稳定识别登录/标题页 → 复用 `sc/relogin.py` 的已验证点击（标题 55% 中央；登录页精确标签，恢复流程不允许「找不到按钮点中心」的旧兜底）→ 月卡两段提示各最多 2 次 → 连续两次世界 HUD。整体受 `network_timeout`（默认 60s）约束，分阶段 `network_confirm_timeout=12s`、`network_transition_timeout=15s`、`network_relogin_timeout=45s`、`network_click_cooldown=4s`、`network_max_confirms=2`、`relogin_click_cooldown=3s`、`relogin_max_clicks=4`。成功抛 `NetworkReloginRecovered`（`network_relogin_recovered`，`GuardAbort`）；未确认/确认后仍在/过渡超时/重复断线/登录超时/人工页分别为 `network_disconnect_unconfirmed`、`network_prompt_unconfirmed`、`network_transition_timeout`、`network_repeated_disconnect`、`network_relogin_timeout`、`network_relogin_required`。所有失败都不发后续输入且 `guard.tripped=True`。
 - **任务集成：** `GuardedLive`、AutoFight、Hotel、Trainer 继续通过 `GuardAbort` 中止，不续跑旧上下文。`tasks/launch.py` 的 `main` 只在 OCR 命中 `session_lost*` 家族时交给同一个 `LiveGuard`（`capture_live` 真实重取帧、点击坐标加窗口原点），成功回世界才返回 True，`GuardAbort` 记日志并返回 False。`tasks/runner.py` 对 `network_relogin_recovered` 传播 `abort/network_error/network_restored=true`，报告不再写保留断线画面，并跳过后续步骤/收尾 ESC/关游戏。通用短暂网络弹窗的处理与恢复原画面续跑语义不变。
-- **测试：** `python -X utf8 tools/test_disconnect_error80_offline.py`（13 组，真实夹具 OCR + 假 Live/Game/时间 + 假 AutoFight/launch/runner）。夹具 `tools/fixtures/network_error80_20261230.png` 是 `F:\bsp\_research\disconnect-error-20261230\game_network_error_80.png` 的去桌面文字弹窗裁切（x=480..1419,y=260..839，940×580）；原始证据未改，不随仓库。相关既有回归：`test_live_guard_overnight_offline.py`、`test_monthly_card_login_offline.py`、`test_runner_offline.py`、`test_launch_window_filter_offline.py`、`test_incident_20261227_offline.py`、`test_hotel_offline.py`、`test_daily_round_auto_offline.py`、`test_trainer_again_after_claim_offline.py` 均 exit 0。未做真实点击、未改配置/部署目录、未提交/推送/发布。
+- **测试：** `python -X utf8 tools/test_disconnect_error80_offline.py`（现为 14 组，真实夹具 OCR + 假 Live/Game/时间 + 假 AutoFight/launch/runner）。夹具 `tools/fixtures/network_error80_20261230.png` 是 `F:\bsp\_research\disconnect-error-20261230\game_network_error_80.png` 的去桌面文字弹窗裁切（x=480..1419,y=260..839，940×580）；原始证据未改，不随仓库。相关既有回归：`test_live_guard_overnight_offline.py`、`test_monthly_card_login_offline.py`、`test_runner_offline.py`、`test_launch_window_filter_offline.py`、`test_incident_20261227_offline.py`、`test_hotel_offline.py`、`test_daily_round_auto_offline.py`、`test_trainer_again_after_claim_offline.py` 均 exit 0。未做真实点击、未改配置/部署目录、未提交/推送/发布。
 - **真机尝试（2026-12-30 20:21–20:31，经用户明确授权；证据目录 `F:\bsp\_research\disconnect-live-20261230\`，不入库）：**
   - 只读复测：游戏被移到副屏后为物理客户区 1920×1080；真实实机帧 OCR 归一化后命中 `提示`/`网络波动，连接已断开，请重新登录`/`错误码：80`/`确认`，`match_network_dialog` 返回 `session_lost_error80`、置信度≈0.999、归一化点击 `(770,579)`。相比初次主屏帧，UI 从偏右变为水平居中；现有归一化分区/关系几何无需修改即可识别，自动重登尚未获得后续页面证据。
   - 提权点击：非提权进程无法移动管理员游戏上的物理指针（UIPI，相关尝试在点击前校验中止）；使用仓库 `tools/elev_run.py`→`SilverPalaceAutoLaunch` 提权通道后，`IsUserAnAdmin=True`，指针实际落在物理 `(-1317,868)`、`WindowFromPoint`/前台/焦点均游戏且 `GetGUIThreadInfo` active/focus/capture 均为游戏窗口。分别于 20:29:03.933 用一次约 30ms 普通 SendInput 左键点击、20:30:57.725 用一次约 221ms 的 down-wait-up，均由实时 OCR 的「确认」框中心映射到物理坐标，未点击其它位置。

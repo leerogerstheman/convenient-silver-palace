@@ -1,17 +1,29 @@
 # 更新日志
 
-## 未发布 — 断线错误码 80 自动恢复
+## v1.4.1 — 2026-12-30
 
-- **专用识别，不误点普通提示：** `sc.live_guard` 为真实的「提示 / 网络波动，连接已断开，请重新登录 / 错误码：80 / 确认」增加独立严格识别：标题、三段正文语义、精确错误码 `80`、精确按钮「确认」四项都必须位于实测弹窗的保守中央区域并满足上下关系与列对齐，每项 OCR 置信度须 ≥ 0.80。普通「提示」弹窗、其它错误码（如 81/800）、其它按钮（确定/知道了/取消/重新连接等）、按钮偏位/多目标歧义、正文缺子句或任一低置信度均**不产生点击目标**；属于断线家族但不充分时以 `network_disconnect_unconfirmed` 停止并记录具体原因。原通用短暂网络弹窗白名单处理保留。
-- **确认一次并核实真的到达登录页：** 命中后每个断线提示只点一次「确认」并释放已按住的攻击键；弹窗仍在则等到 `network_confirm_timeout` 后以 `network_prompt_unconfirmed` 停止，绝不重复点同一提示。消失后须连续两次识别到已验证的登录/标题页才允许自动重登；空白/加载/未知页面只等待，超时 `network_transition_timeout` 且不点击未知画面。过渡或登录中再次出现错误码 80 按新提示处理，确认间隔 ≥ `network_click_cooldown`，每段恢复最多 `network_max_confirms=2` 次，超出以 `network_repeated_disconnect` 停止。
-- **对接现有登录/重入链路：** 新增 `sc/relogin.py` 复用 `tasks/launch.py` 已验证的标题中央点击与登录页精确「登入/登录/登入游戏/登录游戏/进入游戏」点击，`launch.main` 也改用同一判断；自动重登串联标题页 → 登录页 → 登录后月卡两段提示（各自最多 2 次）→ 连续两次世界 HUD 确认，只有确认回世界才记成功（`network_relogin_recovered`，附 `world_confirmed=True`）。需要人工的选服/账号/扫码/验证/更新页面以及 OCR 漏掉精确按钮的登录页均不点击、不填凭据，明确以 `network_relogin_required` 或 `network_relogin_timeout` 停止。`tasks/launch.py` 在游戏已停在错误码 80 弹窗时也走该守卫：确认回世界才返回 True，失败立即返回 False 并写日志，不再在启动循环里空等 600 秒。
-- **原任务不盲目续跑，状态如实上报：** 登出已破坏原任务上下文，回世界后抛出结构化 `NetworkReloginRecovered`（`network_relogin_recovered`），AutoFight/历练/旅馆/runner 沿用既有中止通道停止原任务并保留其进度记账语义；runner 报告与事件新增 `network_restored=true`，摘要明确写「已自动重新登录并确认回到世界，原任务停止，请重新发起」，不再误写「保留断线画面等待 watchdog」。通用短暂网络弹窗恢复原画面后继续原任务的行为不变。
-- **离线验证与边界：** 新增 `tools/test_disconnect_error80_offline.py`（14 组，全部假对象/假时钟，不连网、不碰真实游戏；第 14 组使用人工真机点击后只读监测记录的真实 OCR 文案）：真实截图脱敏弹窗裁切 `tools/fixtures/network_error80_20261230.png` 的真实 OCR、原始 1550×902 帧记录几何、轻度变暗/模糊/缩放；普通弹窗、其它错误码/按钮/偏位/歧义/低置信度；正常登录、标题→登录、登录后月卡两段、重复断线退避与上限、确认不消失、过渡/未知超时、人工页零点击、登录点击预算与漏按钮零点击、AutoFight 松手与 runner 停止后续步骤、`launch.main` 成功/失败。**真机记录（2026-12-30 20:21–20:31，经用户明确授权）：** 游戏窗口被移到副屏后为 1920×1080 物理客户区；新识别器在真实实机帧上再次命中（标题/正文/错误码 80/确认，置信度≈0.999），证明分区/关系几何对实测居中布局与分辨率变化有效。通过仓库既有提权作业通道向实时 OCR 框中心的实际物理坐标 `(-1317,868)` 发送两次有界「确认」手势（20:29:03.933 普通单击约 30ms；20:30:57.725 加长按住约 221ms），每次均核对物理指针、命中游戏窗口、前台/焦点/可见。但两次之后 28/32 秒的约 8–10fps 抓帧与全部 OCR 样本仍持续显示同一条错误码 80 弹窗，未观察到弹窗消失、登录/标题页或任何过渡页；按自设有界次数停止输入。此前非提权进程的尝试被 UIPI 挡住且中途窗口被移动，不构成有效点击。**结论：** 识别/坐标/提权输入链路已获实机正向证据；点击后真实页面与自动重登链路仍未获真机确认（无法区分游戏未采纳合成点击，还是网络仍断导致同弹窗立即复发），不得宣称已实机走通。证据仅在 `F:\bsp\_research\disconnect-live-20261230\`，原始现场未覆盖、证据不入库；未部署到本地安装版。
-## 未发布 — 2026-12-30：抽卡记录页补齐 67 张 nod.wiki 动机缩略图
+稳定性、抽卡体验与素材补齐更新。默认仍是纯 Qt Widgets 原生六页，不改默认配置，不新增后台键鼠能力；v1.4.0 的咖啡工坊、地产两段式协助、历练连续多轮、月卡守卫与希尔伯特旅馆长跑均保留。
 
-- 从第三方社区 wiki nod.wiki 的动机图鉴（<https://nod.wiki/zh-cn/silver-palace/wiki?sp=motives&pg=1>、`pg=2`）取得 72 条卡面（71 个不同中文名），为原先缺图的 67 个动机名新增 128×128 JPEG 缩略图（`gui/assets/gacha/motive_*.jpg`）并加入 `data/gacha_icons.json` 映射。本地存档此前缺图的 18 个 3★ 动机全部覆盖；原有角色图、别名解析与 4 张旧动机图未改动。站上同名的「洞若观火之谜」有两张不同卡面，映射采用页面靠前的 `CI-SP-ITM-A75E58`，另一张仅记录在清单 `alternates`。
-- 清单不再把全部素材统称为“官方公开物料”：`note` 区分旧来源与第三方 nod.wiki；新增 `nod_wiki` 块记录来源页、访问日期（2026-12-30）、条目编号、页面图片路径、裁剪框与权利声明（非官方、授权与再分发范围未核实）。Qt 抽卡页脚注与中英 i18n 文案不再写“官方立绘/官方卡面/official art”，改为部分沿用原有来源、动机图另取自第三方 wiki 的如实说明。
-- 新增可复现工具 `tools/fetch_nod_motive_icons.py`（按条目编号缓存 WebP，校验 RIFF 声明长度并真实解码后统一裁剪/缩放/转码，可离线重放）并加入 `.gitignore` 白名单；更新 `tools/test_gacha_icons.py`、`tools/test_web_gacha_render.py`、`docs/CREDITS.md`、`docs/USER_GUIDE.md`、`THIRD_PARTY_NOTICES.md`。抽卡相关离线测试（图标/桥接/静态/WebEngine 渲染）与 67 张新图人工抽查通过；未实机启动游戏，未写入真实存档。
+### 断线错误码 80：严格识别与自动恢复
+- `sc/live_guard.py` 增加专用的 `session_lost_error80` 严格识别：标题精确「提示」、正文同时包含「网络波动」「连接已断开」「请重新登录」、精确错误码 `80`、精确按钮「确认」，并要求每一步处于实测弹窗的保守中央区域、上下/列对齐且 OCR 置信度 ≥ 0.80。普通提示、其它错误码/按钮、偏位、歧义、低置信度均不产生点击目标；属于断线家族但证据不足时以 `network_disconnect_unconfirmed` 停止并记录原因。原通用短暂网络弹窗的白名单处理保留。
+- 命中后每个提示只点一次「确认」，先释放按住的操作键；弹窗仍在则等 `network_confirm_timeout` 后以 `network_prompt_unconfirmed` 停止，不重复点同一提示。弹窗消失后，只有连续两次稳定识别到已验证的登录/标题页才开始重新进入流程；空白/加载/未知页面只等待，超时 `network_transition_timeout`，不点击未知画面。
+- 新增 `sc/relogin.py`，复用并统一 `tasks/launch.py` 的登录页/标题页判断与安全点击。恢复流程覆盖标题页 → 登录页 → 登录后月卡两段提示（各最多 2 次）→ 连续两次识别到世界 HUD 才记为成功（`network_relogin_recovered`，附 `world_confirmed=True`）。实际标题动作优先点击 OCR 命中的 `CLICK TO START` 提示框中心；动画期 `LICKTOSTART`、`KTOSTART` 等 OCR 变体仍可识别标题，只在提示行漏读但标题仍确认时回退旧 55% 中心位置。需要人工的选服/账号/扫码/验证/真正更新等页面不点击、不填凭据，以 `network_relogin_required` 或 `network_relogin_timeout` 停止。
+- 每次「确认」间隔 ≥ `network_click_cooldown`，每段恢复最多 `network_max_confirms=2` 次；重复出现错误码 80 最终以 `network_repeated_disconnect` 停止。整体受 `network_timeout=60s` 约束，登录点击有间隔 ≥3s、最多 4 次的预算。
+- 回到世界后不会盲目续跑旧任务：`NetworkReloginRecovered` 沿既有中止通道停止 AutoFight/历练/旅馆/runner 的旧上下文；runner 事件与报告新增 `network_restored=true`，明确提示「已自动重新登录并确认回到世界，原任务停止，请重新发起」，不再误写保留断线画面。通用短暂网络弹窗恢复原画面后继续原任务的行为不变。
+- **真实页面与验证边界：** 人工点击测试中，真实页面顺序为「错误码 80 弹窗 → 登录页（登入/退出）→ 正在检查资源完整性（0.46%→100%，约 10 秒）→ 白银之城标题页（CLICK TO START / Asia / 退出）→ 世界 HUD」。据此把资源完整性检查从「更新提示」改归加载过渡，并把标题点击从固定 55% 中心改为 OCR 实际提示框中心（旧固定点实测高约 169px）；用新分类器回放 300 秒只读监测的 216 次 OCR 全部判为标题页。经授权尝试的两次提权合成点击（普通 30ms 与按住 221ms）未使错误码 80 弹窗消失；随后由用户手动点击「确认」和标题进入世界，自动点击的完整链路仍未获得实机端到端验证，不宣称已全自动实机走通。监测证据保存在研究目录、不入库。
+- **离线测试：** 新增 `tools/test_disconnect_error80_offline.py` 14 组（真实脱敏截图 OCR 与几何、变暗/模糊/缩放、非目标零点击、正常恢复、标题→登录→资源完整性进度→月卡→世界、重复断线/超时/人工页/点击预算、AutoFight 松手、runner/launch 集成）；`test_live_guard_overnight_offline.py` 22 组、`test_monthly_card_login_offline.py`、`test_runner_offline.py`、`test_launch_window_filter_offline.py` 等既有回归通过。
+
+### 抽卡记录：遇到整页旧记录即提前停止翻页
+- `tasks/gacha.py` 的 `GachaScraper` 接收只读旧存档视图；`scrape_banner()` 逐页把当页记录与旧档核对，**整页都属于已保存的同一批记录且同秒批次已闭合**时，不再向更旧的页翻页；有新增时只读到第一张「整页旧记录」的边界页。`tasks/daily.py` 把刚读取的旧档传给采集器，后续仍由原 `merge_records_ex()` 去重/补序号/颜色回填/纠名、生成新增识别并保存。
+- 核对不是只比时间：按 `merge_records_ex` 相同顺序计算同签名出现次数，再以 `record_key(type,name,banner,time,n)` 做整页多重集匹配，覆盖同秒多条、同名重复、十连跨页和页尾批次尚未闭合。只在旧档非空、字段/key/连续 `n` 校验可信、页码与每页行数正常时启用；空档、损坏、异常页形、漏读/无法确认或不能证明旧档完整时保守回退原来的全量翻页。每个卡池独立判断，其它卡池异常不阻塞本池。
+- 新增 `scrape_stats` / `last_banner_stats` 诊断和“提前停止：第 N 页整页命中旧存档”日志。`scan_gacha()` 仅新增 `scrape_stats` 字段，其它返回契约、`run_gacha()` 二元组和 UI 不变。
+- 已知取舍：提前停止后只对实际读到的较新页做颜色回填，旧档更早页原有缺失的 `color` 不会在本次补齐；若旧档缺失记录恰位于任何可停边界之后且缺失量仍满足一致性上限，仅凭旧档本身无法发现。覆盖空档/坏结构/明显缺页/同秒重数缺口的保守回退。
+- **测试：** `tools/test_gacha.py` 新增 17 个离线用例（无新增每池只读第1页、有新增到首张全旧页、半新半旧边界、十连同秒跨页、`n` 复用、旧档缺行/缺 key/坏字段/坏连续序号回退、其它池损坏、颜色回填与页形异常、`scan_gacha` 契约）；并用只读真实存档按各池页形状回放，三池均停在第 1 页、新增 0、合并前后一致。`test_gacha_icons.py`、`test_web_gacha_static.py`、`test_web_gacha_bridge.py` 通过；`test_web_integration_offline.py` 因当前环境缺 `PySide6.QtWebChannel` 在导入阶段未运行，与本次改动无关。
+
+### 抽卡页：补齐 67 张动机缩略图
+- 从第三方社区 wiki nod.wiki 的动机图鉴（<https://nod.wiki/zh-cn/silver-palace/wiki?sp=motives&pg=1>、`pg=2`）取得 72 条卡面（71 个不同中文名），为原先缺图的 67 个动机名新增 128×128 JPEG 缩略图并加入 `data/gacha_icons.json`。本地存档此前缺图的 18 个三星动机全部覆盖；现在图鉴全部 71 个动机名有映射，真实存档 36 个不同名称 0 个缺图；原有角色图、别名解析与 4 张旧动机图保留。站上同名「洞若观火之谜」有两张不同卡面，映射采用页面靠前的 `CI-SP-ITM-A75E58`，另一张记录在清单 `alternates`。
+- 新图从 1048×588 RGBA WebP 避开透明圆角后裁 584×584 并缩成 128×128 JPEG，文件名唯一全小写 ASCII（`gui/assets/gacha/motive_*.jpg`）。清单不再把全部素材统称为“官方公开物料”：区分旧来源与第三方 nod.wiki，`nod_wiki` 记录来源页、访问日期、条目编号、原图路径、裁剪框与权利声明（非官方、授权与再分发范围未核实）；Qt 抽卡页脚注、中英 i18n、`docs/CREDITS.md`、`THIRD_PARTY_NOTICES.md` 同步修改。
+- 新增可复现工具 `tools/fetch_nod_motive_icons.py`（条目编号缓存原图、校验 RIFF 长度并真实解码、统一裁剪/缩放/转码；静态索引为 2026-12-30 快照）。`tools/test_gacha_icons.py`、`test_web_gacha_bridge.py`、`test_web_gacha_static.py`、`test_web_gacha_render.py`、`test_gui_i18n_offline.py`、`test_gui_actions_offline.py` 通过；`test_i18n_offline.py` 仍有既有基线缺 `tasks/gather_route.py:387` 词条问题，本轮未改该文件。未对图片再分发授权作独立核实，也未在真实客户端检查新图显示。
 
 ## v1.4.0 — 2026-12-30
 
