@@ -490,6 +490,19 @@ class CoffeeRunner:
                 return True
         return False
 
+    def _click_skip_exit(self):
+        """Click the settlement's explicit discard/skip-exit label.
+
+        Live 2026-12-31 settlement showed one combined button
+        ``跳过并退出``; older frames/tests use ``跳过``.  Exact matching keeps
+        this conservative: explanatory text or the adjacent claim/replay
+        buttons can never match.
+        """
+        for label in ("跳过并退出", "跳过"):
+            if self._click_item(label, exact=True):
+                return label
+        return ""
+
     # ---- 进入/退出场所
     def _ensure_world_ui(self):
         """从任意菜单尽量 ESC 回世界（世界判定：右下角有功能轮盘/召唤马匹）。"""
@@ -628,7 +641,7 @@ class CoffeeRunner:
             elif pg == "pause":
                 self._click_item("退出经营")
             elif pg == "result":
-                if not self._click_item("跳过", exact=True) and not self._click_item("退出", exact=True):
+                if not self._click_skip_exit() and not self._click_item("退出", exact=True):
                     self._guard_focus(); self.L.press("esc")
             elif pg in ("step1", "step2"):
                 self._guard_focus()
@@ -1179,12 +1192,10 @@ class CoffeeRunner:
                 self.log("[咖啡] 结算页没有『领取奖励』（今日奖励可能已领过）")
 
         # 跳过（若需要）→ 退出
-        if "领取奖励" in t and "跳过" in t:
-            self._click_item("跳过", exact=True)
-            time.sleep(0.5)
-            t = self.L.text()
-            self._wait(lambda s: ("退出" in s or "重新挑战" in s) and page_of(s) == "result",
-                       timeout=2.0, interval=0.2)
+        if "领取奖励" in t and ("跳过" in t or "退出" in t):
+            if self._click_skip_exit():
+                time.sleep(0.8)
+                t = self.L.text()
         # 退出：只点精确的「退出」，不要点到「退出经营」
         clicked_exit = False
         for _ in range(4):
@@ -1196,7 +1207,7 @@ class CoffeeRunner:
                     clicked_exit = True
                     break
                 # 可能还停留在跳过前的结算页
-                if "跳过" in t and self._click_item("跳过", exact=True):
+                if self._click_skip_exit():
                     time.sleep(0.4)
                     continue
             time.sleep(0.4)

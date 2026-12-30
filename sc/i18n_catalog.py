@@ -656,6 +656,8 @@ EN: dict[str, str] = {
     "运行状态（预期 / 实际）": "Run status (expected / actual)",
     "每日任务流程": "Daily task flow",
     "自动日常（刷取体力 / 红藤秘弈 / 咖啡工坊）": "Auto dailies (Spend stamina / Scarlet Gambit / Coffee House)",
+    "自动日常（领取邮件 / 刷取体力 / 红藤秘弈 / 咖啡工坊）": "Auto dailies (Claim mail / Spend stamina / Scarlet Gambit / Coffee House)",
+    "打开游戏邮箱并点击一次「领取全部」；只领取，不删除邮件": "Open the in-game mailbox and click Claim all once; claims only, never deletes mail",
     "层级": "Tier", "难度": "Difficulty", "次数": "Runs", "每次房间数": "Rooms per run",
     "领奖次数": "Claims", "级别": "Level", "结果": "Result", "路线": "Route",
     "实际拾取": "Collected", "预期拾取": "Expected",

@@ -352,19 +352,19 @@ def test_select_all_matches_native_and_busy_rules():
     p = r["plan"]
     for k in ("launch", "auto", "gift", "reward", "hotel", "end"):
         assert p[k] is True, k
-    assert p["auto_sub"] == {"stamina": True, "vine": True, "coffee": True}
+    assert p["auto_sub"] == {"mail": True, "stamina": True, "vine": True, "coffee": True}
     assert p["reward_sub"] == {"estate": True, "roaming": True}
     # native _set_all_daily(True) also ticks close game / close script (the page warns about it)
     assert p["end_sub"] == {"close_game": True, "close_script": True}
     assert runner.enabled_items(p)[-2:] == ["end.close_game", "end.close_script"]
-    assert len(runner.enabled_items(p)) == 10
+    assert len(runner.enabled_items(p)) == 11
     # plan rules untouched by select all
     assert p["stamina_plan"] == dp.plan_from_config(c.cfg)["stamina_plan"]
     assert c.cfg["daily"] == p
     assert b.get_snapshot()["derived"]["items"][-2:] == ["end.close_game", "end.close_script"]
     r = b.select_all(False)
     assert r["ok"] and runner.enabled_items(r["plan"]) == []
-    assert r["plan"]["auto_sub"] == {"stamina": False, "vine": False, "coffee": False}
+    assert r["plan"]["auto_sub"] == {"mail": False, "stamina": False, "vine": False, "coffee": False}
     assert r["plan"]["end_sub"] == {"close_game": False, "close_script": False}
     assert r["derived"]["rows"] == [] and r["derived"]["items"] == []
     # start_run with nothing enabled -> no_steps and controller not called

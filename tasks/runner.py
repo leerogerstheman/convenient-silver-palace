@@ -3,7 +3,7 @@
 流程（可在界面逐项勾选，不勾选的不执行）：
 
     启动游戏
-    自动日常 → 刷取体力（自选副本）/ 红藤秘弈 / 咖啡工坊
+    自动日常 → 邮件（可选）/ 刷取体力（自选副本）/ 红藤秘弈 / 咖啡工坊
     送礼
     奖励领取 → 地产收益 / 城中漫游（F2）
     希尔伯特旅馆
@@ -31,7 +31,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 STAGE_DEFS = [
     ("launch", "启动游戏", []),
-    ("auto", "自动日常", [("stamina", "刷取体力"), ("vine", "红藤秘弈"),
+    ("auto", "自动日常", [("mail", "领取邮件"), ("stamina", "刷取体力"), ("vine", "红藤秘弈"),
                           ("coffee", "咖啡工坊")]),
     ("gift", "送礼", []),
     ("reward", "奖励领取", [("estate", "地产收益"), ("roaming", "城中漫游（F2）")]),
@@ -41,6 +41,7 @@ STAGE_DEFS = [
 
 ITEM_TITLES = {
     "launch": "启动游戏",
+    "mail": "领取邮件",
     "auto.stamina": "刷取体力",
     "auto.vine": "红藤秘弈",
     "auto.coffee": "咖啡工坊",
@@ -52,7 +53,7 @@ ITEM_TITLES = {
     "end.close_script": "关闭脚本",
 }
 ITEM_GROUP = {
-    "launch": "launch", "auto.stamina": "auto", "auto.vine": "auto",
+    "launch": "launch", "mail": "auto", "auto.stamina": "auto", "auto.vine": "auto",
     "auto.coffee": "auto", "gift": "gift", "reward.estate": "reward",
     "reward.roaming": "reward", "hotel": "hotel",
     "end.close_game": "end", "end.close_script": "end",
@@ -189,6 +190,10 @@ def enabled_items(plan: dict) -> list[str]:
         out.append("launch")
     if plan.get("auto"):
         sub = plan.get("auto_sub") or {}
+        # Optional for old saved plans/fixtures: mail is enabled only when the
+        # config explicitly opts in (the current GUI persists the checkbox).
+        if sub.get("mail"):
+            out.append("mail")
         for k in ("stamina", "vine", "coffee"):
             if sub.get(k):
                 out.append("auto." + k)
@@ -245,6 +250,8 @@ def stamina_expected(plan: dict) -> str:
 def expected_text(item: str, plan: dict) -> str:
     if item == "launch":
         return "检测到游戏世界；未启动时启动并进入世界"
+    if item == "mail":
+        return "打开游戏邮箱并执行「领取全部」；确认邮件页打开后回到世界"
     if item == "auto.stamina":
         return stamina_expected(plan)
     if item == "auto.vine":
@@ -522,6 +529,34 @@ class DailyRunner:
         return False
 
     # ------------------------------------------------ step impls
+    def _run_mail(self):
+        from sc.actions import Actions
+        from tasks.daily import claim_mail
+        g = self._get_game()
+        if not g:
+            self._result("mail", "fail", "没有游戏窗口")
+            return
+        if self.dry:
+            self._result("mail", "planned", "干跑：未进入邮箱")
+            return
+        self._ensure_world(g)
+        try:
+            res = claim_mail(Actions(g), False) or {}
+        except Exception as e:  # noqa: BLE001
+            self._result("mail", "fail", f"领取邮件异常：{e}")
+            return
+        if not res.get("opened"):
+            self._result("mail", "fail", "未能打开邮件页")
+            return
+        world = self._ensure_world(g)
+        if int(res.get("clicks") or 0) > 0:
+            status = "ok" if world else "warn"
+            self._result("mail", status,
+                         f"邮件页已打开，点击领取 {res['clicks']} 次" +
+                         ("，已回到世界" if world else "，未能确认回到世界"))
+        else:
+            self._result("mail", "skip", "邮件页已打开，没有可领取的邮件")
+
     def _run_launch(self):
         if self.dry:
             self._result("launch", "planned", "干跑：未启动游戏")
@@ -1143,6 +1178,7 @@ class DailyRunner:
 
         dispatcher = {
             "launch": self._run_launch,
+            "mail": self._run_mail,
             "auto.stamina": self._run_stamina,
             "auto.vine": self._run_vine,
             "auto.coffee": self._run_coffee,

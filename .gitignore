@@ -73,6 +73,8 @@ __pycache__/
 !/tools/test_live_guard_overnight_offline.py
 !/tools/test_disconnect_error80_offline.py
 !/tools/test_recognition_doctor_offline.py
+!/tools/test_daily_mail_offline.py
+!/tools/test_coffee_skip_exit_offline.py
 !/tools/test_vine_offline.py
 !/tools/test_todo.py
 !/tools/test_fast100.py

@@ -29,6 +29,7 @@
     "游戏已在世界时跳过启动；否则调用启动/登录流程并等待进入世界。": "Skips if already in world; otherwise launches the game and waits for the world.",
     "自动日常": "Auto dailies",
     "刷取体力 · 红藤秘弈 · 咖啡工坊": "Spend stamina · Scarlet Gambit · Coffee House",
+    "领取邮件": "Claim mail",
     "刷取体力": "Spend stamina",
     "列表顺序即优先级；新条目会复制当前展开的条目。": "List order is priority.",
     "添加条目": "Add entry",
@@ -295,6 +296,7 @@
     "尔阁": "Argos",
     "库拉蒂": "Gratia",
     "启动游戏": "Launch game",
+    "领取邮件": "Claim mail",
     "刷取体力": "Spend stamina",
     "城中漫游（F2）": "City Roaming (F2)",
     "关闭脚本": "Close script",
@@ -562,7 +564,7 @@
 
   /* ------------------------------------------------------------------ plan <-> static controls */
   const BOOL_PATHS = {
-    chkLaunch: ['launch'], chkAuto: ['auto'], chkStamina: ['auto_sub', 'stamina'], chkVine: ['auto_sub', 'vine'],
+    chkLaunch: ['launch'], chkAuto: ['auto'], chkMail: ['auto_sub', 'mail'], chkStamina: ['auto_sub', 'stamina'], chkVine: ['auto_sub', 'vine'],
     chkCoffee: ['auto_sub', 'coffee'], chkGift: ['gift'], chkReward: ['reward'], chkEstate: ['reward_sub', 'estate'],
     chkRoaming: ['reward_sub', 'roaming'], chkHotel: ['hotel'], chkHotelCap: ['hotel_cfg', 'cap_stop'],
     chkHotelSupport: ['hotel_cfg', 'support_skills'], chkEnd: ['end'], chkCloseGame: ['end_sub', 'close_game'],
@@ -640,7 +642,7 @@
 
   /* ------------------------------------------------------------------ rendering: plan list */
   const ITEM_TITLES = {
-    'launch': '启动游戏', 'auto.stamina': '刷取体力', 'auto.vine': '红藤秘弈', 'auto.coffee': '咖啡工坊',
+    'launch': '启动游戏', 'mail': '领取邮件', 'auto.stamina': '刷取体力', 'auto.vine': '红藤秘弈', 'auto.coffee': '咖啡工坊',
     'gift': '送礼', 'reward.estate': '地产收益', 'reward.roaming': '城中漫游（F2）',
     'hotel': '希尔伯特旅馆', 'end.close_game': '关闭游戏', 'end.close_script': '关闭脚本'
   };

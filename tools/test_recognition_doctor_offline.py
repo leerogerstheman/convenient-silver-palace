@@ -74,13 +74,15 @@ def main():
 
     frame, bank, hits, expected_box = world_frame()
     fake = FakeOcr(hits)
+    dpi_calls = []
 
     # The diagnostic must not invoke any w32 input/focus function.  We exercise
     # the real Game.frame(focus=False) read-only path with a synthetic capture.
     input_guards()
     try:
         g = Game()
-        with mock.patch.object(w32, "client_rect", return_value=(0, 0, BASE_W, BASE_H)), \
+        with mock.patch.object(w32, "set_dpi_aware", side_effect=lambda: dpi_calls.append(1)) as _dpi, \
+                mock.patch.object(w32, "client_rect", return_value=(0, 0, BASE_W, BASE_H)), \
                 mock.patch.object(w32, "capture", return_value=frame), \
                 mock.patch("sc.actions.get_ocr", return_value=fake):
             report = doctor.diagnose_live(g, bank=bank, ocr=fake, expected="world")
@@ -88,6 +90,7 @@ def main():
         mock.patch.stopall()
 
     assert report["mode"] == "live" and report["read_only"] is True and report["ok"] is True
+    assert dpi_calls == [1], "live diagnosis must enable per-monitor DPI before the Win32 capture"
     assert report["screen"] == "world" and report["match"] is True, report
     assert report["template_inventory"]["invalid"] == []
     wh = next(t for t in report["templates"] if t["name"] == "world_hud")

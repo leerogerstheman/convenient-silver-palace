@@ -163,8 +163,17 @@ def test_daily_plan_widgets_and_persistence():
         w.ck_vine.click()
         w.ck_coffee.click()
         assert config.load()["daily"]["auto_sub"] == {
-            "stamina": True, "vine": False, "coffee": False}
+            "mail": False, "stamina": True, "vine": False, "coffee": False}
         assert "将执行 6 项" in w.lbl_plan_summary.text(), w.lbl_plan_summary.text()
+        # Mail is an opt-in child of Auto dailies: default off for legacy
+        # configs, enabled only when its own checkbox is ticked.
+        assert not w.ck_mail.isChecked() and w.ck_mail.isEnabled()
+        w.ck_mail.click()
+        assert config.load()["daily"]["auto_sub"]["mail"] is True
+        assert runner_mod.enabled_items(w._collect_daily_plan())[:2] == ["launch", "mail"]
+        assert "将执行 7 项" in w.lbl_plan_summary.text()
+        w.ck_mail.click()
+        assert config.load()["daily"]["auto_sub"]["mail"] is False
 
         # Change every parameter through real widgets and check the saved plan.
         w.tr_category.setCurrentIndex(w.tr_category.findData("潜质探索"))

@@ -1571,8 +1571,11 @@ class MainWindow(QMainWindow):
 
         # ② 自动日常
         card, lay = self._card("② 自动日常")
-        self.ck_auto = QCheckBox("自动日常（刷取体力 / 红藤秘弈 / 咖啡工坊）")
+        self.ck_auto = QCheckBox("自动日常（领取邮件 / 刷取体力 / 红藤秘弈 / 咖啡工坊）")
         lay.addWidget(self.ck_auto)
+        self.ck_mail = QCheckBox("领取邮件")
+        self.ck_mail.setToolTip("打开游戏邮箱并点击一次「领取全部」；只领取，不删除邮件")
+        lay.addWidget(self.ck_mail)
         # 刷取体力（多副本精力计划：上方控件编辑当前条目，顺序=优先级）
         # This row has thirteen controls: it used to demand 1213px and was
         # clipped even at the default window width.  FlowLayout wraps whole
@@ -1819,7 +1822,7 @@ class MainWindow(QMainWindow):
         v.addWidget(card)
 
         # connect signals
-        for ck in (self.ck_launch, self.ck_auto, self.ck_stamina, self.ck_vine,
+        for ck in (self.ck_launch, self.ck_auto, self.ck_mail, self.ck_stamina, self.ck_vine,
                    self.ck_coffee, self.ck_gift, self.ck_reward, self.ck_estate,
                    self.ck_roaming, self.ck_hotel, self.ck_end, self.ck_close_game,
                    self.ck_close_script, self.ck_hotel_cap, self.ck_hotel_support):
@@ -2041,6 +2044,7 @@ class MainWindow(QMainWindow):
             self.ck_launch.setChecked(bool(d.get("launch", True)))
             self.ck_auto.setChecked(bool(d.get("auto", True)))
             sub = d.get("auto_sub") or {}
+            self.ck_mail.setChecked(bool(sub.get("mail", False)))
             self.ck_stamina.setChecked(bool(sub.get("stamina", True)))
             self.ck_vine.setChecked(bool(sub.get("vine", True)))
             self.ck_coffee.setChecked(bool(sub.get("coffee", True)))
@@ -2118,7 +2122,7 @@ class MainWindow(QMainWindow):
 
     def _sync_daily_enable(self):
         auto = self.ck_auto.isChecked()
-        for w in (self.ck_stamina, self.ck_vine, self.ck_coffee, self.tr_category,
+        for w in (self.ck_mail, self.ck_stamina, self.ck_vine, self.ck_coffee, self.tr_category,
                   self.tr_kind, self.tr_stage, self.tr_runs, self.tr_reward,
                   self.tr_mode, self.tr_table, self.btn_tr_add, self.btn_tr_remove,
                   self.btn_tr_up, self.btn_tr_down, self.tr_reserve,
@@ -2195,7 +2199,8 @@ class MainWindow(QMainWindow):
         return {
             "launch": self.ck_launch.isChecked(),
             "auto": self.ck_auto.isChecked(),
-            "auto_sub": {"stamina": self.ck_stamina.isChecked(),
+            "auto_sub": {"mail": self.ck_mail.isChecked(),
+                         "stamina": self.ck_stamina.isChecked(),
                          "vine": self.ck_vine.isChecked(),
                          "coffee": self.ck_coffee.isChecked()},
             "gift": self.ck_gift.isChecked(),
@@ -2250,7 +2255,7 @@ class MainWindow(QMainWindow):
     def _set_all_daily(self, on: bool):
         self._plan_loading = True
         try:
-            for ck in (self.ck_launch, self.ck_auto, self.ck_stamina, self.ck_vine,
+            for ck in (self.ck_launch, self.ck_auto, self.ck_mail, self.ck_stamina, self.ck_vine,
                        self.ck_coffee, self.ck_gift, self.ck_reward, self.ck_estate,
                        self.ck_roaming, self.ck_hotel, self.ck_end, self.ck_close_game,
                        self.ck_close_script):

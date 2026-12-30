@@ -189,6 +189,13 @@ def diagnose_image(path: str, **kw) -> dict:
 
 def diagnose_live(game: Game, **kw) -> dict:
     """Capture one read-only frame (no focus change) and diagnose it."""
+    # Non-admin helper processes start virtual-DPI-unaware.  Without this the
+    # Win32 client rect is reported in 1536x864 virtual pixels while BitBlt
+    # uses physical pixels, so the capture includes desktop strips and OCR /
+    # template scores describe the wrong image.  Setting awareness is local
+    # to this process and sends no game input (2026-12-31 live evidence).
+    from sc import w32
+    w32.set_dpi_aware()
     frame = game.frame(focus=False)
     return diagnose_frame(frame, mode="live", source="game", **kw)
 

@@ -228,7 +228,8 @@ def plan_from_config(cfg) -> dict:
     plan = {
         "launch": bool(raw.get("launch", True)),
         "auto": bool(raw.get("auto", True)),
-        "auto_sub": {"stamina": bool(auto_sub.get("stamina", True)),
+        "auto_sub": {"mail": bool(auto_sub.get("mail", False)),
+                     "stamina": bool(auto_sub.get("stamina", True)),
                      "vine": bool(auto_sub.get("vine", True)),
                      "coffee": bool(auto_sub.get("coffee", True))},
         "gift": bool(raw.get("gift", True)),
@@ -328,9 +329,15 @@ def validate_plan(payload, existing_plan: dict | None = None) -> dict:
 
     launch = _bool(payload, "launch", "launch")
     auto = _bool(payload, "auto", "auto")
-    auto_sub_raw = _obj(payload, "auto_sub", "auto_sub", ("stamina", "vine", "coffee"),
+    auto_sub_raw = _obj(payload, "auto_sub", "auto_sub", ("mail", "stamina", "vine", "coffee"),
                         ("stamina", "vine", "coffee"))
     auto_sub = {k: _bool(auto_sub_raw, k, f"auto_sub.{k}") for k in ("stamina", "vine", "coffee")}
+    if "mail" in auto_sub_raw:
+        auto_sub["mail"] = _bool(auto_sub_raw, "mail", "auto_sub.mail")
+    else:
+        # Legacy page payloads written before mail became a daily subitem stay
+        # conservative: absent means do not start claiming mail.
+        auto_sub["mail"] = False
 
     gift = _bool(payload, "gift", "gift")
     gp_raw = _obj(payload, "gift_pref", "gift_pref", ("mode", "preferred"), ("mode", "preferred"))
@@ -481,7 +488,7 @@ def validate_plan(payload, existing_plan: dict | None = None) -> dict:
 def select_all(plan: dict, on: bool) -> dict:
     """Mirror ``MainWindow._set_all_daily`` exactly.
 
-    Production toggles the 13 tick boxes (launch, auto + 3 sub, gift, reward +
+    Production toggles the 14 tick boxes (launch, auto + 4 sub, gift, reward +
     2 sub, hotel, end + close_game + close_script) to ``on``.  In particular
     selecting all also ticks "close game"/"close script"; the page warns about
     that explicitly.  Stamina plan rules and hotel options are left untouched.
@@ -490,7 +497,7 @@ def select_all(plan: dict, on: bool) -> dict:
     val = bool(on)
     for k in ("launch", "auto", "gift", "reward", "hotel", "end"):
         out[k] = val
-    out["auto_sub"] = {k: val for k in ("stamina", "vine", "coffee")}
+    out["auto_sub"] = {k: val for k in ("mail", "stamina", "vine", "coffee")}
     out["reward_sub"] = {k: val for k in ("estate", "roaming")}
     out["end_sub"] = {"close_game": val, "close_script": val}
     return out

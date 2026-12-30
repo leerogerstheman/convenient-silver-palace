@@ -261,14 +261,14 @@ def back_to_roaming(a: Actions, dry: bool = False) -> bool:
 
 
 # ---------------------------------------------------------------- 动作
-def claim_mail(a: Actions, dry: bool) -> None:
+def claim_mail(a: Actions, dry: bool) -> dict:
     a.log("== 邮件 ==")
     if dry:
         a.log("(dry) 跳过")
-        return
+        return {"dry": True, "opened": False, "clicks": 0}
     if not ensure_menu(a, dry):
         a.log("不在主菜单，跳过邮件")
-        return
+        return {"opened": False, "clicks": 0}
     from sc.uikit import UiKit
     m = a.g.find("icon_mail", 0.85)
 
@@ -290,14 +290,16 @@ def claim_mail(a: Actions, dry: bool) -> None:
             break
     if not opened:
         a.log("点了图标但邮件页没开，跳过")
-        return
+        return {"opened": False, "clicks": 0}
     a.shot("daily_mail")
     a.log("邮件页OCR: " + " ".join(h.text for h in a.texts())[:200])
+    clicks = 0
     for _ in range(4):
         ok = False
         for w in ("claim all", "claim", "领取全部", "全部领取", "一键领取", "领取"):
             if safe_click_text(a, w):
                 ok = True
+                clicks += 1
                 break
         if not ok:
             break
@@ -307,6 +309,7 @@ def claim_mail(a: Actions, dry: bool) -> None:
         a.press("esc")
         time.sleep(1.0)
     ensure_menu(a, dry)
+    return {"opened": True, "clicks": clicks}
 
 
 def claim_store(a: Actions, dry: bool) -> None:
@@ -754,7 +757,7 @@ def run_daily(g, dry: bool = False, enabled: set[str] | None = None) -> None:
     if enabled is None:
         # First-run / legacy default plan.  An explicitly empty set means
         # "nothing selected" and must never silently expand to this default.
-        enabled = {"mail", "signin", "fourteen", "gift", "store", "roaming",
+        enabled = {"mail", "gift", "store", "roaming",
                    "estate", "detective"}
     else:
         enabled = set(enabled)

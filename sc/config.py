@@ -13,7 +13,9 @@ DAILY_DEFAULTS = {
     # 每日任务页的流程勾选。顶层勾选框关闭时其下所有子项都不执行。
     "launch": True,
     "auto": True,
-    "auto_sub": {"stamina": True, "vine": True, "coffee": True},
+    # mail = the "claim all" pass on the in-game mailbox.  Off for legacy
+    # configs that do not contain it; the current user's config opts in.
+    "auto_sub": {"mail": False, "stamina": True, "vine": True, "coffee": True},
     "gift": True,
     "reward": True,
     "reward_sub": {"estate": True, "roaming": True},
@@ -52,8 +54,9 @@ DAILY_DEFAULTS = {
 DEFAULTS = {
     "steps": {
         "mail": True,
-        "signin": True,
-        "fourteen": True,
+        # Retired: sign-in and the 14-day track are no longer daily steps.
+        "signin": False,
+        "fourteen": False,
         "events": False,
         "gift": True,
         "store": True,
