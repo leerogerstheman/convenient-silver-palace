@@ -710,10 +710,10 @@ def collect_gacha(a: Actions, dry: bool) -> None:
                              merge_records_ex, recognize_new_pulls, save_history)
 
     L = Live(game=a.g)
-    scr = GachaScraper(L, log=a.log)
-    rows = scr.scrape()
     hist = load_history()
     old_count = len(hist.get("records", []))
+    scr = GachaScraper(L, log=a.log, history=hist)
+    rows = scr.scrape()
     hist, added, new_records = merge_records_ex(hist, rows, uid=fetch_uid_from_ocr(L))
     save_history(hist)
     scr.close_dialog()
