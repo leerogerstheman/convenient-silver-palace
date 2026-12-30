@@ -45,6 +45,10 @@ GROUND_MAP = ("丰草区 | 62/240+ | 探索度19.48% | 滨河公园 | 及时报�
               "许普诺斯花房 | 福荣区")
 WORLD = ("Alt | 脱轨 | 前往货运码头 | 38m | 抓取 | 观察 | 召唤马匹V | 跳跃一 | 冲刺Shift | "
          "缓行Ctrl | Enter | 功能轮盘Tab | UID:3600433690")
+TRACK_ONLY_SEWER = ("下水道出入口 | 教堂 | 爵区莫戈街福荣区 | 下水道是这个为城市水利系统打造的空间，"
+                    "同时也是阴谋与秘密的藏身之地。 | 美食广场 | 诺斯花房 | 福荣区 | 前往 | 追踪 | "
+                    "时尚步行街 | UID:3600433690")
+TRACK_ACTIVE_SEWER = TRACK_ONLY_SEWER.replace("追踪", "取消追踪")
 PASSED = 0
 
 
@@ -126,6 +130,29 @@ def test_entry_panels_stamina_vine_coffee() -> None:
         check(c == "TARGET_MISMATCH" and not d.allow_click, label + "界面不能当旅馆入口", d)
 
 
+def test_generic_track_only_and_active_cancel_tracking() -> None:
+    """Actual 12/31 fresh OCR: no 未知事件 header; after click, 追踪→取消追踪."""
+    r = read_map_surface(TRACK_ONLY_SEWER)
+    check(r.surface == "map" and r.layer == "ground" and r.panel_kind == "event_track_only",
+          "实机无头部事件按前往/追踪分类", r)
+    check(r.panel_title == "下水道出入口", "通用事件取首行标题", r.panel_title)
+    check(r.go_button and r.track_button and not r.tracking_active and not r.quickmove_button,
+          "通用事件按钮为前往/追踪且非传送", r)
+    c, d = code(TRACK_ONLY_SEWER, "下水道出入口")
+    check(c == "TRACK_ONLY_EVENT" and not d.allow_click and not d.allow_confirm,
+          "通用事件即使标题匹配也永不作为传送", d)
+    r = read_map_surface(TRACK_ACTIVE_SEWER)
+    check(r.panel_kind == "event_track_only" and r.tracking_active and r.track_button,
+          "已追踪状态：取消追踪仍是事件非快速移动", r)
+    check("取消追踪" in r.buttons and "追踪" not in r.buttons and r.go_button,
+          "取消追踪是独立按钮而非把追踪子串当真", r.buttons)
+    c, d = code(TRACK_ACTIVE_SEWER, "下水道出入口")
+    check(c == "TRACK_ONLY_EVENT" and not d.allow_click and not d.allow_confirm,
+          "已追踪事件也不得升级为传送", d)
+    r = read_map_surface(PIN_LINHE)
+    check(not r.tracking_active and not r.track_button, "普通图钉不因同帧追踪字样误判", r)
+
+
 def test_confirmation_is_not_a_quickmove_button() -> None:
     r = read_map_surface(TRACK_CONFIRM)
     check(r.surface == "confirmation" and r.confirmation_tracks, "最近图钉并追踪确认句", r)
@@ -179,7 +206,8 @@ def test_layers_plain_world_and_fail_closed() -> None:
 def main() -> int:
     tests = [test_pin_success_and_wrong_target, test_events_are_track_only_not_teleports,
              test_entry_panels_stamina_vine_coffee, test_confirmation_is_not_a_quickmove_button,
-             test_layers_plain_world_and_fail_closed]
+             test_layers_plain_world_and_fail_closed,
+             test_generic_track_only_and_active_cancel_tracking]
     for t in tests:
         print(t.__name__)
         t()

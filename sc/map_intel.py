@@ -35,7 +35,7 @@ KNOWN_REGIONS: tuple[str, ...] = (
 # A button must be its own normalized OCR line.  Substring tests are unsafe:
 # "前往事件所在地点确认" (objective) contains "前往"; the confirmation sentence
 # "是否快速移动…并追踪目标" contains "快速移动".
-BUTTON_WORDS: tuple[str, ...] = ("快速移动", "前往", "追踪", "确认", "确定", "是", "取消")
+BUTTON_WORDS: tuple[str, ...] = ("快速移动", "前往", "追踪", "取消追踪", "确认", "确定", "是", "取消")
 _WORLD_TOKENS = ("召唤马匹", "功能轮盘")
 _MAP_PROGRESS_RE = re.compile(r"(?<!\d)\d+\s*/\s*240(?:\+)?(?!\d)")
 _FLOOR_RE = re.compile(r"(?:地下)?[一二三四五六七八九十\d]+层")
@@ -58,6 +58,9 @@ class MapReading:
     quickmove_button: bool = False
     go_button: bool = False
     track_button: bool = False
+    # Live 2026-12-31: after clicking 追踪 the same event panel later shows
+    # the exact label 取消追踪.  Keep both states out of the teleport path.
+    tracking_active: bool = False
     confirmation_tracks: bool = False
     compact_text: str = ""
 
@@ -127,7 +130,8 @@ def read_map_surface(text: object) -> MapReading:
     buttons = tuple(b for b in BUTTON_WORDS if b in lines)
     quickmove = "快速移动" in buttons
     go_btn = "前往" in buttons
-    track_btn = "追踪" in buttons
+    tracking_active = "取消追踪" in buttons
+    track_btn = "追踪" in buttons or tracking_active
     floor_match = _FLOOR_RE.search(compact)
     floor_label = floor_match.group(0) if floor_match else ""
     progress = bool(_MAP_PROGRESS_RE.search(compact) or "探索度" in compact)
@@ -139,6 +143,7 @@ def read_map_surface(text: object) -> MapReading:
         return MapReading(
             surface="confirmation", layer="unknown", panel_kind="confirmation",
             buttons=buttons, go_button=go_btn, track_button=track_btn,
+            tracking_active=tracking_active,
             confirmation_tracks=tracks, compact_text=compact,
         )
     pin = "思维图钉" in compact
@@ -172,7 +177,12 @@ def read_map_surface(text: object) -> MapReading:
     elif map_evidence or quickmove or entry_cue or go_btn or track_btn:
         # Activity/dungeon detail with a real Quick Move button, or a plain map.
         surface = "map"
-        panel_kind = "entry" if (quickmove or entry_cue) else "none"
+        # Real 12/31 generic events (下水道出入口 / 饮食之间) have no
+        # 未知事件/事件目标 header: their 前往 + 追踪 (or 取消追踪) buttons are
+        # the only evidence.  Classify them as track-only, never as an entry.
+        panel_kind = ("entry" if (quickmove or entry_cue)
+                      else ("event_track_only" if (go_btn or track_btn or tracking_active)
+                            else "none"))
         title = lines[0] if lines else ""
     elif not lines:
         return MapReading(surface="unknown", layer="unknown", panel_kind="none", compact_text="")
@@ -180,7 +190,8 @@ def read_map_surface(text: object) -> MapReading:
         surface=surface, layer=layer, panel_kind=panel_kind,
         panel_title=title, panel_heading=heading, region=region,
         floor_label=floor_label, buttons=buttons, quickmove_button=quickmove,
-        go_button=go_btn, track_button=track_btn, compact_text=compact,
+        go_button=go_btn, track_button=track_btn, tracking_active=tracking_active,
+        compact_text=compact,
     )
 
 
@@ -238,7 +249,7 @@ def decide_map_action(
     kind = reading.panel_kind
     if kind == "none":
         return MapDecision("MAP_PLAIN_NO_PANEL", "inspect_markers_only", **base)
-    if kind in ("event_unknown", "event_objective"):
+    if kind in ("event_unknown", "event_objective", "event_track_only"):
         return MapDecision("TRACK_ONLY_EVENT", "do_not_teleport", **base)
     if kind not in ("pin", "entry"):
         return MapDecision("INSUFFICIENT_EVIDENCE", "none", **base)
