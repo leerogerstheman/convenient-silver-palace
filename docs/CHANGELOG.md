@@ -1,5 +1,11 @@
 # 更新日志
 
+## 未发布 — 2026-12-30：抽卡记录页补齐 67 张 nod.wiki 动机缩略图
+
+- 从第三方社区 wiki nod.wiki 的动机图鉴（<https://nod.wiki/zh-cn/silver-palace/wiki?sp=motives&pg=1>、`pg=2`）取得 72 条卡面（71 个不同中文名），为原先缺图的 67 个动机名新增 128×128 JPEG 缩略图（`gui/assets/gacha/motive_*.jpg`）并加入 `data/gacha_icons.json` 映射。本地存档此前缺图的 18 个 3★ 动机全部覆盖；原有角色图、别名解析与 4 张旧动机图未改动。站上同名的「洞若观火之谜」有两张不同卡面，映射采用页面靠前的 `CI-SP-ITM-A75E58`，另一张仅记录在清单 `alternates`。
+- 清单不再把全部素材统称为“官方公开物料”：`note` 区分旧来源与第三方 nod.wiki；新增 `nod_wiki` 块记录来源页、访问日期（2026-12-30）、条目编号、页面图片路径、裁剪框与权利声明（非官方、授权与再分发范围未核实）。Qt 抽卡页脚注与中英 i18n 文案不再写“官方立绘/官方卡面/official art”，改为部分沿用原有来源、动机图另取自第三方 wiki 的如实说明。
+- 新增可复现工具 `tools/fetch_nod_motive_icons.py`（按条目编号缓存 WebP，校验 RIFF 声明长度并真实解码后统一裁剪/缩放/转码，可离线重放）并加入 `.gitignore` 白名单；更新 `tools/test_gacha_icons.py`、`tools/test_web_gacha_render.py`、`docs/CREDITS.md`、`docs/USER_GUIDE.md`、`THIRD_PARTY_NOTICES.md`。抽卡相关离线测试（图标/桥接/静态/WebEngine 渲染）与 67 张新图人工抽查通过；未实机启动游戏，未写入真实存档。
+
 ## v1.4.0 — 2026-12-30
 
 稳定性、长跑与准确记账更新。默认仍是纯 Qt Widgets 原生六页，不新增后台键鼠能力；保留 v1.3.0 的响应式布局、品牌图标、有限数值下拉和既有配置兼容。

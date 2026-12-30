@@ -271,13 +271,13 @@ EN: dict[str, str] = {
     "时间范围可选「近 180 天」或「至今」；「至今」显示本地存档中的全部历史记录，不设时间下限。"
     "星级按游戏内名字颜色推断（金 5★ / 紫 4★ / 蓝 3★ / 普通）；"
     "「垫 N」= 该卡池内距上一次五星已抽 N 发，按各池完整历史计算，不受时间筛选影响。"
-    "来源：游戏内「破幕记录」OCR，约 1 小时延迟。四/五星图标为官方立绘/官方卡面（来源见 data/gacha_icons.json），"
-    "仅本地展示，版权归 Elementa/乐元素 所有。":
+    "来源：游戏内「破幕记录」OCR，约 1 小时延迟。四/五星图标部分沿用原有来源（官方性未核实），动机图另取自第三方社区 wiki nod.wiki（非官方；来源见 data/gacha_icons.json）；"
+    "仅本地展示，权利归原权利人（游戏美术版权归 Elementa/乐元素 所有），未取得再分发授权。":
         "Time range can be Last 180 days or All time; All time shows the complete local history with no lower date bound. "
         "Rarity is inferred from the in-game name color (gold 5★ / purple 4★ / blue 3★ / normal). "
         "\"Pity N\" = pulls since the last 5★ on that banner, calculated from each banner's full history and unaffected by the time filter. "
         "Source: in-game Revelation records OCR, about 1 hour delayed. "
-        "4★/5★ icons are official art (see data/gacha_icons.json), shown locally only; copyright Elementa / 乐元素.",
+        "Some 4★/5★ icons keep their original sources (official status unverified); motive thumbnails are additionally from the third-party community wiki nod.wiki (unofficial; see data/gacha_icons.json). Shown locally only; rights remain with their respective owners (game art © Elementa / 乐元素); no redistribution permission has been obtained.",
     "总抽数": "Total pulls", "五星（金）": "5★ (gold)", "四星（紫）": "4★ (purple)",
     "平均出金": "Avg. pulls per 5★", "当前垫抽": "Current pity", "角色数量": "Characters",
     "出金记录（每根条 = 距上次五星的抽数）": "5★ history (each bar = pulls since the previous 5★)",
@@ -302,10 +302,10 @@ EN: dict[str, str] = {
     "其余 {n} 条见图标表格 ↓": "Other {n} in the table below ↓",
     "星级按游戏内名字颜色推断（金 5★ / 紫 4★ / 蓝 3★ / 普通）；"
     "「垫 N」= 该卡池内距上一次五星已抽 N 发。来源：游戏内「破幕记录」OCR，约 1 小时延迟。"
-    "四/五星图标为官方立绘/官方卡面（来源见 data/gacha_icons.json），仅本地展示，版权归 Elementa/乐元素 所有。":
+    "四/五星图标部分沿用原有来源（官方性未核实），动机图另取自第三方社区 wiki nod.wiki（非官方；来源见 data/gacha_icons.json）；仅本地展示，权利归原权利人（游戏美术版权归 Elementa/乐元素 所有），未取得再分发授权。":
         "Rarity is inferred from the in-game name color (gold 5★ / purple 4★ / blue 3★ / normal). "
         "\"Pity N\" = pulls since the last 5★ on that banner. Source: in-game Revelation records OCR, about 1 hour delayed. "
-        "4★/5★ icons are official art (see data/gacha_icons.json), shown locally only; copyright Elementa / 乐元素.",
+        "Some 4★/5★ icons keep their original sources (official status unverified); motive thumbnails are additionally from the third-party community wiki nod.wiki (unofficial; see data/gacha_icons.json). Shown locally only; rights remain with their respective owners (game art © Elementa / 乐元素); no redistribution permission has been obtained.",
     "读取抽卡记录失败：": "Failed to read pull history: ",
     "本次新增：刷新后按本地旧存档差异判断单抽/十连（记录页约 1 小时延迟，不判断是否首次获得）。":
         "New this refresh: compared with the previous local archive to identify single/ten-pulls "
