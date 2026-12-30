@@ -12,6 +12,7 @@
 - **红藤多局实机缺陷：** 显式 runs=2/claims=1 真实完成两局（首局败→自动重新挑战→次局胜）；成本OCR缺失故保守不领奖，runner `mismatch`；旧成功结算无「退出」，`exit_activity` 停住。补丁先精确点「跳过」离开结算（不碰领取/重挑战），既有+新 `test_vine_skip_exit_offline.py` 通过；随后在真实残留结算页调修复函数成功回世界。
 - **世界地图/采集研究新对话：** 独立 worktree/会话产出并已整合 [`RESEARCH_MAP_TELEPORT_GATHER.md`](RESEARCH_MAP_TELEPORT_GATHER.md)、`sc/map_intel.py`（52断言）、`sc/gather_verdict.py`（22断言）。lead 实机补证 M 开/关、`临河区`地面图OCR、真实蓝色四尖星→「思维图钉…快速移动」、白环菱形→「环流水道…快速移动」、紫徽记→「逃犯的计谋…快速移动」；均只选面板或只读，不点传/追踪按钮。追踪/取消、四玩法 M 专属入口、本轮采集正向仍待实机；不放宽「消失≠已采集」。
 - 其余实测：V02提前停止（有新增分支，3池命中、1池空档回退，临时副本251→312，正式哈希不变）；V04两轮x30完整但OCR没读到低对比「再来一次」，走回退原地F，runner仍ok故不能宣称again通过。新测试：`test_daily_mail_offline.py`、`test_coffee_skip_exit_offline.py`、`test_vine_skip_exit_offline.py`；相关 runner/web/gui/i18n/coffee/vine/p0回归通过，系统缺QtWebChannel故网页UI测试未跑、`node --check`与纯逻辑通过。
+- **V03 x60严格口径未过：** 等自然恢复至60后真点「消耗x60获取2倍奖励」、完成领奖并实测60→0，结算截图多个双倍、显示底价30；但OCR成本=None/missing，原始evidence `trusted=false` 仍被回填 `claimed_costs=[60]`，DailyRunner报ok而不是矩阵要求的证据不全→mismatch。V05/V09因预算有限未跑；跨04:00自然遇到月卡图例并留帧，但F2探针越过第二段不记自动整链通过。最终余额精力0、world、锁IDLE。
 
 ## 2026-12-31：P0 测试隔离、实机验收矩阵与只读识别诊断（待发布）
 
