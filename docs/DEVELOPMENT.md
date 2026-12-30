@@ -2,6 +2,17 @@
 
 面向想从源码运行、修改或构建 CSP 的用户。普通使用者请看 [README](../README.md) 和 [USER_GUIDE](USER_GUIDE.md)。
 
+## 2026-12-31 夜间：实机验收、每日邮件与真实边界修复（待发布）
+
+完整证据与通过/未通过口径见 [`VALIDATION_20261231.md`](VALIDATION_20261231.md)，状态回写 [`VERIFICATION_MATRIX.md`](VERIFICATION_MATRIX.md)。游戏 1.0.1.21，全部输入经 `tools/elev_run.py` 与实机锁；收尾锁为空闲、角色回世界，未构建/部署安装版。
+
+- **每日邮件：** `daily.auto_sub.mail` 布尔值，默认关（旧配置不改变行为），当前用户配置为开；原生 Qt/可选网页均有「领取邮件」，原生与可选网页计划验证、`tasks.runner` 顺序 `launch→mail→auto.stamina→auto.vine→auto.coffee→…`。`tasks.daily.claim_mail` 返回实际打开/点击次数供任务报告判定。今日 `steps.signin`/`steps.fourteen` 设 false，旧 CLI 默认 enabled 与 `sc.config.DEFAULTS.steps` 不再包含这两步。实机新 runner 只开 mail：打开邮箱、点击领取全部4次、回世界，报告ok。
+- **只读诊断 DPI：** 非管理员125%缩放下 `Game` 的 Win32客户区为虚拟像素，BitBlt物理像素，导致 `diagnose_live` 抓错位图。修在 `diagnose_live` 抓帧前调用 `w32.set_dpi_aware()`（进程内，不聚焦/不输入）；新增顺序单测。真实世界测到 `screen=world`，7个状态模板全低于阈值靠 OCR 回退，证据而非抹掉阈值。
+- **咖啡多局实机缺陷：** 预算耗尽后的真实结算按钮是合一标签「跳过并退出」；旧代码只精点「跳过」/「退出」导致 `结算退出后未回大厅`。`CoffeeRunner._click_skip_exit` 精确匹配新/旧标签，用于结算退出/恢复/跳过；`test_coffee_skip_exit_offline.py` 与既有测试通过。真机修复后连续两局营业完成25杯、空闲耗尽两次正确点「跳过并退出」并回世界；runner如实报告领奖0/1 `mismatch`。首跑已实机领1次空闲20→0，尚未在同一连续进程演示2局+claim1。
+- **红藤多局实机缺陷：** 显式 runs=2/claims=1 真实完成两局（首局败→自动重新挑战→次局胜）；成本OCR缺失故保守不领奖，runner `mismatch`；旧成功结算无「退出」，`exit_activity` 停住。补丁先精确点「跳过」离开结算（不碰领取/重挑战），既有+新 `test_vine_skip_exit_offline.py` 通过；随后在真实残留结算页调修复函数成功回世界。
+- **世界地图/采集研究新对话：** 独立 worktree/会话产出并已整合 [`RESEARCH_MAP_TELEPORT_GATHER.md`](RESEARCH_MAP_TELEPORT_GATHER.md)、`sc/map_intel.py`（52断言）、`sc/gather_verdict.py`（22断言）。lead 实机补证 M 开/关、`临河区`地面图OCR、真实蓝色四尖星→「思维图钉…快速移动」、白环菱形→「环流水道…快速移动」、紫徽记→「逃犯的计谋…快速移动」；均只选面板或只读，不点传/追踪按钮。追踪/取消、四玩法 M 专属入口、本轮采集正向仍待实机；不放宽「消失≠已采集」。
+- 其余实测：V02提前停止（有新增分支，3池命中、1池空档回退，临时副本251→312，正式哈希不变）；V04两轮x30完整但OCR没读到低对比「再来一次」，走回退原地F，runner仍ok故不能宣称again通过。新测试：`test_daily_mail_offline.py`、`test_coffee_skip_exit_offline.py`、`test_vine_skip_exit_offline.py`；相关 runner/web/gui/i18n/coffee/vine/p0回归通过，系统缺QtWebChannel故网页UI测试未跑、`node --check`与纯逻辑通过。
+
 ## 2026-12-31：P0 测试隔离、实机验收矩阵与只读识别诊断（待发布）
 
 - **P0 测试隔离（先修红）：** `tools/test_p0_offline.py` 以前实例化 `MainWindow` 时直接读仓库的 `config.json`，用例却假定当前阶数为「一阶」；仓库配置是 `stamina_plan.stage=auto`，因此 `test_gui` 在干净代码上也红，而界面标注本身并无缺失。现在模块启动即把 `config.PATH` 指到临时目录的空配置（`SP_GUI_TEST=1`、语言固定 `zh`），并新增断言确认使用隔离配置。2026-12-31 在 `D:\Python312\python.exe` 实跑 exit 0（`ALL P0 OFFLINE TESTS OK`），仓库 `config.json` 哈希前后不变。不要再以 xfail 或改界面文案绕过；测试不得读用户/仓库可变配置。

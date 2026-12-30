@@ -39,10 +39,16 @@ def main() -> int:
 
     # Deliberately lazy imports after argument parsing.  focus=False is the
     # critical read-only switch; frame() then calls Game.raw(focus=False).
+    from sc import w32
     from sc.live import Live
     from sc.map_intel import decide_map_action, read_map_surface
     from sc.vision import imwrite
 
+    # This process may be virtual-DPI-unaware (125% display); without making
+    # it aware the Win32 client rect is in virtual pixels while BitBlt reads
+    # physical pixels, mixing desktop strips into the frame.  Process-local
+    # only, no focus/input.
+    w32.set_dpi_aware()
     live = Live(focus=False)
     foreground = bool(live.g.is_foreground())  # read-only query, never changes focus
     frame = live.frame()

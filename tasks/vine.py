@@ -1611,10 +1611,19 @@ class VineAuto:
             if self.is_world(t):
                 return True
             frame = self.L.frame()
-            if any(k in t for k in ("竞秘失败", "竞秘成功", "竞秘胜利")) and "退出" in t:
-                self._click_exact(frame, ("退出",))
-                time.sleep(1.5)
-                continue
+            if any(k in t for k in ("竞秘失败", "竞秘成功", "竞秘胜利")):
+                # 2026-12-31 live: the win settlement offers 领取奖励 / 跳过,
+                # with no 退出 button.  If no claim was made (budget 0 or OCR
+                # could not safely verify the cost), discard-and-leave is the
+                # exact 跳过 button, never 领取奖励/重新挑战.
+                if self._click_exact(frame, ("跳过",)):
+                    self.log("红藤结算：未领奖，点「跳过」离开结算")
+                    time.sleep(1.5)
+                    continue
+                if "退出" in t:
+                    self._click_exact(frame, ("退出",))
+                    time.sleep(1.5)
+                    continue
             if ("是否" in t and ("退出" in t or "确认" in t)) and "取消" in t:
                 self._click_exact(frame, ("退出", "确认"))
                 time.sleep(1.8)
