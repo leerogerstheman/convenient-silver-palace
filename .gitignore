@@ -112,3 +112,8 @@ __pycache__/
 !/tools/theme_tokens.json
 
 !/tools/test_packaged_acceptance.py
+
+# Curated offline research tests/probe for map admission + gather verdict
+!/tools/test_map_intel_offline.py
+!/tools/test_gather_verdict_offline.py
+!/tools/probe_map_intel_offline.py
