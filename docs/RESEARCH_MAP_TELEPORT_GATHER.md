@@ -214,11 +214,14 @@ Gucia v1.0.3 的当前线上 `data.js` 解析出 1568 个标记（1561 个主标
 | `tools/test_map_intel_offline.py` | 52条断言，取自真实OCR文案的图钉、未知/已知事件、活动/副本、确认、楼层、地面、世界、坏OCR反例。 |
 | `tools/test_gather_verdict_offline.py` | 22条断言；含真实 `金枝栅寄生×1` 别名经过 `ToastTracker/new_eligible_episode` 的基线、漏帧/消失/新event集成，视觉消失不计、严格获得优先。 |
 | `tools/probe_map_intel_offline.py` | 只读历史PNG的离线探针：用本机RapidOCR读取固定截图，把OCR文本送入门模型并打印结构化建议。本次实际运行成功；不读当前活动截图、不写盘、不导入输入模块。 |
+| `tools/probe_map_live_readonly.py` | 给持有实机锁的 lead 用：一帧即退的只读实机快照，`Live(focus=False)` + 既有抓屏/OCR，绝不改焦点或发键鼠；不按 M，需人手动切换画面后再跑。默认只打印JSON，显式 `--save` 才写仓库外原始PNG；本轮仅静态检查/`--help`，**未在实机执行**。 |
 | `docs/RESEARCH_MAP_TELEPORT_GATHER.md` | 本文。 |
 
 不是自动修复/上线：未将新模型接入 `MapTeleport` 或任务执行器，未改旧路由、GUI、配置。接入建议是先旁路只读记录“若模型为deny而旧代码将点”反例，待专项实机后再谈替换。软门禁最需要补的是楼层二次断言、确认句不当按钮、错误目标不点快速移动；当前稳定路径已工作，不在并发实机期间改它。
 
 ### 5.1 已执行测试（全部离线，不操作游戏）
+
+后续提交 `378d9da` 新增上述 `probe_map_live_readonly.py`；只做了语法/静态边界检查与 `--help`，实机只读快照仍由 lead 决定是否代跑。
 
 在独立 worktree 内 `python -B -X utf8`：
 
