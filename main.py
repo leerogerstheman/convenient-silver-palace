@@ -4,6 +4,7 @@ Usage:
   python main.py selftest          # 环境自检（窗口/截图/OCR/管理员/输入）
   python main.py shot [name]       # 截图到 shots/
   python main.py ocr               # 对当前画面做 OCR 并打印
+  python main.py diagnose [png]    # 只读识别诊断：模板峰值 + 屏幕判定 + OCR 候选
   python main.py daily [--dry]     # 执行每日流程（--dry 只分析不点击）
   python main.py record            # 录制每日流程（F9 结束）
   python main.py replay flow.json  # 回放录制的流程
@@ -161,6 +162,45 @@ def cmd_combat_probe(g: Game, card: int) -> None:
     run_combat_probe(g, card=card)
 
 
+def cmd_diagnose(args) -> int:
+    """Read-only recognition doctor: never clicks, focuses, or edits templates."""
+    import json
+    from sc import recognition_doctor as doctor
+
+    expected = (args.expect or "").strip() or None
+    image = (args.arg or "").strip()
+    try:
+        if image:
+            if not os.path.isfile(image):
+                raise FileNotFoundError("image not found: %s" % image)
+            report = doctor.diagnose_image(image, expected=expected)
+        else:
+            from sc.game import Game
+            try:
+                game = Game().attach(timeout=3.0)
+            except Exception as exc:  # noqa: BLE001
+                print("识别诊断：没有找到游戏窗口（%s）。" % exc)
+                print("可传入已有截图离线诊断：python -X utf8 main.py diagnose path\\to\\shot.png")
+                return 1
+            report = doctor.diagnose_live(game, expected=expected)
+    except (OSError, ValueError) as exc:
+        print("识别诊断失败：%s" % exc)
+        return 1
+    except Exception as exc:  # noqa: BLE001
+        print("识别诊断失败：%s: %s" % (type(exc).__name__, exc))
+        return 1
+
+    if args.json:
+        print(json.dumps(report, ensure_ascii=False, indent=2))
+    else:
+        print(doctor.format_report(report, top=args.text_top))
+    if not report.get("ok"):
+        return 1
+    if expected is not None and not report.get("match"):
+        return 2
+    return 0
+
+
 def cmd_record(g: Game, out: str) -> None:
     from sc.record import Recorder, save_flow
 
@@ -196,7 +236,7 @@ def cmd_pad(spec: str) -> None:
 def main() -> None:
     ap = argparse.ArgumentParser(description="Convenient Silver Palace (CSP) daily assistant")
     ap.add_argument("command", nargs="?", default="selftest",
-                    choices=["selftest", "shot", "ocr", "daily", "explore", "combat_probe",
+                    choices=["selftest", "shot", "ocr", "diagnose", "daily", "explore", "combat_probe",
                              "combat_watch", "combat_monitor", "estate", "launch", "autofight", "gacha", "training", "roaming", "fast100", "teleport", "gather", "combat_mode", "record_move", "play_move", "map", "vine", "coffee", "hotel",
                              "gucia", "routes", "route_run", "route_plan", "route_record",
                              "route_validate", "route_migrate",
@@ -243,6 +283,12 @@ def main() -> None:
                     help="hotel：本次结算前通关的房间数 1~12（默认 1）")
     ap.add_argument("--hotel-runs", type=int, default=1,
                     help="hotel：连续刷取次数（默认 1）")
+    ap.add_argument("--expect", default="",
+                    help="diagnose：期望的画面状态（world/menu/menu_page2/agenda/roaming/map/estate/info/loading/monthly_card/monthly_reward/unknown）")
+    ap.add_argument("--json", action="store_true",
+                    help="diagnose：输出完整 JSON（便于留证或脚本复核）")
+    ap.add_argument("--text-top", type=int, default=20,
+                    help="diagnose：终端最多显示多少条 OCR 候选文字（默认 20；JSON 保留全部）")
     args = ap.parse_args()
 
     if args.command == "elevate":
@@ -425,6 +471,10 @@ def main() -> None:
         res = run_routes(route_ids=ids, dry=True, log=print)
         print("route_run:", res)
         return
+
+    if args.command == "diagnose":
+        # Pure read-only entry; must work without touching the game window.
+        raise SystemExit(cmd_diagnose(args))
 
     w32.set_dpi_aware()
     if args.command == "launch":

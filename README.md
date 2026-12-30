@@ -172,7 +172,7 @@
 | 文字显示不全或窗口不能缩放 | v1.4.2 延续可拖四边/四角或右下角手柄；内容超出时会出现可见的横/纵滚动条，中文页面按宽度换行。若刚升级仍异常，先确认未从旧安装目录叠加文件，并反馈页面、窗口尺寸与缩放比例 |
 | 杀毒软件提示未知发布者 | 发布包没有代码签名证书，可能出现 SmartScreen 提示；请从本仓库 Releases 下载并核对 SHA-256，不要把安全软件加入永久白名单来绕过检查 |
 
-更多排查步骤：[docs/TROUBLESHOOTING.md](./docs/TROUBLESHOOTING.md)。开发与离线/实机验证记录：[docs/DEVELOPMENT.md](./docs/DEVELOPMENT.md)、[docs/RELEASE_DEPLOYMENT.md](./docs/RELEASE_DEPLOYMENT.md)。
+更多排查步骤：[docs/TROUBLESHOOTING.md](./docs/TROUBLESHOOTING.md)。开发与离线/实机验证记录：[docs/DEVELOPMENT.md](./docs/DEVELOPMENT.md)、[docs/RELEASE_DEPLOYMENT.md](./docs/RELEASE_DEPLOYMENT.md)。下一阶段先做哪些实机验收、各项判据与当前状态见 **[实机验收矩阵](./docs/VERIFICATION_MATRIX.md)**；只读识别诊断用 `python -X utf8 main.py diagnose [截图路径]`。
 
 ---
 

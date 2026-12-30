@@ -2,6 +2,12 @@
 
 面向想从源码运行、修改或构建 CSP 的用户。普通使用者请看 [README](../README.md) 和 [USER_GUIDE](USER_GUIDE.md)。
 
+## 2026-12-31：P0 测试隔离、实机验收矩阵与只读识别诊断（待发布）
+
+- **P0 测试隔离（先修红）：** `tools/test_p0_offline.py` 以前实例化 `MainWindow` 时直接读仓库的 `config.json`，用例却假定当前阶数为「一阶」；仓库配置是 `stamina_plan.stage=auto`，因此 `test_gui` 在干净代码上也红，而界面标注本身并无缺失。现在模块启动即把 `config.PATH` 指到临时目录的空配置（`SP_GUI_TEST=1`、语言固定 `zh`），并新增断言确认使用隔离配置。2026-12-31 在 `D:\Python312\python.exe` 实跑 exit 0（`ALL P0 OFFLINE TESTS OK`），仓库 `config.json` 哈希前后不变。不要再以 xfail 或改界面文案绕过；测试不得读用户/仓库可变配置。
+- **实机验收矩阵：** 新增 [`docs/VERIFICATION_MATRIX.md`](VERIFICATION_MATRIX.md)，按 R0 只读、R1 无资源消耗、R2 有限消耗、R3 自然/高风险分级，列出 v1.4.0–v1.4.2 仍需实机确认的项目、最小验收步骤、通过判据、证据要求与当前状态（只记已有文档证实的事实；本次未新增任何实机消耗或对局）。`test_p0_offline.py` 的已知既有失败状态撤销。
+- **最小只读识别诊断：** 新增 `sc/recognition_doctor.py`、CLI `python -X utf8 main.py diagnose [图片或留空] [--expect <screen>] [--json] [--text-top N]`。输出当前 `sc.screens.detect` 结论、7 个状态模板整帧 TM_CCOEFF_NORMED 峰值/阈值/位置、OCR 候选（原字 + canonical）、源图与规范化尺寸、各段耗时；非 1538×870 的存档截图按 `Game.frame` 同尺寸 INTER_AREA 规范化。只读：`Game.frame(focus=False)`，不点击、不按键、不移动、不聚焦，不改模板/配置/存档。进度码 0 正常，2 期望不符，1 输入/模板/OCR/无窗口错误。`tools/test_recognition_doctor_offline.py` 8 项通过，覆盖真实 `Game.frame(focus=False)` 读帧、无 `w32` 输入/焦点调用、模板命中/不匹配/未知、分辨率规范化、命令行 JSON/退出码。另用旧实机截图 `shots/launch_world.png` 做只读 smoke：1920×1080 规范到 1538×870，`screen=world`（OCR 兜底），模板峰值记录在报告；未在真实游戏做新的实时采证。
+
 ## 2026-12-30：主题切换性能（v1.4.2）
 
 - 现象与定位：日间/夜间点击后约 3–4 秒才完成。隔离计时确认 `QApplication.setStyleSheet(LIGHT_QSS/DARK_QSS)` 位于主线程同步路径，一次性重新样式化整个进程的 671–725 个控件（含隐藏页面）；Windows QPA 实测这一步 1.44–2.65 秒，不是渲染/OCR/网络/动画延迟。

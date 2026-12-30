@@ -12,13 +12,25 @@ from __future__ import annotations
 
 import os
 import sys
+import tempfile
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+os.environ["SP_GUI_TEST"] = "1"
 os.environ["SP_NO_HOTKEY"] = "1"
+os.environ.pop("SP_UI_LANG", None)
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 sys.path.insert(0, ROOT)
+
+# This file used to leave config.PATH at the developer's real config.json.
+# The selected stage then depended on whatever the live GUI had last set
+# (the developer's config used "auto"), so a clean checkout could fail the
+# P0 gate.  Always build the test window from an isolated empty config.
+from sc import config  # noqa: E402
+
+_TMP = tempfile.TemporaryDirectory(prefix="csp_p0_offline_")
+config.PATH = os.path.join(_TMP.name, "config.json")
 
 FAILS = []
 
@@ -625,6 +637,8 @@ def test_shots_policy():
 
 def test_gui():
     print("[5] GUI controls (offscreen, no event loop)")
+    from sc import i18n
+    i18n.set_language("zh")
     from PySide6.QtWidgets import QApplication
     from gui.qt_app import MainWindow
     app = QApplication.instance() or QApplication(sys.argv)
@@ -633,6 +647,8 @@ def test_gui():
     try:
         for t in (w.t_status, w.t_preview, w.t_sched, w.t_logs):
             t.stop()
+        check(os.path.abspath(config.PATH).startswith(os.path.abspath(_TMP.name)),
+              "P0 GUI 测试使用隔离配置，不读取仓库或用户 config.json", config.PATH)
         check(w.stack.count() == 6, "6 个主页面", w.stack.count())
         check([b.text().split()[-1] for b in w.nav_btns] ==
               ["概览", "每日任务", "抽卡记录", "独立任务", "日志", "设置"],
