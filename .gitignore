@@ -117,3 +117,4 @@ __pycache__/
 !/tools/test_map_intel_offline.py
 !/tools/test_gather_verdict_offline.py
 !/tools/probe_map_intel_offline.py
+!/tools/probe_map_live_readonly.py
