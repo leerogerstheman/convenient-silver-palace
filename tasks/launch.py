@@ -16,14 +16,29 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from sc import stop as _stop  # noqa: E402
 from sc import w32  # noqa: E402
+from sc.monthly_card import (  # noqa: E402
+    MonthlyCardFlow, detect_monthly_card, detect_monthly_reward,
+)
 from sc.vision import Ocr  # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SHOT = os.path.join(ROOT, "shots")
 SHIPPING = "SilverPalaceClient-Win64-Shipping.exe"
 DEFAULT_LAUNCHER = r"F:\SilverPalaceLauncherGlobal\1.2.8.2345\SilverPalaceLauncherGlobal.exe"
+# Qt top-level helpers owned by the launcher process.  They are not UI: the
+# screen-change observer, the tray message window and two 1x1 own-DC windows.
+# Never restore/focus them just because pywinauto returns them.
+_INTERNAL_LAUNCHER_WINDOW_TITLES = frozenset({
+    "", "QTrayIconMessageWindow", "SilverPlaceLauncher",
+})
 _NO_WIN = getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000)
+# Retry cadence while a monthly-card first-login notice is still on screen.
+_MONTHLY_CLICK_INTERVAL = 2.0
 ocr = Ocr()
+
+
+def _is_internal_launcher_window(title: str) -> bool:
+    return (title or "").strip() in _INTERNAL_LAUNCHER_WINDOW_TITLES
 
 
 def _clean_env():
@@ -92,6 +107,12 @@ def click_start_via_uia() -> bool:
         found_btn = False
         for w in Desktop(backend="uia").windows():
             try:
+                title = (w.window_text() or "").strip()
+                if _is_internal_launcher_window(title):
+                    # Calling restore()/set_focus() on these made the Qt
+                    # observer/tray/1x1 helpers pop out as four extra
+                    # interfaces beside the real launcher (2026-12-28).
+                    continue
                 pid = w.element_info.process_id
                 out = _run(["tasklist", "/FI", f"PID eq {pid}", "/FO", "CSV", "/NH"],
                            text=True).stdout
@@ -137,7 +158,7 @@ def click_start_via_uia() -> bool:
                                 found_btn = True
                     except Exception:
                         pass
-                log(f"UIA 窗口 {w.window_text()!r} 文字: {' | '.join(names[:30])}")
+                log(f"UIA 窗口 {title!r} 文字: {' | '.join(names[:30])}")
             except Exception:
                 pass
         return found_btn
@@ -158,6 +179,11 @@ def click_start_via_uia() -> bool:
                 out = _run(["tasklist", "/FI", f"PID eq {pid.value}", "/FO", "CSV", "/NH"],
                            text=True).stdout
                 if "SilverPalaceLauncher" in out:
+                    n = user32.GetWindowTextLengthW(h)
+                    buf = ctypes.create_unicode_buffer(n + 1)
+                    user32.GetWindowTextW(h, buf, n + 1)
+                    if _is_internal_launcher_window(buf.value):
+                        return True
                     user32.ShowWindow(h, 9)  # SW_RESTORE
                     user32.SetForegroundWindow(h)
                 return True
@@ -342,11 +368,16 @@ def _click_tray_icon() -> bool:
     return False
 
 
-def ocr_texts(img) -> str:
+def ocr_hits(img) -> list:
+    """One OCR pass per frame, keeping boxes for page-specific actions."""
     try:
-        return " ".join(h[0] for h in ocr.read(img, min_score=0.5))
+        return list(ocr.read(img, min_score=0.5))
     except Exception:
-        return ""
+        return []
+
+
+def ocr_texts(img) -> str:
+    return " ".join(h[0] for h in ocr_hits(img))
 
 
 def in_world(img, txt: str, hwnd: int | None = None) -> bool:
@@ -379,6 +410,7 @@ def main() -> bool:
     os.makedirs(SHOT, exist_ok=True)
     t0 = time.time()
     last_stage = None
+    monthly = MonthlyCardFlow(click_interval=_MONTHLY_CLICK_INTERVAL)
     while time.time() - t0 < 600:
         if _stop.is_set():
             log("收到停止请求，结束启动流程")
@@ -419,12 +451,13 @@ def main() -> bool:
         mean = float(img.mean())
         stage = ("black" if mean < 5 else "dark" if mean < 40 else
                  "mid" if mean < 120 else "bright")
-        txt = ocr_texts(img)
+        hits = ocr_hits(img)
+        txt = " ".join(h[0] for h in hits)
 
         if "更新已完成" in txt or "重新启动游戏" in txt:
             log("更新弹窗 → 确认并等待自动重启")
             pt = None
-            for t2, _s, box in ocr.read(img, min_score=0.5):
+            for t2, _s, box in hits:
                 if t2.strip() == "确认":
                     pt = (box[0] + box[2] // 2, box[1] + box[3] // 2)
                     break
@@ -438,10 +471,42 @@ def main() -> bool:
             cv2.imwrite(os.path.join(SHOT, "launch_world.png"), img)
             return True
 
+        # 月卡每日首次登录是两段式：全屏月卡图例（剩余天数：N / 点击领取）
+        # → 第一次点击 → 「获得月卡资源」奖励提示 → 第二次点击 → 主世界。
+        # 旧流程既无这两段文案也无世界 HUD，会一直等到 600s 超时。
+        legend = detect_monthly_card(img, hits)
+        reward = None if legend is not None else detect_monthly_reward(img, hits)
+        if legend is not None or reward is not None:
+            stage = "legend" if legend is not None else "reward"
+            item = legend if legend is not None else reward
+            if monthly.take_click(stage, time.time()):
+                cx, cy = item.click
+                w32.click(x + cx, y + cy)
+                if stage == "legend":
+                    log(f"月卡每日登录图例：{item.describe()} → 第1次点击「{item.click_reason}」"
+                        f"({cx},{cy})，等待获得月卡资源提示")
+                    shot_name = "launch_monthly_card.png"
+                else:
+                    log(f"月卡奖励提示：{item.describe()} → 第2次点击「{item.click_reason}」"
+                        f"({cx},{cy})，等待进入世界")
+                    shot_name = "launch_monthly_reward.png"
+                first_of_stage = (monthly.legend_clicks == 1 if stage == "legend"
+                                  else monthly.reward_clicks == 1)
+                if first_of_stage:
+                    try:
+                        cv2.imwrite(os.path.join(SHOT, shot_name), img)
+                    except Exception:
+                        pass
+                time.sleep(2.5 if stage == "legend" else 2.0)
+                continue
+            # 同一提示的入场/退场动画仍在：只等待，绝不落入标题/登录分支误点。
+            time.sleep(0.8)
+            continue
+
         # 登录画面（右上「登入」、右下「退出」、左下版本号）：点「登入」
         if ("登入" in txt or "登录" in txt) and "退出" in txt and "更新" not in txt:
             hit, label = None, ""
-            for t2, _s, box in ocr.read(img, min_score=0.5):
+            for t2, _s, box in hits:
                 s2 = t2.replace(" ", "")
                 if s2 in ("登入", "登录", "登入游戏", "登录游戏", "进入游戏"):
                     hit, label = box, t2
@@ -472,9 +537,8 @@ def main() -> bool:
             if "CLICK" in txt.upper().replace(" ", "") or (stage == "mid" and "白银之城" in txt):
                 w32.click(x + wd // 2, y + int(ht * 0.55))
         time.sleep(2.0)
-    log("超时未进入世界")
+    log(f"超时未进入世界：{monthly.timeout_detail()}")
     return False
-
 
 if __name__ == "__main__":
     main()

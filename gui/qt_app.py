@@ -1230,7 +1230,7 @@ class MainWindow(QMainWindow):
         self.btn_admin.setObjectName("Ghost")
         self.btn_admin.clicked.connect(self.elevate)
         lay.addWidget(self.btn_admin)
-        ver = QLabel("v1.3.0 · Python + Qt")
+        ver = QLabel("v1.4.0 · Python + Qt")
         ver.setObjectName("SidebarVer")
         lay.addWidget(ver)
         return side
@@ -1594,6 +1594,13 @@ class MainWindow(QMainWindow):
         for _st in ("二阶", "三阶", "四阶", "五阶", "六阶"):
             self.tr_stage.addItem(T(_st) + T("（未实机验证）"), _st)
         row.addWidget(self.tr_stage)
+        row.addWidget(QLabel("次数"))
+        self.tr_mode = QComboBox()
+        self.tr_mode.addItem(T("固定次数"), "fixed")
+        self.tr_mode.addItem(T("按精力自动"), "auto")
+        self.tr_mode.addItem(T("自动最高（60精力/轮）"), "auto60")
+        self.tr_mode.setToolTip(T("固定次数：按「轮数」执行。按精力自动：用当前精力 ÷ 所选领奖档（30/60）计算轮数，「轮数」为上限（1–8）。自动最高（60精力/轮）：不看「轮数」，用当前精力 ÷ 60 取最高轮次，实际领奖仍按所选 30/60 档扣精力；都先扣除保留精力，余数保留"))
+        row.addWidget(self.tr_mode)
         row.addWidget(QLabel("轮数"))
         self.tr_runs = NumericDropdown(1, 8, 1)   # complete 1–8 choices
         row.addWidget(self.tr_runs)
@@ -1602,13 +1609,6 @@ class MainWindow(QMainWindow):
         self.tr_reward.addItem("单倍 · 扣 30 精力", 30)
         self.tr_reward.addItem("双倍 · 扣 60 精力", 60)
         row.addWidget(self.tr_reward)
-        row.addWidget(QLabel("次数"))
-        self.tr_mode = QComboBox()
-        self.tr_mode.addItem(T("固定次数"), "fixed")
-        self.tr_mode.addItem(T("按精力自动"), "auto")
-        self.tr_mode.addItem(T("自动最高（60精力/轮）"), "auto60")
-        self.tr_mode.setToolTip(T("固定次数：按「轮数」执行。按精力自动：用当前精力 ÷ 所选领奖档（30/60）计算轮数，「轮数」为上限（1–8）。自动最高（60精力/轮）：不看「轮数」，用当前精力 ÷ 60 取最高轮次，实际领奖仍按所选 30/60 档扣精力；都先扣除保留精力，余数保留"))
-        row.addWidget(self.tr_mode)
         lay.addLayout(row)
 
         brow = FlowLayout(hspacing=6, vspacing=6)
@@ -1686,18 +1686,22 @@ class MainWindow(QMainWindow):
         vhint.setWordWrap(True)
         row.addWidget(vhint, 1)
         lay.addLayout(row)
-        # 咖啡
-        row = QHBoxLayout()
-        row.setSpacing(6)
+        # 咖啡工坊：营业次数（实际要完成的日常营业局数）与全部营业合计的领奖预算分开。
+        row = FlowLayout(hspacing=6, vspacing=6)
         self.ck_coffee = QCheckBox("咖啡工坊")
         row.addWidget(self.ck_coffee)
-        row.addWidget(QLabel("领奖次数"))
+        row.addWidget(QLabel("营业次数"))
+        self.sp_coffee_runs = NumericDropdown(0, 10, 1, suffix=" 次")
+        self.sp_coffee_runs.setToolTip("本次要完成的日常营业局数（0–10）；1 次=1 局营业（多单/杯），不是 1 杯。0=不执行。")
+        row.addWidget(self.sp_coffee_runs)
+        row.addWidget(QLabel("领奖预算"))
         self.sp_coffee_claims = NumericDropdown(0, 10, 1, suffix=" 次")
+        self.sp_coffee_claims.setToolTip("全部营业合计最多成功领奖几次（每局结算最多 1 次；0=只营业不领）。")
         row.addWidget(self.sp_coffee_claims)
-        chint = QLabel("自动完成一局日常营业（约 3–5 分钟，可出 60+ 单）；领奖消耗按结算页显示。0=只玩不领。")
+        chint = QLabel("每次=一局日常营业（约 3–5 分钟，可完成 60+ 单/杯，不是单杯）。营业次数=实际要完成的营业局数；领奖预算=全部营业合计最多成功领奖次数（每局结算最多 1 次，实际上限不超过营业次数）；消耗按结算页显示。营业次数 0=不执行；预算 0=只营业不领；营业失败即停不重试。")
         chint.setObjectName("Muted")
         chint.setWordWrap(True)
-        row.addWidget(chint, 1)
+        row.addWidget(chint)
         lay.addLayout(row)
         v.addWidget(card)
 
@@ -1820,7 +1824,8 @@ class MainWindow(QMainWindow):
             ck.toggled.connect(self._on_hotel_tier_toggled)
         self.ck_hotel_all.toggled.connect(self._on_hotel_all_toggled)
         for sp in (self.tr_runs, self.tr_reserve, self.sp_vine_claims,
-                   self.sp_coffee_claims, self.sp_hotel_rooms, self.sp_hotel_runs):
+                   self.sp_coffee_runs, self.sp_coffee_claims,
+                   self.sp_hotel_rooms, self.sp_hotel_runs):
             sp.valueChanged.connect(self._on_daily_changed)
         self.ed_gift_pref.editingFinished.connect(self._on_daily_changed)
         self._load_daily_into_widgets()
@@ -2048,7 +2053,10 @@ class MainWindow(QMainWindow):
             self.sp_vine_claims.setValue(coerce_bounded_int(vine_cfg.get("claims", 1), 1, 0, 10))
             i = self.cb_vine_role.findData(str(vine_cfg.get("role") or "红蔷薇"))
             self.cb_vine_role.setCurrentIndex(i if i >= 0 else 0)
-            self.sp_coffee_claims.setValue(coerce_bounded_int(coffee_cfg.get("claims", 1), 1, 0, 10))
+            from tasks.runner import normalize_coffee_cfg
+            cc = normalize_coffee_cfg({"coffee": coffee_cfg})
+            self.sp_coffee_runs.setValue(int(cc["runs"]))
+            self.sp_coffee_claims.setValue(int(cc["claims"]))
             self.ck_gift.setChecked(bool(d.get("gift", True)))
             gp = self.cfg.get("gift_pref") or d.get("gift_pref") or {}
             i = self.cb_gift_mode.findData(gp.get("mode", "lowest"))
@@ -2107,7 +2115,7 @@ class MainWindow(QMainWindow):
                   self.tr_mode, self.tr_table, self.btn_tr_add, self.btn_tr_remove,
                   self.btn_tr_up, self.btn_tr_down, self.tr_reserve,
                   self.tr_on_short, self.tr_on_fail, self.sp_vine_claims,
-                  self.cb_vine_role, self.sp_coffee_claims):
+                  self.cb_vine_role, self.sp_coffee_runs, self.sp_coffee_claims):
             w.setEnabled(auto)
         for w in (self.cb_gift_mode, self.ed_gift_pref):
             w.setEnabled(self.ck_gift.isChecked())
@@ -2195,7 +2203,8 @@ class MainWindow(QMainWindow):
             "stamina_plan": plan_stamina,
             "vine": {"claims": int(self.sp_vine_claims.value()),
                      "role": self.cb_vine_role.currentData() or "红蔷薇"},
-            "coffee": {"claims": int(self.sp_coffee_claims.value())},
+            "coffee": {"runs": int(self.sp_coffee_runs.value()),
+                       "claims": int(self.sp_coffee_claims.value())},
             "hotel_cfg": {"tier": int(self._hotel_tiers()[0]),
                           "tiers": self._hotel_tiers(),
                           "difficulty": int(self.cb_hotel_diff.currentData() or 0),
@@ -3476,6 +3485,7 @@ class MainWindow(QMainWindow):
         names = {"menu": T("主菜单"), "menu_page2": T("主菜单·第2页"), "agenda": T("Agenda"),
                  "roaming": T("City Roaming"), "world": T("游戏世界"), "loading": T("加载中"),
                  "map": T("大地图"), "estate": T("地产"), "info": T("说明页"),
+                 "monthly_card": T("月卡登录图例"), "monthly_reward": T("月卡奖励提示"),
                  "unknown": T("未识别")}
         self.c_screen.set(names.get(s, s), s, GOLD if s != "unknown" else MUTED)
 

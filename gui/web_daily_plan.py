@@ -191,8 +191,11 @@ def plan_from_config(cfg) -> dict:
     if role not in ROLE_ORDER:
         role = ROLE_ORDER[0]
     vine = {"claims": _as_int(vine_raw.get("claims", 1), 1, 0, 10), "role": role}
-    coffee_raw = raw.get("coffee") if isinstance(raw.get("coffee"), dict) else {}
-    coffee = {"claims": _as_int(coffee_raw.get("claims", 1), 1, 0, 10)}
+    # Coffee House: runs = sessions to start, claims = shared claim budget.
+    # Read the raw daily block (not the merged defaults) so a legacy claims-only
+    # config is migrated with the same semantics as config.load / runner.
+    raw_coffee = raw_daily.get("coffee") if isinstance(raw_daily, dict) else None
+    coffee = sc_config.migrate_coffee_cfg(raw_coffee)
 
     # hotel
     hc = raw.get("hotel_cfg") if isinstance(raw.get("hotel_cfg"), dict) else {}
@@ -405,8 +408,9 @@ def validate_plan(payload, existing_plan: dict | None = None) -> dict:
     _enum(role, "vine.role", ROLE_ORDER)
     vine = {"claims": claims, "role": role}
 
-    coffee_raw = _obj(payload, "coffee", "coffee", ("claims",), ("claims",))
-    coffee = {"claims": _int(coffee_raw, "claims", "coffee.claims", 0, 10)}
+    coffee_raw = _obj(payload, "coffee", "coffee", ("runs", "claims"), ("runs", "claims"))
+    coffee = {"runs": _int(coffee_raw, "runs", "coffee.runs", 0, 10),
+              "claims": _int(coffee_raw, "claims", "coffee.claims", 0, 10)}
 
     hc_keys = ("tier", "tiers", "difficulty", "rooms", "runs", "cap_stop",
                "support_skills", "team_mode", "team")

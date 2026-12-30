@@ -221,6 +221,7 @@ FINITE_DAILY = {
     "tr_runs": (1, 8, 1),
     "tr_reserve": (0, 240, 0),
     "sp_vine_claims": (0, 10, 1),
+    "sp_coffee_runs": (0, 10, 1),
     "sp_coffee_claims": (0, 10, 1),
     "sp_hotel_rooms": (1, 12, 1),
     "sp_hotel_runs": (1, 5, 1),
@@ -270,13 +271,15 @@ def test_inventory_and_defaults():
         assert [w.time_hour_combo.itemText(i) for i in range(24)] == [f"{h:02d}" for h in range(24)]
         assert [w.time_minute_combo.itemText(i) for i in range(60)] == [f"{m:02d}" for m in range(60)]
         assert [w.sp_vine_claims.itemText(i) for i in range(11)] == [f"{n} 次" for n in range(11)]
+        assert [w.sp_coffee_runs.itemText(i) for i in range(11)] == [f"{n} 次" for n in range(11)]
         assert [w.sp_coffee_claims.itemText(i) for i in range(11)] == [f"{n} 次" for n in range(11)]
         assert [w.sp_shot_days.itemText(i) for i in range(90)] == [f"{n} 天" for n in range(1, 91)]
-        assert w.sp_vine_claims.suffix() == " 次" and w.sp_coffee_claims.suffix() == " 次"
+        assert w.sp_vine_claims.suffix() == " 次" and w.sp_coffee_runs.suffix() == " 次"
+        assert w.sp_coffee_claims.suffix() == " 次"
         assert w.sp_shot_days.suffix() == " 天" and w.tr_runs.suffix() == ""
         # Complete native inventory: old spin/time-edit widgets are all gone.
-        # 9 original finite controls + 4 independent-task counters/claim budgets.
-        assert len(w.findChildren(NumericDropdown)) == 13, len(w.findChildren(NumericDropdown))
+        # 9 original finite controls + daily coffee sessions + 4 independent-task counters/claim budgets.
+        assert len(w.findChildren(NumericDropdown)) == 14, len(w.findChildren(NumericDropdown))
         assert not w.findChildren(QSpinBox)
         assert not w.findChildren(QDoubleSpinBox)
         assert not w.findChildren(QTimeEdit)
@@ -290,13 +293,13 @@ def test_inventory_and_defaults():
         saved = config.load()
         assert saved["daily"]["schedule"] == {"enabled": False, "time": "08:00"}
         assert type(saved["daily"]["vine"]["claims"]) is int
-        assert saved["daily"]["coffee"]["claims"] == 1
+        assert saved["daily"]["coffee"] == {"runs": 1, "claims": 1}
         assert saved["daily"]["hotel_cfg"]["rooms"] == 1 and saved["daily"]["hotel_cfg"]["runs"] == 1
         assert saved["shots"]["keep_days"] == 7 and type(saved["shots"]["keep_days"]) is int
         assert saved["ui"]["preview_ms"] == 1200 and type(saved["ui"]["preview_ms"]) is int
     finally:
         _close_window(w)
-    print("PASS inventory: 13 finite numeric controls are non-editable dropdowns; preview_ms stays free text")
+    print("PASS inventory: 14 finite numeric controls are non-editable dropdowns; preview_ms stays free text")
 
 
 def test_click_select_saves_and_restart_reads_back():
@@ -318,6 +321,7 @@ def test_click_select_saves_and_restart_reads_back():
             "tr_runs": 8,            # maximum
             "tr_reserve": 240,       # maximum of the full 241-choice list
             "sp_vine_claims": 7,     # middle of 0–10
+            "sp_coffee_runs": 6,     # actual business sessions to run
             "sp_coffee_claims": 0,   # minimum remains explicitly selectable
             "sp_hotel_rooms": 12,    # maximum
             "sp_hotel_runs": 4,      # middle of 1–5
@@ -334,6 +338,7 @@ def test_click_select_saves_and_restart_reads_back():
         assert daily["stamina_plan"]["reserve"] == 240, daily["stamina_plan"]
         assert daily["stamina"]["runs"] == 8, daily["stamina"]
         assert daily["vine"]["claims"] == 7 and type(daily["vine"]["claims"]) is int
+        assert daily["coffee"]["runs"] == 6 and type(daily["coffee"]["runs"]) is int
         assert daily["coffee"]["claims"] == 0 and type(daily["coffee"]["claims"]) is int
         assert daily["hotel_cfg"]["rooms"] == 12 and type(daily["hotel_cfg"]["rooms"]) is int
         assert daily["hotel_cfg"]["runs"] == 4 and type(daily["hotel_cfg"]["runs"]) is int
@@ -384,6 +389,7 @@ def test_click_select_saves_and_restart_reads_back():
         assert w2.tr_runs.value() == 8 and w2.tr_runs.currentText() == "8"
         assert w2.tr_reserve.value() == 240 and w2.tr_reserve.currentText() == "240"
         assert w2.sp_vine_claims.value() == 7 and w2.sp_vine_claims.currentText() == "7 次"
+        assert w2.sp_coffee_runs.value() == 6 and w2.sp_coffee_runs.currentText() == "6 次"
         assert w2.sp_coffee_claims.value() == 0 and w2.sp_coffee_claims.currentText() == "0 次"
         assert w2.sp_hotel_rooms.value() == 12 and w2.sp_hotel_rooms.currentText() == "12"
         assert w2.sp_hotel_runs.value() == 4 and w2.sp_hotel_runs.currentText() == "4"
@@ -397,7 +403,7 @@ def test_click_select_saves_and_restart_reads_back():
         plan = w2._collect_daily_plan()
         assert plan["stamina_plan"]["entries"][0]["runs"] == 8
         assert plan["stamina_plan"]["reserve"] == 240
-        assert plan["vine"]["claims"] == 7 and plan["coffee"]["claims"] == 0
+        assert plan["vine"]["claims"] == 7 and plan["coffee"] == {"runs": 6, "claims": 0}
         assert plan["hotel_cfg"]["rooms"] == 12 and plan["hotel_cfg"]["runs"] == 4
         assert plan["schedule"] == {"enabled": False, "time": "07:30"}
     finally:
@@ -453,6 +459,8 @@ def test_full_range_boundary_values_load_without_narrowing():
         assert w.tr_runs.value() == 8 and w.tr_runs.maximum() == 8
         assert w.tr_reserve.value() == 240 and w.tr_reserve.maximum() == 240
         assert w.sp_vine_claims.value() == 10 and w.sp_vine_claims.currentText() == "10 次"
+        # Raw legacy claims=0 meant "one session without claiming".
+        assert w.sp_coffee_runs.value() == 1 and w.sp_coffee_runs.currentText() == "1 次"
         assert w.sp_coffee_claims.value() == 0 and w.sp_coffee_claims.currentText() == "0 次"
         assert w.sp_hotel_rooms.value() == 12 and w.sp_hotel_runs.value() == 5
         assert w.sp_shot_days.value() == 90 and w.sp_shot_days.currentText() == "90 天"
@@ -488,6 +496,7 @@ def test_invalid_legacy_values_in_real_window_are_safe_and_repaired_on_save():
         assert w.tr_runs.value() == 8, w.tr_runs.value()
         assert w.tr_reserve.value() == 240, w.tr_reserve.value()
         assert w.sp_vine_claims.value() == 1, w.sp_vine_claims.value()
+        assert w.sp_coffee_runs.value() == 10, w.sp_coffee_runs.value()
         assert w.sp_coffee_claims.value() == 10, w.sp_coffee_claims.value()
         assert w.sp_hotel_rooms.value() == 1 and w.sp_hotel_runs.value() == 1
         assert w.sp_shot_days.value() == 1, w.sp_shot_days.value()
@@ -501,7 +510,7 @@ def test_invalid_legacy_values_in_real_window_are_safe_and_repaired_on_save():
         _click_option(w.sp_vine_claims, 3)
         saved = config.load()["daily"]
         assert isinstance(saved["vine"], dict) and saved["vine"]["claims"] == 3, saved["vine"]
-        assert isinstance(saved["coffee"], dict) and saved["coffee"]["claims"] == 10
+        assert isinstance(saved["coffee"], dict) and saved["coffee"] == {"runs": 10, "claims": 10}
         assert saved["hotel_cfg"]["rooms"] == 1 and saved["hotel_cfg"]["runs"] == 1
         assert saved["stamina_plan"]["entries"][0]["runs"] == 8
         assert saved["stamina_plan"]["reserve"] == 240
@@ -679,7 +688,7 @@ def test_minimum_size_themes_and_evidence():
         assert (w.minimumWidth(), w.minimumHeight()) == (900, 600)
         _goto(w, 1)
         for widget in (w.time_edit, w.time_hour_combo, w.time_minute_combo,
-                       w.tr_runs, w.tr_reserve, w.sp_vine_claims, w.sp_coffee_claims,
+                       w.tr_runs, w.tr_reserve, w.sp_vine_claims, w.sp_coffee_runs, w.sp_coffee_claims,
                        w.sp_hotel_rooms, w.sp_hotel_runs):
             _assert_visible_and_unclipped(w, widget)
         assert w.time_hour_combo.geometry().right() < w.time_edit.width()
@@ -775,6 +784,8 @@ def _write_evidence_manifest() -> None:
             {"widget": "tr_reserve", "config": "daily.stamina_plan.reserve",
              "kind": "NumericDropdown", "options": "complete 0–240", "default": 0},
             {"widget": "sp_vine_claims", "config": "daily.vine.claims",
+             "kind": "NumericDropdown with localized 次/times suffix", "options": "complete 0–10", "default": 1},
+            {"widget": "sp_coffee_runs", "config": "daily.coffee.runs",
              "kind": "NumericDropdown with localized 次/times suffix", "options": "complete 0–10", "default": 1},
             {"widget": "sp_coffee_claims", "config": "daily.coffee.claims",
              "kind": "NumericDropdown with localized 次/times suffix", "options": "complete 0–10", "default": 1},

@@ -20,6 +20,7 @@ from sc import stop as _stop
 from sc import w32
 from sc.actions import Actions
 from sc.fightdsl import Step, load, steps_for
+from sc.live_guard import GuardAbort, LiveGuard
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DEFAULT_SCRIPT = os.path.join(ROOT, "data", "fight_strategy.txt")
@@ -151,6 +152,26 @@ def parse_hud(text: str) -> dict:
     return info
 
 
+# Unambiguous post-battle hotel / training UI titles.  Card descriptions on
+# these pages may contain 击败/闪避/攻击 etc., which made parse_hud believe the
+# fight was still active forever (live 2026-12-30 03:47 Boss dead -> 礼宾卡选择).
+# These markers take priority over OCR-derived combat flags and image heuristics.
+_POSTBATTLE_MARKERS = (
+    "礼宾卡选择", "查看礼宾卡", "催化剂选择", "查看催化剂", "纪念品选择",
+    "查看纪念品", "选择一扇门", "进入下一房间", "是否结算", "保留进度",
+    "退出战斗", "结算奖励", "选择礼宾卡", "选择催化剂", "选择纪念品",
+    "暂停中", "住宿完成", "退房离店", "探索结算", "挑战完成", "通关结算",
+)
+
+
+def is_postbattle_screen(text: str) -> bool:
+    """True only for explicit post-fight / card-pick / room-door screens."""
+    flat = re.sub(r"\s+", "", str(text or ""))
+    if not flat:
+        return False
+    return any(m in flat for m in _POSTBATTLE_MARKERS)
+
+
 def detect_warning(frame) -> str | None:
     """在画面中央找大块黄光/红光（敌人攻击预警的启发式）。返回 'yellow'/'red'/None。"""
     try:
@@ -175,10 +196,15 @@ def detect_warning(frame) -> str | None:
 class AutoFight:
     def __init__(self, game, script_path: str | None = None, character: str | None = None,
                  log=print, reactive: bool = False, center=(768, 435), text_reader=None,
-                 simple_mode: bool = True):
+                 simple_mode: bool = True, guard=None):
         self.g = game
         self.a = Actions(game, verbose=False)
         self.log = log
+        # Shared runtime overlay guard (monthly-card daily notice / network
+        # disconnect dialog).  Hotel passes its own guard so click budgets
+        # survive AutoFight restarts; standalone/training runs get one lazily.
+        self.guard = guard
+        self.last_abort = None
         # 简化模式（游戏设置→战斗：简化模式 + 五项辅助）：run_simple —— 按住左键 + 响应提示，
         # E/Q/处决/大招/切人由游戏辅助自动放。False = 经典模式，走原来的 DSL 循环 run()。
         self.simple_mode = simple_mode
@@ -205,17 +231,45 @@ class AutoFight:
         self.team_switch = True    # 低血自动切到血量比例更高的队友
         self._last_switch = 0.0
 
+    # ------------------------------------------------------------ overlay guard
+    def _ensure_guard(self):
+        if self.guard is None:
+            self.guard = LiveGuard(log=self.log)
+        return self.guard
+
+    def _guard_capture(self):
+        frame = self.a.frame()
+        hits = list(self.a.texts(frame) or ())
+        return frame, hits
+
+    def _release_for_guard(self):
+        # AutoFight holds the left mouse button for auto-attacks.  Release it
+        # before a guard click so the click is not swallowed / turned into an
+        # attack or skill, and so screenshots are not taken mid-hold.
+        if self._left_down:
+            self._hold_left(False)
+
+    def _guard_tick(self, initial=None):
+        guard = self._ensure_guard()
+        return guard.service(self._guard_capture, click=self.g.click,
+                             press=getattr(self.g, "press", None),
+                             release=self._release_for_guard,
+                             initial=initial)
+
     # ------------------------------------------------------------ HUD
     def read_hud(self) -> dict:
         frame = None
+        hits = []
         if self._text_reader is not None:
             text = self._text_reader()
         else:
             frame = self.a.frame()
-            text = " ".join(h.text for h in self.a.texts(frame))
+            hits = list(self.a.texts(frame) or ())
+            text = " ".join(h.text for h in hits)
         hud = parse_hud(text)
         if frame is not None:
             hud["frame"] = frame
+            hud["hits"] = hits
             hud["bullets"] = read_bullets(frame)
             hud["hp"] = read_hp(frame)
             hud["energy"] = read_energy(frame)
@@ -394,9 +448,30 @@ class AutoFight:
                 if now - last_ocr > 0.7:
                     last_ocr = now
                     try:
-                        text = " ".join(h.text for h in self.a.texts(frame))
+                        raw_hits = list(self.a.texts(frame))
                     except Exception:
-                        text = ""
+                        raw_hits = []
+                    rep = None
+                    if not dry:
+                        try:
+                            rep = self._guard_tick(initial=(frame, raw_hits))
+                        except GuardAbort as exc:
+                            self.last_abort = exc
+                            self._hold_left(False)
+                            self.log(f"自动战斗中止（{exc.code}）：{exc.detail}")
+                            return exc.code
+                        if rep is not None and rep.overlay_seen:
+                            # Guard continued until the overlay was cleared and a
+                            # stable non-overlay screen returned.  Use that
+                            # fresh frame/text for every decision below.
+                            if rep.frame is not None:
+                                frame = rep.frame
+                                gray = ck.to720(frame)
+                            raw_hits = rep.hits
+                    if rep is not None:
+                        text = rep.text
+                    else:
+                        text = " ".join(getattr(h, "text", h[0] if h else "") for h in raw_hits)
                     hud = parse_hud(text)
                     target_done = finish_on_done and target_defeated(hud)
                     if hud["finished"] or hud["claim_prompt"] or target_done:
@@ -410,6 +485,31 @@ class AutoFight:
                             time.sleep(0.3)
                             self.g.press("f")
                         return "finished"
+                    if is_postbattle_screen(text):
+                        # Boss dead -> card pick / door / pause rendered while
+                        # OCR still reads 「击败敌人时…」 on a card description.
+                        # Never trust hud["in_combat"] / ck.active here: leave
+                        # immediately, release the held attack button and hand
+                        # back to the hotel main loop (it picks the card).
+                        self._hold_left(False)
+                        self.log(f"识别到战后/选卡界面，停止自动战斗并交回主循环：{text[:80]}")
+                        return "handoff"
+                    if rep is not None and rep.overlay_seen:
+                        # Monthly-card / network overlay was advanced.  Resume
+                        # only if the original combat HUD is back; otherwise
+                        # hand control back explicitly (never fake victory).
+                        restored_combat = bool(hud["in_combat"]) or ck.active(gray)
+                        if restored_combat:
+                            if not dry:
+                                self._hold_left(True)   # guard released it
+                            idle_since = None
+                            last_progress_at = now
+                            seen_combat = True
+                            self.log("战斗提示处理完毕：已回到战斗画面，继续自动战斗")
+                        else:
+                            self._hold_left(False)
+                            self.log("战斗提示处理完毕：画面已不是战斗 HUD，交回酒店主循环识别")
+                            return "handoff"
                     if hud["counter"] is not None and hud["counter"] != last_counter:
                         last_counter = hud["counter"]
                         last_progress_at = now
@@ -472,6 +572,25 @@ class AutoFight:
                     self._dump_i += 1
                 except Exception:
                     pass
+            rep = None
+            if not dry and frame is not None and hud.get("hits"):
+                try:
+                    rep = self._guard_tick(initial=(frame, hud["hits"]))
+                except GuardAbort as exc:
+                    self.last_abort = exc
+                    self._hold_left(False)
+                    self.log(f"自动战斗中止（{exc.code}）：{exc.detail}")
+                    return exc.code
+                if rep is not None and rep.overlay_seen:
+                    hud = parse_hud(rep.text)
+                    if rep.frame is not None:
+                        frame = rep.frame
+                    hud["frame"] = frame
+                    hud["hits"] = rep.hits
+                    if not (hud["in_combat"] or hud["finished"] or hud["claim_prompt"]):
+                        self.log("战斗提示处理完毕：画面已不是战斗 HUD，交回主循环识别")
+                        return "handoff"
+                    idle = 0
             target_done = finish_on_done and target_defeated(hud)
             if hud["finished"] or hud["claim_prompt"] or target_done:
                 if target_done and not hud["finished"] and not hud["claim_prompt"]:
@@ -483,6 +602,10 @@ class AutoFight:
                     time.sleep(0.3)
                     self.g.press("f")
                 return "finished"
+            if is_postbattle_screen(hud.get("raw", "")) or (
+                    rep is not None and is_postbattle_screen(rep.text)):
+                self.log(f"识别到战后/选卡界面，停止自动战斗并交回主循环：{hud['raw'][:80]}")
+                return "handoff"
             if not hud["in_combat"]:
                 idle += 1
                 self.log(f"无战斗特征 idle={idle}/{self.idle_exit} OCR={hud['raw'][:60]}")

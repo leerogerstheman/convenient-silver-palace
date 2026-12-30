@@ -432,7 +432,7 @@ def test_form_flow_and_persistence():
         s.change("var n=document.getElementById('numVineClaims'); n.value='3'; n.dispatchEvent(new Event('change',{bubbles:true}))"); s.saved(22)
         s.change("var n=document.getElementById('numCoffeeClaims'); n.value='2'; n.dispatchEvent(new Event('change',{bubbles:true}))"); s.saved(23)
         s.click("chkEnsure"); s.saved(24)
-        assert c.cfg["daily"]["vine"] == {"claims": 3, "role": "尔阁"} and c.cfg["daily"]["coffee"] == {"claims": 2}
+        assert c.cfg["daily"]["vine"] == {"claims": 3, "role": "尔阁"} and c.cfg["daily"]["coffee"] == {"runs": 1, "claims": 2}
         assert c.cfg["daily"]["stamina"]["ensure_settings"] is True and c.cfg["daily"]["stamina_plan"]["entries"][0]["runs"] == 1
         # coffee parent off dims the whole auto block; sub fields remain editable while parent is on (native gating)
         s.click("chkStamina")
@@ -690,12 +690,67 @@ def test_english_and_no_cache():
         s.close()
 
 
+def test_coffee_sessions_and_budget_controls():
+    """Daily Coffee House exposes separate sessions and claim-budget inputs."""
+    s = Session("zh")
+    c = s.controller
+    try:
+        v = s.js_json("({runs:document.getElementById('numCoffeeRuns').value, budget:document.getElementById('numCoffeeClaims').value, runsLabel:document.getElementById('numCoffeeRuns').labels[0].textContent, claimsLabel:document.getElementById('numCoffeeClaims').labels[0].textContent, runsMin:document.getElementById('numCoffeeRuns').min, runsMax:document.getElementById('numCoffeeRuns').max, note:document.querySelector('.coffee-note').textContent, runsDisabled:document.getElementById('numCoffeeRuns').disabled})")
+        assert v["runs"] == "1" and v["budget"] == "1", v
+        assert v["runsLabel"] == "营业次数" and v["claimsLabel"] == "领奖预算", v
+        assert (v["runsMin"], v["runsMax"]) == ("0", "10") and v["runsDisabled"] is False, v
+        assert "实际要完成的营业局数" in v["note"] and "实际上限不超过营业次数" in v["note"], v
+        assert c.cfg["daily"]["coffee"] == {"runs": 1, "claims": 1}, c.cfg["daily"]["coffee"]
+
+        # Six sessions with a two-claim budget: saved separately and not collapsed.
+        s.change("var n=document.getElementById('numCoffeeRuns'); n.value='6'; n.dispatchEvent(new Event('change',{bubbles:true}))")
+        s.saved(1)
+        assert c.cfg["daily"]["coffee"] == {"runs": 6, "claims": 1}, c.cfg["daily"]["coffee"]
+        s.change("var n=document.getElementById('numCoffeeClaims'); n.value='2'; n.dispatchEvent(new Event('change',{bubbles:true}))")
+        s.saved(2)
+        assert c.cfg["daily"]["coffee"] == {"runs": 6, "claims": 2}, c.cfg["daily"]["coffee"]
+        row = [r for r in s.bridge._derive(dp.plan_from_config(c.cfg))["rows"] if r["id"] == "auto.coffee"][0]
+        assert "完成 6 次咖啡工坊营业" in row["expected"] and "最多成功领奖 2 次（领奖预算 2 次）" in row["expected"], row
+        assert s.js("document.body.textContent.indexOf('完成 6 次咖啡工坊营业') >= 0") is True
+
+        # Both inputs clamp to 0..10 like the native dropdowns.
+        s.change("var n=document.getElementById('numCoffeeRuns'); n.value='99'; n.dispatchEvent(new Event('change',{bubbles:true}))")
+        s.saved(3)
+        assert c.cfg["daily"]["coffee"] == {"runs": 10, "claims": 2}, c.cfg["daily"]["coffee"]
+        assert s.js("document.getElementById('numCoffeeRuns').value") == "10"
+        s.change("var n=document.getElementById('numCoffeeClaims'); n.value='99'; n.dispatchEvent(new Event('change',{bubbles:true}))")
+        s.saved(4)
+        assert c.cfg["daily"]["coffee"] == {"runs": 10, "claims": 10}, c.cfg["daily"]["coffee"]
+        assert s.js("document.getElementById('numCoffeeClaims').value") == "10"
+
+        # Zero sessions is a valid explicit value; zero budget still keeps sessions.
+        s.change("var n=document.getElementById('numCoffeeRuns'); n.value='0'; n.dispatchEvent(new Event('change',{bubbles:true}))")
+        s.saved(5)
+        s.change("var n=document.getElementById('numCoffeeClaims'); n.value='0'; n.dispatchEvent(new Event('change',{bubbles:true}))")
+        s.saved(6)
+        assert c.cfg["daily"]["coffee"] == {"runs": 0, "claims": 0}, c.cfg["daily"]["coffee"]
+        row = [r for r in s.bridge._derive(dp.plan_from_config(c.cfg))["rows"] if r["id"] == "auto.coffee"][0]
+        assert row["expected"].startswith("咖啡工坊 0 次营业"), row
+        # Stepper buttons update the same saved field.
+        s.click("btnAll")
+        s.saved(7)
+        s.js("document.querySelectorAll('button[data-stepper=numCoffeeRuns]')[1].click(); true")
+        s.saved(8)
+        assert c.cfg["daily"]["coffee"]["runs"] == 1, c.cfg["daily"]["coffee"]
+        s.assert_clean()
+    finally:
+        s.close()
+        i18n.set_language("zh")
+    print("PASS coffee sessions/claim-budget inputs: labels, save, clamp, stepper, expected copy")
+
+
 def main():
     global APP
     register_scheme()
     APP = QApplication.instance() or QApplication(sys.argv[:1])
     i18n.set_language("zh")
-    tests = [test_form_flow_and_persistence, test_run_lifecycle_shortcuts_and_xss, test_english_and_no_cache]
+    tests = [test_form_flow_and_persistence, test_run_lifecycle_shortcuts_and_xss, test_english_and_no_cache,
+             test_coffee_sessions_and_budget_controls]
     for fn in tests:
         fn()
     i18n.set_language("zh")

@@ -22,6 +22,7 @@ import re
 import time
 
 from sc import stop as _stop
+from sc.live_guard import GuardAbort, GuardedLive, LiveGuard
 from tasks import hotel_strategy as _hs
 
 TIER_NAMES = {1: "摩登时代层级", 2: "窃语与秘辛层级", 3: "辉煌岁月层级"}
@@ -599,29 +600,64 @@ def _pick_card(L, log, strategy: str = "cinderella"):
     log(f"{title}：未读出三列卡牌，等待画面更新")
 
 
-def _fight(L, log, max_seconds=300.0, max_retry=2, support_plan=None):
+def _fight_ex(L, log, max_seconds=300.0, max_retry=2, support_plan=None):
+    """One hotel fight round, returning an explicit status string.
+
+    ``finished``   combat ended / victory prompt handled (same as old True)
+    ``handoff``    a monthly-card overlay was cleared but the restored screen is
+                   no longer the combat HUD -> hotel main loop re-classifies it
+    ``network_*`` / ``monthly_card_unresolved`` are raised as GuardAbort so the
+    hotel wrapper can stop this run honestly (never report a fake success).
+    """
     from tasks.autofight import AutoFight
+    guard = getattr(L, "_guard", None)
     budget_end = time.time() + max_seconds
     tries = 0
+    epoch0 = getattr(guard, "network_epoch", 0) if guard is not None else 0
     while time.time() < budget_end and tries < max_retry:
         _stop.check()
         tries += 1
         remain = max(20.0, budget_end - time.time())
-        af = AutoFight(L.g, log=log, simple_mode=True)
+        # Passing the same guard shares monthly click budgets/diagnostics with
+        # the hotel proxy; AutoFight releases the held attack button itself
+        # before any overlay click and resumes only on a confirmed combat HUD.
+        af = AutoFight(L.g, log=log, simple_mode=True, guard=guard)
         res = af.run_simple(max_seconds=remain, claim=False, approach=True,
                             support_keys=support_plan)
         log(f"旅馆战斗第 {tries} 次：{res}")
         if res == "finished":
             time.sleep(1.2)
-            return True
+            return "finished"
         if res == "stopped":
-            return False
+            return "stopped"
+        if res == "handoff":
+            if guard is not None and getattr(guard, "network_epoch", 0) != epoch0:
+                raise GuardAbort("network_interrupted",
+                                 "网络恢复后战斗画面已离开原酒店战斗界面（未确认结算/胜利）")
+            return "handoff"
+        abort = getattr(af, "last_abort", None)
+        if isinstance(abort, GuardAbort):
+            raise abort
+        if str(res).startswith(("network_", "monthly_")):
+            raise GuardAbort(str(res), f"AutoFight 返回 {res}")
         t = L.text()
+        if guard is not None and getattr(guard, "network_epoch", 0) != epoch0:
+            st_now = classify(t)
+            if st_now not in ("combat", "card", "room_door", "settlement",
+                              "exit_confirm", "pause", "combat_end"):
+                raise GuardAbort("network_interrupted",
+                                 f"网络恢复后画面未回到酒店战斗（识别为 {st_now}）：{t[:100]!r}")
         if "击败" not in t:
             # 战斗已自然结束/已切到选卡或门界面
             time.sleep(1.0)
-            return True
-    return False
+            return "finished"
+    return "failed"
+
+
+def _fight(L, log, max_seconds=300.0, max_retry=2, support_plan=None):
+    """Backward-compatible bool wrapper used by older tools/jobs."""
+    return _fight_ex(L, log, max_seconds=max_seconds, max_retry=max_retry,
+                     support_plan=support_plan) == "finished"
 
 
 def _start_prompt(L, text=None) -> bool:
@@ -1087,9 +1123,10 @@ def _select_difficulty(L, preferred: int, log) -> int | None:
 
 
 # ---------------------------------------------------------------- 主流程
-def run_hotel(g=None, log=None, tier=1, difficulty=1, rooms=1, runs=1,
-              max_seconds=None, progress=None, tiers=None, cap_stop=True,
-              team_mode="auto", team=None, support_skills=True) -> dict:
+def _run_hotel_inner(g=None, log=None, tier=1, difficulty=1, rooms=1, runs=1,
+                     max_seconds=None, progress=None, tiers=None, cap_stop=True,
+                     team_mode="auto", team=None, support_skills=True,
+                     _guard=None, _state=None) -> dict:
     """刷取希尔伯特旅馆并核对每周积分。
 
     tiers: 选中的层级列表（1 摩登时代 / 2 窃语与秘辛 / 3 辉煌岁月）；
@@ -1116,6 +1153,11 @@ def run_hotel(g=None, log=None, tier=1, difficulty=1, rooms=1, runs=1,
            "rewards": [], "error": None, "elapsed": 0.0, "weekly_max": 3000,
            "tiers": selected, "schedule": schedule}
     room_progress = 0
+    guard = _guard if _guard is not None else LiveGuard(log=log)
+    if _state is not None:
+        _state["res"] = res
+        _state["t0"] = t0
+        _state["guard"] = guard
 
     def report(tag, detail):
         if progress:
@@ -1129,6 +1171,10 @@ def run_hotel(g=None, log=None, tier=1, difficulty=1, rooms=1, runs=1,
     except Exception as e:  # noqa: BLE001
         res["error"] = f"game_not_available: {e}"
         return res
+    # Every screen read / action inside the hotel run goes through this proxy;
+    # it advances the two-stage monthly notice and network modal wherever they
+    # appear (lobby, loading, corridor, fight, card, settlement, exit).
+    L = GuardedLive(L, guard)
 
     def finish(error=None):
         res["elapsed"] = round(time.time() - t0, 1)
@@ -1220,6 +1266,10 @@ def run_hotel(g=None, log=None, tier=1, difficulty=1, rooms=1, runs=1,
         run_rec = {"index": run_i + 1, "tier": run_tier, "rooms": 0,
                    "settled": False, "resumed": False,
                    "difficulty": None, "team": ""}
+        if _state is not None:
+            _state["run_rec"] = run_rec
+            _state["run_open"] = True
+            _state["progress"] = 0
         if "续订客房" in t:
             run_rec["resumed"] = True
             log("检测到已有进行中的旅馆进度：继续该进度（不终止、不丢进度）")
@@ -1292,13 +1342,30 @@ def run_hotel(g=None, log=None, tier=1, difficulty=1, rooms=1, runs=1,
         stall = 0
         last_progress = cur or 1
         run_ctx = "play"
+        if _state is not None:
+            _state["progress"] = last_progress
         while time.time() < deadline:
             _stop.check()
+            _epoch0 = guard.network_epoch
             t = L.text()
             st = classify(t)
             _cur_now, _tot_now = parse_progress(t)
             if _cur_now is not None:
                 last_progress = max(last_progress, _cur_now)
+                if _state is not None:
+                    _state["progress"] = last_progress
+            if guard.network_epoch != _epoch0 and st != "loading":
+                # A network modal was dismissed during this read.  Only the
+                # original room/game screens are safe to continue from; world,
+                # lobby, title/login or unknown screens are handed back as a
+                # structured network_* abort (no ESC / settle / purchase).
+                if st not in ("card", "room_idle", "room_door", "combat",
+                              "combat_end", "pause", "exit_confirm",
+                              "settlement", "run_other"):
+                    raise GuardAbort("network_interrupted",
+                                     f"网络恢复后未回到原旅馆房间画面（识别为 {st}）：{t[:120]!r}；"
+                                     "已停止本局并保留进度，不发送结算/退出/攻击按键")
+                log(f"网络恢复后回到旅馆画面：{st}，继续原流程")
             if st != last_state:
                 last_state = st
                 stall = 0
@@ -1322,25 +1389,37 @@ def run_hotel(g=None, log=None, tier=1, difficulty=1, rooms=1, runs=1,
                 t2 = _wait_for(L, lambda s: classify(s) in ("combat", "card", "room_door")
                                or "击败" in s, timeout=8.0)
                 if classify(t2) == "combat" or "击败" in t2:
-                    ok = _fight(L, log, max_seconds=max(30.0, deadline - time.time()),
-                                support_plan=support_plan)
-                    if ok:
+                    res_f = _fight_ex(L, log, max_seconds=max(30.0, deadline - time.time()),
+                                      support_plan=support_plan)
+                    if res_f == "finished":
                         fights += 1
                         run_rec["rooms"] = fights
                         log(f"旅馆：房间战斗完成 {fights}（进度 {last_progress}/{total_rooms}）")
                         report("fight", f"第 {fights} 间完成，进度 {last_progress}/{total_rooms}")
+                    elif res_f == "handoff":
+                        last_state = None
+                        log("旅馆：月卡提示处理后画面已离开战斗，交回旅馆主循环重新识别")
+                    elif res_f == "network_interrupted":
+                        raise GuardAbort("network_interrupted",
+                                         "网络恢复后战斗画面已离开原酒店战斗界面，交回主循环失败")
                     else:
-                        log("旅馆：战斗未确认完成")
+                        log(f"旅馆：战斗未确认完成（{res_f}）")
                 else:
                     log("旅馆：按 F 后未进入战斗")
                 continue
             if st == "combat":
-                ok = _fight(L, log, max_seconds=max(30.0, deadline - time.time()),
-                            support_plan=support_plan)
-                if ok:
+                res_f = _fight_ex(L, log, max_seconds=max(30.0, deadline - time.time()),
+                                  support_plan=support_plan)
+                if res_f == "finished":
                     fights += 1
                     run_rec["rooms"] = fights
                     report("fight", f"第 {fights} 间完成")
+                elif res_f == "handoff":
+                    last_state = None
+                    log("旅馆：月卡提示处理后画面已离开战斗，交回旅馆主循环重新识别")
+                elif res_f == "network_interrupted":
+                    raise GuardAbort("network_interrupted",
+                                     "网络恢复后战斗画面已离开原酒店战斗界面，交回主循环失败")
                 continue
             if st == "combat_end":
                 if "战斗失败" in t or "重新挑战" in t:
@@ -1472,6 +1551,9 @@ def run_hotel(g=None, log=None, tier=1, difficulty=1, rooms=1, runs=1,
             res["error"] = res.get("error") or "settle_unconfirmed"
         run_rec["rooms"] = max(int(run_rec.get("rooms") or 0), int(last_progress or 0))
         res["rooms_cleared"] += int(last_progress or 0)
+        if _state is not None:
+            _state["progress"] = int(last_progress or 0)
+            _state["run_open"] = False
         res["runs"].append(run_rec)
         # 周上限即停：每次结算后读一次 F2 旅馆页。多层级/多轮只持续到 3000。
         if cap_stop:
@@ -1510,3 +1592,78 @@ def run_hotel(g=None, log=None, tier=1, difficulty=1, rooms=1, runs=1,
         else:
             res["status"] = "mismatch"
     return finish()
+
+
+def run_hotel(g=None, log=None, tier=1, difficulty=1, rooms=1, runs=1,
+              max_seconds=None, progress=None, tiers=None, cap_stop=True,
+              team_mode="auto", team=None, support_skills=True, _guard=None) -> dict:
+    """Run Hilbert Hotel with monthly-card / network overlay protection.
+
+    The implementation is ``_run_hotel_inner``.  This wrapper only converts a
+    structured ``GuardAbort`` (monthly prompt unresolved, network unavailable,
+    relogin required, or network recovery leaving the hotel room) into an
+    honest result dict with ``ok=False``, ``status``/``error`` = ``<code>`` and
+    preserved partial progress.  No further input is sent after an abort.
+    """
+    state = {}
+    try:
+        res = _run_hotel_inner(g=g, log=log, tier=tier, difficulty=difficulty,
+                               rooms=rooms, runs=runs, max_seconds=max_seconds,
+                               progress=progress, tiers=tiers, cap_stop=cap_stop,
+                               team_mode=team_mode, team=team,
+                               support_skills=support_skills,
+                               _guard=_guard, _state=state)
+        guard = state.get("guard") or _guard
+        if (isinstance(res, dict) and not res.get("ok") and guard is not None
+                and getattr(guard, "network_recoveries", 0) > 0):
+            err = str(res.get("error") or "")
+            # A network modal was cleared, but the helper it interrupted (card
+            # pick, corridor door, settle...) could not finish its original
+            # flow.  Report that honestly as network_interrupted instead of a
+            # generic settle/run failure that hides the network cause.
+            generic = err in ("settle_unconfirmed", "not_settled", "run_not_started") \
+                or err.startswith(("settle_state:", "cannot_enter_hotel", "cannot_reenter_hotel",
+                                   "tier_page_not_reached"))
+            if generic and not err.startswith(("network_", "monthly_")):
+                res["ok"] = False
+                res["status"] = "network_interrupted"
+                res["error"] = "network_interrupted"
+                res["network_error"] = "network_interrupted"
+                res["overlay_error"] = "network_interrupted"
+                res["detail"] = (
+                    f"network_interrupted: 网络异常弹窗曾恢复（{getattr(guard, 'network_recoveries', 0)} 次）"
+                    f"但未回到原旅馆流程（原状态 {err}）；已停止且未确认结算成功，"
+                    "保留当前进度交由外部 watchdog 处理")
+        return res
+    except GuardAbort as exc:
+        code = str(exc.code)
+        res = state.get("res")
+        if res is None:
+            return {"ok": False, "status": code, "error": code,
+                    "detail": f"{code}: {exc.detail}", "settled": False,
+                    "runs": [], "rewards": [], "rooms_cleared": 0}
+        res["ok"] = False
+        res["status"] = code
+        res["error"] = code
+        extra = ""
+        if state.get("run_open") and isinstance(state.get("run_rec"), dict):
+            rr = state["run_rec"]
+            prog = int(state.get("progress") or rr.get("rooms") or 0)
+            rr["rooms"] = max(int(rr.get("rooms") or 0), prog)
+            rr["settled"] = False
+            rr["interrupted"] = code
+            res["rooms_cleared"] = int(res.get("rooms_cleared") or 0) + prog
+            res["runs"].append(rr)
+            state["run_open"] = False
+            extra = (f"；保留本局进度（房间进度 {prog}，未结算，未发送退出/购买/攻击按键），"
+                     "交由外部 watchdog 处理")
+        elif code.startswith("network_"):
+            extra = "；未发送结算/退出/购买/攻击按键，保留当前游戏画面，交由外部 watchdog 处理"
+        res["detail"] = f"{code}: {exc.detail}{extra}"
+        res["overlay_error"] = code
+        if code.startswith("network_"):
+            res["network_error"] = code
+        res["partial_settled"] = bool(res.get("settled"))
+        res["settled"] = False
+        res["elapsed"] = round(time.time() - state.get("t0", time.time()), 1)
+        return res

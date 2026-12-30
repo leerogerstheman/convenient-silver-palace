@@ -105,6 +105,7 @@ def test_pure_defaults_and_migration():
     assert p["hotel_cfg"] == {"tier": 1, "tiers": [1], "difficulty": 0, "rooms": 1, "runs": 1,
                               "cap_stop": True, "support_skills": True, "team_mode": "auto", "team": None}
     assert p["schedule"] == {"enabled": False, "time": "08:00"}
+    assert p["coffee"] == {"runs": 1, "claims": 1}, p["coffee"]
     # source cfg was not mutated
     assert "daily" not in {}
 
@@ -126,7 +127,24 @@ def test_pure_defaults_and_migration():
     assert q["stamina"] == {"category": "潜质探索", "kind": "燃烧实验", "stage": "auto", "runs": 4,
                             "cost": 60, "ensure_settings": True}
     assert q["gift_pref"] == {"mode": "prefer", "preferred": "永生花束"}
-    assert q["vine"] == {"claims": 10, "role": "红蔷薇"} and q["coffee"]["claims"] == 0
+    assert q["vine"] == {"claims": 10, "role": "红蔷薇"}
+    # legacy claims-only daily coffee: the visible count is the number of
+    # sessions; 0 was "play one session without claiming".
+    assert q["coffee"] == {"runs": 1, "claims": 0}, q["coffee"]
+    legacy6 = dp.plan_from_config({"daily": {"coffee": {"claims": 6}}})
+    assert legacy6["coffee"] == {"runs": 6, "claims": 6}, legacy6["coffee"]
+    legacy3 = dp.plan_from_config({"daily": {"coffee": {"claims": 3}}})
+    assert legacy3["coffee"] == {"runs": 3, "claims": 3}, legacy3["coffee"]
+    explicit = dp.plan_from_config({"daily": {"coffee": {"runs": 2, "claims": 5}}})
+    assert explicit["coffee"] == {"runs": 2, "claims": 5}, explicit["coffee"]
+    legacy99 = dp.plan_from_config({"daily": {"coffee": {"claims": 99}}})
+    assert legacy99["coffee"] == {"runs": 10, "claims": 10}, legacy99["coffee"]
+    # expected text reflects the real number of sessions and the capped budget
+    row6 = [r for r in dp.derive(legacy6)["rows"] if r["id"] == "auto.coffee"][0]
+    assert "6 次咖啡工坊营业" in row6["expected"] and "最多成功领奖 6 次" in row6["expected"], row6
+    row25 = [r for r in dp.derive(explicit)["rows"] if r["id"] == "auto.coffee"][0]
+    assert "2 次咖啡工坊营业" in row25["expected"] and "最多成功领奖 2 次" in row25["expected"] \
+        and "领奖预算 5 次" in row25["expected"], row25
     assert q["hotel_cfg"]["tiers"] == [1, 3] and q["hotel_cfg"]["tier"] == 1
     assert q["hotel_cfg"]["rooms"] == 12 and q["hotel_cfg"]["difficulty"] == 4 and q["hotel_cfg"]["runs"] == 5
     assert q["hotel_cfg"]["cap_stop"] is False and q["hotel_cfg"]["team_mode"] == "manual"
@@ -187,7 +205,7 @@ def test_snapshot_save_roundtrip_and_hidden_fields():
     plan["stamina_plan"]["on_short"] = "skip"
     plan["stamina_plan"]["on_fail"] = "skip"
     plan["vine"] = {"claims": 0, "role": "尔阁"}
-    plan["coffee"] = {"claims": 10}
+    plan["coffee"] = {"runs": 6, "claims": 10}
     plan["hotel_cfg"].update({"tiers": [3, 2], "tier": 2, "difficulty": 4, "rooms": 5, "runs": 5,
                               "cap_stop": False, "support_skills": False, "team_mode": "auto", "team": ["evil"]})
     plan["schedule"] = {"enabled": True, "time": "23:59"}
@@ -202,7 +220,7 @@ def test_snapshot_save_roundtrip_and_hidden_fields():
     assert out["stamina"]["ensure_settings"] is True
     assert out["stamina"]["category"] == "日常筹备" and out["stamina"]["kind"] == "动机分析"
     assert out["stamina"]["runs"] == 8 and out["stamina"]["cost"] == 60 and out["stamina"]["stage"] == "auto"
-    assert out["vine"] == {"claims": 0, "role": "尔阁"} and out["coffee"] == {"claims": 10}
+    assert out["vine"] == {"claims": 0, "role": "尔阁"} and out["coffee"] == {"runs": 6, "claims": 10}
     assert out["schedule"] == {"enabled": True, "time": "23:59"}
     assert out["stamina_plan"]["reserve"] == 240 and out["stamina_plan"]["on_short"] == "skip"
     assert len(c.saved) == 1
@@ -271,6 +289,15 @@ def test_validation_matrix_and_whitelist():
         ("vine_claims", mutate(lambda p: p["vine"].update({"claims": 11})), "vine.claims", "out_of_range", None),
         ("vine_role", mutate(lambda p: p["vine"].update({"role": "路人"})), "vine.role", "invalid_value", None),
         ("coffee_claims", mutate(lambda p: p["coffee"].update({"claims": -1})), "coffee.claims", "out_of_range", None),
+        ("coffee_claims_high", mutate(lambda p: p["coffee"].update({"claims": 11})), "coffee.claims", "out_of_range", None),
+        ("coffee_claims_bool", mutate(lambda p: p["coffee"].update({"claims": True})), "coffee.claims", "wrong_type", None),
+        ("coffee_runs_low", mutate(lambda p: p["coffee"].update({"runs": -1})), "coffee.runs", "out_of_range", None),
+        ("coffee_runs_high", mutate(lambda p: p["coffee"].update({"runs": 11})), "coffee.runs", "out_of_range", None),
+        ("coffee_runs_bool", mutate(lambda p: p["coffee"].update({"runs": True})), "coffee.runs", "wrong_type", None),
+        ("coffee_runs_float", mutate(lambda p: p["coffee"].update({"runs": 1.5})), "coffee.runs", "wrong_type", None),
+        ("coffee_runs_missing", mutate(lambda p: p["coffee"].pop("runs")), "coffee.runs", "missing_field", None),
+        ("coffee_claims_missing", mutate(lambda p: p["coffee"].pop("claims")), "coffee.claims", "missing_field", None),
+        ("coffee_unknown", mutate(lambda p: p["coffee"].update({"sessions": 2})), "coffee.sessions", "unknown_field", None),
         ("hotel_tiers_empty", mutate(lambda p: p["hotel_cfg"].update({"tiers": [], "tier": 1})), "hotel_cfg.tiers", "invalid_value", None),
         ("hotel_tiers_dup", mutate(lambda p: p["hotel_cfg"].update({"tiers": [1, 1], "tier": 1})), "hotel_cfg.tiers[1]", "invalid_value", None),
         ("hotel_tiers_val", mutate(lambda p: p["hotel_cfg"].update({"tiers": [1, 4], "tier": 1})), "hotel_cfg.tiers[1]", "invalid_value", None),

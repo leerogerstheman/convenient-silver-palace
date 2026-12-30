@@ -234,14 +234,24 @@
                     <fieldset class="inline-fields" id="fsCoffee" disabled>
                       <legend class="sr-only">咖啡工坊选项</legend>
                       <div class="field field--stepper">
-                        <label class="field-label" for="numCoffeeClaims" data-i18n="领奖次数">领奖次数</label>
+                        <label class="field-label" for="numCoffeeRuns" data-i18n="营业次数">营业次数</label>
                         <div class="stepper">
-                          <button type="button" class="stepper-btn" data-stepper="numCoffeeClaims" data-step="-1" tabindex="-1" aria-label="减少咖啡领奖次数" title="减少">−</button>
-                          <input type="number" id="numCoffeeClaims" inputmode="numeric" min="0" max="10" step="1" value="1" disabled>
+                          <button type="button" class="stepper-btn" data-stepper="numCoffeeRuns" data-step="-1" tabindex="-1" aria-label="减少咖啡营业次数" title="减少">−</button>
+                          <input type="number" id="numCoffeeRuns" inputmode="numeric" min="0" max="10" step="1" value="1" disabled>
                           <span class="stepper-unit" data-i18n="次">次</span>
-                          <button type="button" class="stepper-btn" data-stepper="numCoffeeClaims" data-step="1" tabindex="-1" aria-label="增加咖啡领奖次数" title="增加">+</button>
+                          <button type="button" class="stepper-btn" data-stepper="numCoffeeRuns" data-step="1" tabindex="-1" aria-label="增加咖啡营业次数" title="增加">+</button>
                         </div>
                       </div>
+                      <div class="field field--stepper">
+                        <label class="field-label" for="numCoffeeClaims" data-i18n="领奖预算">领奖预算</label>
+                        <div class="stepper">
+                          <button type="button" class="stepper-btn" data-stepper="numCoffeeClaims" data-step="-1" tabindex="-1" aria-label="减少咖啡领奖预算" title="减少">−</button>
+                          <input type="number" id="numCoffeeClaims" inputmode="numeric" min="0" max="10" step="1" value="1" disabled>
+                          <span class="stepper-unit" data-i18n="次">次</span>
+                          <button type="button" class="stepper-btn" data-stepper="numCoffeeClaims" data-step="1" tabindex="-1" aria-label="增加咖啡领奖预算" title="增加">+</button>
+                        </div>
+                      </div>
+                      <p class="coffee-note" data-i18n="每次=一局日常营业（约 3–5 分钟，可完成 60+ 单/杯，不是单杯）。营业次数=实际要完成的营业局数；领奖预算=全部营业合计最多成功领奖次数（每局结算最多 1 次，实际上限不超过营业次数）；消耗按结算页显示。营业次数 0=不执行；预算 0=只营业不领；营业失败即停不重试。">每次=一局日常营业（约 3–5 分钟，可完成 60+ 单/杯，不是单杯）。营业次数=实际要完成的营业局数；领奖预算=全部营业合计最多成功领奖次数（每局结算最多 1 次，实际上限不超过营业次数）；消耗按结算页显示。营业次数 0=不执行；预算 0=只营业不领；营业失败即停不重试。</p>
                     </fieldset>
                   </div>
                 </fieldset>

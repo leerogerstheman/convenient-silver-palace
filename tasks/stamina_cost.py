@@ -13,11 +13,32 @@ Design:
     only when they are visually adjacent on the same line (or adjacent in a
     plain-text fallback), and reports ambiguity/missing instead of guessing.
   * ``reconcile_stamina_cost`` combines per-round OCR evidence, the planned
-    per-round cost and the measured stamina delta.  OCR readings in a legal
-    tier (30/60) stay authoritative for the amount actually charged; an
-    invalid/anomalous reading is never allowed to veto a deduction that the
-    measured stamina delta clearly confirms, while a reading that matches the
-    measured deduction can still expose a genuine under/over-charge.
+    per-round cost and the observed NET stamina drop (opening - closing).
+    Natural recovery is income during the run: closing = opening + recovery -
+    consumed, therefore consumed = opening + recovery - closing.  A trusted
+    legal-tier OCR reading stays authoritative for the amount actually charged,
+    with one explicit display-conversion rule (incidents 2026-12-29/30):
+    choosing the x60 double-reward tier makes the settlement page show several
+    "双倍" reward badges while its cost line still prints the BASE price
+    "消耗：30"; the stamina balance really drops 60 per claim.  When the
+    selected tier is 60, the same OCR snapshot cleanly reads 30, and at least
+    MIN_DOUBLE_BADGES separate reward tokens read exactly "双倍", the displayed
+    30 is converted to the actual 60 (30 x 2) and the basis is carried in the
+    evidence.  A page that already prints 60 stays 60; a normal x30 claim stays
+    30; missing/ambiguous/invalid/repaired readings and too few badges are
+    never converted, so genuine mismatches remain visible.  The measured
+    stamina net drop is still cross-checked afterwards; a drop that proves a
+    different actual charge keeps the run failed instead of being excused.
+    Otherwise a trusted legal-tier OCR reading is authoritative, and the
+    non-negative residual total - net_drop is reported as natural recovery,
+    never as a smaller deduction.  When OCR is missing, the planned total is
+    accepted while that residual is inside the documented recovery allowance;
+    a drop too small to be explained by recovery, or larger than the plan,
+    still fails.  Real charges are discrete 30/60 tiers, so a legal undercharge
+    is at least 30 points and cannot hide inside a <=15 point recovery residual.
+    An invalid/anomalous OCR value is never allowed to veto a charge that both
+    the plan and the measured net drop clearly confirm, while a value that
+    matches the measured net drop can still expose a genuine under/over-charge.
 """
 from __future__ import annotations
 
@@ -30,6 +51,11 @@ import unicodedata
 LEGAL_COST_TIERS = (30, 60)
 MAX_REGEN = 15            # max natural recovery (stamina points) tolerated over a run
 MAX_COST_DIGITS = 3       # same bound the old regex used for a cost number
+BASE_COST_TIER = 30       # single-copy / base price printed by the settlement page
+DOUBLE_BONUS_COST_TIER = 60   # x60 "2倍奖励" tier actually charged (30 x 2)
+MIN_DOUBLE_BADGES = 2     # real x60 settlements showed 3 (12-30) or 4 (12-29) badges
+DOUBLE_BADGE_TEXT = "双倍"
+DOUBLE_BASE_DISPLAY = "double_bonus_base_display"
 _COLON_CHARS = ":：﹕"     # NFKC already folds most of these to ':'
 
 
@@ -218,6 +244,11 @@ def parse_settlement_reading(text: str = "", items=None) -> dict:
         status, reading, reason = "ok", distinct[0], ""
     repaired = any(c["repaired"] for c in candidates
                    if reading is None or c["value"] == reading)
+    # Reward badges are separate OCR tokens on the settlement page.  Count
+    # only tokens that read exactly "双倍" (after NFKC/whitespace folding), so
+    # prose containing the word or a lone stray token cannot establish the
+    # double-reward display on its own.
+    double_tokens = [tok for tok in prepared if tok["text"] == DOUBLE_BADGE_TEXT]
     return {
         "status": status,
         "reading": reading,
@@ -228,7 +259,47 @@ def parse_settlement_reading(text: str = "", items=None) -> dict:
         "candidates": candidates,
         "raw_values": values,
         "used_geometry": bool(use_geometry and items),
+        "double_badges": len(double_tokens),
+        "double_badge_boxes": [list(tok["box"]) if tok["box"] is not None else None
+                               for tok in double_tokens],
     }
+
+
+def resolve_settlement_charge(parsed, selected_cost) -> dict:
+    """Map the settlement page's displayed cost to the actual per-round charge.
+
+    Observed on 2026-12-29 (4 badges) and 2026-12-30 (3 badges): choosing
+    "消耗x60获取2倍奖励" makes the settlement page show several "双倍" reward
+    badges next to the rewards, but its cost line still prints the BASE tier
+    "消耗：30".  The stamina balance really drops by 60 per claim, so the page
+    is displaying the single-copy price next to doubled rewards.
+
+    Conversion is deliberately narrow and applies only when ALL hold:
+      * ``selected_cost`` is 60 (claim_reward already clicked the option whose
+        OCR text contained "60" and "2倍/双倍/两倍");
+      * the same settlement snapshot has a clean, unrepaired, unambiguous
+        legal-tier reading of exactly 30 (the base price);
+      * at least ``MIN_DOUBLE_BADGES`` separate OCR tokens read exactly "双倍".
+    Then effective = 30 x 2 = 60.  A page that already prints 60 stays 60 (it
+    is never doubled again); an x30 claim stays 30.  Missing/ambiguous/
+    invalid/repaired readings and too few badges keep the raw reading, so
+    reconciliation still reports the mismatch instead of hiding it.
+    """
+    parsed = parsed if isinstance(parsed, dict) else {}
+    reading = parsed.get("reading")
+    reading = int(reading) if _is_int(reading) else None
+    selected_cost = int(selected_cost) if _is_int(selected_cost) else selected_cost
+    badges = parsed.get("double_badges")
+    badges = int(badges) if _is_int(badges) else 0
+    clean = (parsed.get("status") == "ok" and bool(parsed.get("valid_tier"))
+             and not bool(parsed.get("repaired")) and reading in LEGAL_COST_TIERS)
+    converted = bool(clean and selected_cost == DOUBLE_BONUS_COST_TIER
+                     and reading == BASE_COST_TIER and badges >= MIN_DOUBLE_BADGES)
+    return {"displayed": reading,
+            "effective": DOUBLE_BONUS_COST_TIER if converted else reading,
+            "converted": converted,
+            "basis": DOUBLE_BASE_DISPLAY if converted else "",
+            "double_badges": badges}
 
 
 # --------------------------------------------------------------------- evidence
@@ -361,16 +432,21 @@ def reconcile_stamina_cost(exp_cost, claimed_costs, delta, evidence=None,
     base = {"ok": False, "exp_cost": exp_cost, "delta": delta, "mode": "",
             "total": None, "trusted_total": None, "regen": None,
             "raw_values": [], "ocr_readings": [], "missing_count": 0,
-            "detail": "", "repaired": False}
+            "detail": "", "repaired": False,
+            "converted": False, "converted_count": 0, "converted_displays": []}
     if not costs:
-        # No OCR evidence at all: keep the historical delta-only semantics.
+        # No per-round OCR/claim evidence: apply the same net-value rule to the plan.
         if delta is None:
             base.update(ok=True, mode="none_unverified", detail="")
-        elif delta == exp_cost:
-            base.update(ok=True, mode="delta_only", total=exp_cost, regen=0, detail="")
         else:
-            base.update(ok=False, mode="delta_only_bad", total=exp_cost,
-                        detail=f"精力消耗 {delta}，预期 {exp_cost}")
+            regen = exp_cost - delta
+            if 0 <= regen <= max_regen:
+                base.update(ok=True, mode="delta_only", total=exp_cost, regen=regen,
+                            detail="")
+            else:
+                base.update(ok=False, mode="delta_only_bad", total=exp_cost, regen=regen,
+                            detail=(f"实测精力净减少 {delta}，按自然恢复容差 0–{max_regen} "
+                                    f"无法确认预期消耗 {exp_cost}"))
         return base
 
     recs = []
@@ -382,21 +458,42 @@ def reconcile_stamina_cost(exp_cost, claimed_costs, delta, evidence=None,
             reading = int(reading) if _is_int(reading) else None
             expected = ev.get("expected")
             expected = int(expected) if _is_int(expected) and expected > 0 else None
-            trusted = bool(ev.get("trusted")) and reading is not None and reading in LEGAL_COST_TIERS
-            recs.append({"trusted": trusted, "value": reading if trusted else None,
+            badges = ev.get("double_badges")
+            badges = int(badges) if _is_int(badges) else 0
+            # x60 double-reward tier: the settlement page may display the base
+            # price 30 while 60 is really charged.  Accept only evidence that
+            # carries the complete, internally consistent conversion shape
+            # produced by Trainer._record_settlement; anything else falls back
+            # to the ordinary raw-reading rules (conservative mismatch).
+            converted = bool(
+                ev.get("trusted") is True and ev.get("converted") is True
+                and str(ev.get("conversion") or "") == DOUBLE_BASE_DISPLAY
+                and reading == BASE_COST_TIER and expected == DOUBLE_BONUS_COST_TIER
+                and ev.get("effective") == DOUBLE_BONUS_COST_TIER
+                and badges >= MIN_DOUBLE_BADGES)
+            if converted:
+                trusted = True
+                effective = DOUBLE_BONUS_COST_TIER
+            else:
+                trusted = bool(ev.get("trusted")) and reading is not None and reading in LEGAL_COST_TIERS
+                effective = reading
+            recs.append({"trusted": trusted, "value": effective if trusted else None,
                          "raw": None if trusted else reading,
                          "reading": reading,
-                         "expected": expected if expected is not None else (reading if trusted else None),
+                         "expected": expected if expected is not None else (effective if trusted else None),
                          "missing": (not trusted) and reading is None,
-                         "repaired": bool(ev.get("repaired"))})
+                         "repaired": bool(ev.get("repaired")),
+                         "converted": converted})
     else:
         for c in costs:
             if c in LEGAL_COST_TIERS:
                 recs.append({"trusted": True, "value": c, "raw": None, "reading": c,
-                             "expected": c, "missing": False, "repaired": False})
+                             "expected": c, "missing": False, "repaired": False,
+                             "converted": False})
             else:
                 recs.append({"trusted": False, "value": None, "raw": c, "reading": c,
-                             "expected": None, "missing": False, "repaired": False})
+                             "expected": None, "missing": False, "repaired": False,
+                             "converted": False})
 
     trusted = [r for r in recs if r["trusted"]]
     suspects = [r for r in recs if not r["trusted"]]
@@ -405,9 +502,13 @@ def reconcile_stamina_cost(exp_cost, claimed_costs, delta, evidence=None,
     raw_values = [r["raw"] for r in suspects if r["raw"] is not None]
     missing_count = sum(1 for r in suspects if r["missing"])
     repaired = any(r["repaired"] for r in trusted)
+    converted_trusted = [r for r in trusted if r["converted"]]
     base.update(trusted_total=trusted_sum, repaired=repaired,
                 raw_values=raw_values, missing_count=missing_count,
-                ocr_readings=[r["value"] for r in trusted])
+                ocr_readings=[r["value"] for r in trusted],
+                converted=bool(converted_trusted),
+                converted_count=len(converted_trusted),
+                converted_displays=[r["reading"] for r in converted_trusted])
 
     if not suspects:
         total = trusted_sum
@@ -441,11 +542,22 @@ def reconcile_stamina_cost(exp_cost, claimed_costs, delta, evidence=None,
             base.update(ok=True, mode="ocr", regen=regen, detail="")
             return base
         if delta > total:
-            detail = (f"实测精力扣除 {delta}，超过结算页确认的 {total}（多扣 {delta - total}）")
+            if converted_trusted:
+                shown = _fmt_values(r["reading"] for r in converted_trusted)
+                detail = (f"实测精力净减少 {delta}，超过按双倍档换算的应扣 {total}"
+                          f"（至少多扣 {delta - total}；结算页基础显示 {shown}，按 30×2=60/轮 折算）")
+            else:
+                detail = (f"实测精力净减少 {delta}，超过结算页确认的 {total}（至少多扣 {delta - total}）")
             mode = "delta_over"
         else:
-            detail = (f"实测精力仅扣除 {delta}，比结算页确认的 {total} 少 {total - delta}"
-                      f"（超过自然恢复容差 {max_regen}）")
+            if converted_trusted:
+                shown = _fmt_values(r["reading"] for r in converted_trusted)
+                detail = (f"按双倍档换算应扣 {total}（结算页基础显示 {shown}，按 30×2=60/轮 折算），"
+                          f"实测精力仅净减少 {delta}，少 {total - delta}"
+                          f"（超过自然恢复容差 {max_regen}）")
+            else:
+                detail = (f"实测精力仅净减少 {delta}，比结算页确认的 {total} 少 {total - delta}"
+                          f"（超过自然恢复容差 {max_regen}）")
             mode = "delta_under"
         base.update(ok=False, mode=mode, regen=regen, detail=detail)
         return base
@@ -494,24 +606,35 @@ def reconcile_stamina_cost(exp_cost, claimed_costs, delta, evidence=None,
         raw_conflict = 0 <= raw_regen <= max_regen
     if raw_conflict:
         detail = (f"结算页OCR读数 {_fmt_values(raw_values)} 异常（合法档位仅 30/60），"
-                  f"但与实测精力扣除 {delta}（允许自然恢复 0–{max_regen}）不矛盾，"
+                  f"但与实测精力净减少 {delta}（允许自然恢复 0–{max_regen}）不矛盾，"
                   f"无法确认计划消耗 {exp_cost}")
         base.update(ok=False, mode="ocr_invalid_plausible", regen=raw_regen, detail=detail)
         return base
-    if has_invalid and plan_ok:
-        base.update(ok=True, mode="delta_bad_ocr", regen=plan_regen, total=exp_cost, detail="")
-        return base
-    if not has_invalid and delta == exp_cost:
-        # No settlement reading at all: only an exact measured drop confirms the
-        # planned cost.  A smaller drop could be natural recovery OR a real
-        # under-charge, and without OCR there is nothing to tell them apart.
-        base.update(ok=True, mode="delta_missing_ocr", regen=0, total=exp_cost, detail="")
+    if plan_ok:
+        # delta is the NET drop. Natural recovery during consumption makes the
+        # close higher, so the gross charge can exceed opening-closing:
+        #   consumed = opening + recovery - closing = delta + recovery.
+        # With no trustworthy OCR, the plan's legal-tier total is confirmed only
+        # while the implied recovery (exp_cost - delta) is a real, bounded
+        # non-negative inflow.  The total stays the gross charge; only ``regen``
+        # explains the difference from the net drop.  A legal undercharge is
+        # >=30 points (> max_regen), so it cannot be mistaken for recovery here.
+        if has_invalid:
+            base.update(ok=True, mode="delta_bad_ocr", regen=plan_regen,
+                        total=exp_cost, detail="")
+        else:
+            base.update(ok=True, mode="delta_missing_ocr", regen=plan_regen,
+                        total=exp_cost, detail="")
         return base
     if has_invalid:
         detail = (f"结算页OCR读数 {_fmt_values(raw_values)} 异常（合法档位仅 30/60）；"
-                  f"实测精力扣除 {delta}，与预期 {exp_cost} 不符（自然恢复容差 0–{max_regen}）")
+                  f"实测精力净减少 {delta}，与预期 {exp_cost} 不符（自然恢复容差 0–{max_regen}）")
+    elif delta > exp_cost:
+        detail = (f"结算页未读到消耗；实测精力净减少 {delta}，已超过预期消耗 {exp_cost}"
+                  f"（至少多扣 {delta - exp_cost}）")
     else:
-        detail = (f"结算页未读到消耗；实测精力扣除 {delta} 与预期 {exp_cost} 不符，"
-                  f"无结算读数时无法区分自然恢复与少扣，需实测恰好扣 {exp_cost}")
+        detail = (f"结算页未读到消耗；实测精力仅净减少 {delta}，即使全部按自然恢复计算"
+                  f"（容差 0–{max_regen}）也不足以确认预期消耗 {exp_cost}"
+                  f"（相差 {exp_cost - delta}）")
     base.update(ok=False, mode="delta_mismatch", regen=plan_regen, detail=detail)
     return base

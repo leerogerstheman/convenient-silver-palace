@@ -9,9 +9,11 @@ from __future__ import annotations
 import numpy as np
 
 from .game import Game
+from .monthly_card import (looks_like_monthly_card_text,
+                           looks_like_monthly_reward_text)
 
 SCREENS = ("menu", "menu_page2", "agenda", "roaming", "world", "loading",
-           "map", "estate", "info", "unknown")
+           "map", "estate", "info", "monthly_card", "monthly_reward", "unknown")
 
 GRID_WORDS = ("城中大事", "待办事项", "阶段计划", "银河商港", "能力映现", "线索板")
 
@@ -104,4 +106,10 @@ def detect(g: Game, frame: np.ndarray | None = None, ocr_fallback: bool = True,
         return "estate"
     if "声望与危情" in txt or "reputation and peril" in low or "reputation & peril" in low:
         return "info"
+    # Monthly-card daily-first-login overlay is a two-stage page pair, not the
+    # title/world/unknown.  OCR fallback only; template-only polling stays cheap.
+    if looks_like_monthly_card_text(txt):
+        return "monthly_card"
+    if looks_like_monthly_reward_text(txt):
+        return "monthly_reward"
     return "unknown"

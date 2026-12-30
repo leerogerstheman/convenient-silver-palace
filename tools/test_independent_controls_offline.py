@@ -7,7 +7,8 @@ Covers, without any real game input, network or user config:
     while daily Reward claiming still keeps working);
   * DailyRunner -> run_vine / run_coffee call parameters, status and counts;
   * CoffeeRunner multi-session loop (shared claim budget, stop, failure, zero);
-  * legacy daily plans (no explicit runs) keep the old backend call shape.
+  * legacy daily plans (no explicit runs) migrate their visible count to real
+    business sessions, while the independent page keeps its own semantics.
 
 Run: python -X utf8 tools/test_independent_controls_offline.py
 """
@@ -118,7 +119,7 @@ def test_native_controls_persistence_and_bounds():
         daily0 = w._collect_daily_plan()
         assert "reward.roaming" in runner_mod.enabled_items(daily0), daily0
         assert daily0["vine"] == {"claims": 1, "role": "红蔷薇"}, daily0["vine"]
-        assert daily0["coffee"] == {"claims": 1}, daily0["coffee"]
+        assert daily0["coffee"] == {"runs": 1, "claims": 1}, daily0["coffee"]
 
         # Real widget edits persist to an independent section only.
         v_runs.setValue(3)
@@ -131,7 +132,7 @@ def test_native_controls_persistence_and_bounds():
             "coffee": {"runs": 4, "claims": 1},
         }, saved["independent"]
         assert "runs" not in (saved["daily"].get("vine") or {}), saved["daily"].get("vine")
-        assert "runs" not in (saved["daily"].get("coffee") or {}), saved["daily"].get("coffee")
+        assert saved["daily"].get("coffee") == daily0["coffee"], saved["daily"].get("coffee")
         daily1 = w._collect_daily_plan()
         assert daily1["vine"] == daily0["vine"] and daily1["coffee"] == daily0["coffee"]
 
@@ -280,7 +281,7 @@ def test_independent_dispatch_to_runner_plan():
             assert len(_RecordingRunner.calls) == n + 1
             daily = _RecordingRunner.calls[-1].plan
             assert "reward.roaming" in runner_mod.enabled_items(daily)
-            assert "runs" not in daily["vine"] and "runs" not in daily["coffee"], daily
+            assert "runs" not in daily["vine"] and daily["coffee"] == {"runs": 1, "claims": 1}, daily
     finally:
         w.close()
     print("PASS independent UI -> runner plan, zero no-op, roaming denial, daily intact")
@@ -578,21 +579,27 @@ def test_runner_coffee_parameters_counts_and_status():
     assert results[0]["status"] == "planned" and not calls
     assert "计划 2 次营业" in results[0]["actual"], results[0]["actual"]
 
-    # --- legacy daily plan (no runs key): old call shape and report preserved
+    # --- legacy daily plan (no runs key): claims=N was the visible daily count
+    # and migrates to N real sessions sharing N claims; the backend is called
+    # with an explicit runs count instead of silently defaulting to one.
     calls.clear()
     plan = _base_plan()
     plan["auto_sub"]["coffee"] = True
     plan["coffee"] = {"claims": 1}
-    legacy_res = {"stop": "done", "served": 61, "claimed": 1, "cost": 6,
-                  "preview": 6000, "world": True}
+    legacy_res = {"stop": "done", "won": True, "served": 61, "claimed": 1, "cost": 6,
+                  "preview": 6000, "world": True, "requested_runs": 1,
+                  "completed_runs": 1,
+                  "runs": [{"run": 1, "won": True, "served": 61, "claimed": 1,
+                            "cost": 6, "preview": 6000}]}
     with mock.patch.object(coffee_mod, "run_coffee",
-                           lambda live, **kw: (calls.append(kw) or dict(legacy_res))):
+                           lambda live, **kw: (calls.append(kw) or copy.deepcopy(legacy_res))):
         report, results, _ctx = _run_runner(plan)
     assert report["ok"] is True, report
-    assert "runs" not in calls[0] and calls[0]["claims"] == 1, calls[0]
-    assert results[0]["expected"] == "完成 1 局咖啡工坊并领奖 1 次"
-    assert "出杯 61" in results[0]["actual"], results[0]["actual"]
-    print("PASS runner -> Coffee House args, 0/upper/shortage/failure/stop/dry, legacy")
+    assert calls[0]["runs"] == 1 and calls[0]["claims"] == 1, calls[0]
+    assert results[0]["expected"] == ("完成 1 次咖啡工坊营业（每次为一局营业，可完成多单/杯）；"
+                                      "最多成功领奖 1 次（领奖预算 1 次）"), results[0]["expected"]
+    assert "完成 1/1 次营业" in results[0]["actual"] and "出杯 61" in results[0]["actual"], results[0]["actual"]
+    print("PASS runner -> Coffee House args, 0/upper/shortage/failure/stop/dry, legacy migration")
 
 
 # --------------------------------------------------- CoffeeRunner multi-session

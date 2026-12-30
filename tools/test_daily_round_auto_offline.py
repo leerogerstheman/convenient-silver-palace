@@ -525,18 +525,39 @@ def _has_cjk(text):
 
 
 def test_native_gui_auto60_visible_persisted_and_i18n():
-    from PySide6.QtWidgets import QApplication
+    from PySide6.QtWidgets import QApplication, QLabel
     app = QApplication.instance() or QApplication([])
     with tempfile.TemporaryDirectory(prefix="csp_auto60_ui_") as td:
         old_path, old_lang = config.PATH, i18n.current()
         try:
             config.PATH = os.path.join(td, "config.json")
             i18n.set_language("zh")
-            from gui.qt_app import MainWindow
+            from gui.qt_app import FlowLayout, MainWindow
             w = MainWindow()
             _stop_timers(w)
             try:
                 assert w.ck_auto.isChecked() and w.tr_runs.isEnabled()
+                # The real widget tree shows 次数 (mode) directly before 轮数 (runs):
+                # 分类 → 副本 → 阶数 → 次数 → 轮数 → 领奖, all label/field pairs whole.
+                row = next(fl for fl in w.findChildren(FlowLayout)
+                           if any(item.widget() is w.ck_stamina for item in fl._items))
+                items = [item.widget() for item in row._items]
+                assert len(items) == 13, len(items)
+                assert items[0] is w.ck_stamina and items[0].text() == "刷取体力"
+                pairs = [("分类", w.tr_category), ("副本", w.tr_kind), ("阶数", w.tr_stage),
+                         ("次数", w.tr_mode), ("轮数", w.tr_runs), ("领奖", w.tr_reward)]
+                for i, (label_text, control) in enumerate(pairs):
+                    label, actual = items[1 + 2 * i], items[2 + 2 * i]
+                    assert isinstance(label, QLabel) and label.text() == label_text, (label_text, label)
+                    assert actual is control, label_text
+                mode_at, runs_at = items.index(w.tr_mode), items.index(w.tr_runs)
+                assert runs_at == mode_at + 2, (mode_at, runs_at)
+                assert items[mode_at + 1].text() == "轮数"
+                assert items[runs_at - 1] is items[mode_at + 1]
+                others = [w.ck_stamina, w.tr_category, w.tr_kind, w.tr_stage, w.tr_runs, w.tr_reward]
+                assert [items.index(x) for x in others] == sorted(items.index(x) for x in others)
+                assert w.tr_mode.currentData() == "fixed" and w.tr_runs.value() == 1
+                assert "固定次数为执行轮数" in w.tr_runs.toolTip()
                 assert w.tr_mode.findData("fixed") >= 0 and w.tr_mode.findData("auto") >= 0
                 idx = w.tr_mode.findData("auto60")
                 assert idx >= 0, [w.tr_mode.itemData(i) for i in range(w.tr_mode.count())]

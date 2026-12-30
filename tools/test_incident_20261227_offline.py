@@ -346,22 +346,33 @@ def test_assist_report_and_overview_safety():
         "协助报告 | 仲夏夜宴会厅 2000 | 滨河公园 2000 | 光见教堂 2000 | 关闭 | 一键协助")
     assert st["assist"] and st["report"] and not st["overview"] and not st["in_progress"], st
     assert st["rows"] == ["滨河公园", "仲夏夜宴会厅", "光见教堂"], st
+    assert st["dispatch_label"] and st["close_label"] and st["dispatch_ready"], st
+    assert not st["abort_warning"] and not st["recall_or_abort"], st
     estate_hint = ["城市地产", "当前可领取", "协助完成，可领取奖励"]
     estate_done = ["城市地产", "04:59后可领取收益"]
-    report = ["协助报告", "滨河公园 2000", "一键协助", "关闭"]
+    estate_started = ["城市地产", "当前可领取", "协助开始"]
+    report = ["协助报告", "光见教堂 2000", "仲夏夜宴会厅 2000", "滨河公园 2000",
+              "关闭", "一键协助"]
 
-    states = {"start": estate_hint, "x": report, "b": estate_done}
-    out, presses, clicks, _ = _run_assist(states, {"x": states["x"], "b": states["b"]})
-    assert out["opened"] and out["report"] and out["report_settled"], out
-    assert presses == ["x", "b"], presses
-    assert "a" not in presses and clicks == [], (presses, clicks)
+    # 2026-12-29: the report is stage one; one Y on 一键协助 starts the dispatch
+    # and must be confirmed by BOTH the 协助开始 toast and return to 城市地产.
+    states = {"start": estate_hint, "x": report, "y": estate_started}
+    out, presses, clicks, _ = _run_assist(states, {"x": states["x"], "y": states["y"]})
+    assert out["opened"] and out["report"] and out["dispatched"] and out["dispatch_confirmed"], out
+    assert out["report_settled"] and out["in_progress"], out
+    assert presses == ["x", "y"], presses
+    assert "a" not in presses and "b" not in presses and clicks == [], (presses, clicks)
 
-    states = {"start": estate_hint, "x": report, "b": estate_hint}
-    out2, presses2, clicks2, _ = _run_assist(states, {"x": states["x"], "b": states["b"]})
+    # Clicked but no observable success -> never count as claimed/settled.
+    states = {"start": estate_hint, "x": report, "y": estate_hint}
+    out2, presses2, clicks2, _ = _run_assist(states, {"x": states["x"], "y": states["y"]})
     assert out2["opened"] and out2["report"] and not out2["report_settled"], out2
-    assert out2["claimed"] == 0 and "未确认领取" in out2["detail"], out2
-    assert "a" not in presses2 and clicks2 == [], (presses2, clicks2)
+    assert not out2["dispatched"] and not out2["dispatch_confirmed"], out2
+    assert out2["claimed"] == 0 and "未确认" in out2["detail"], out2
+    assert presses2 == ["x", "y"] and clicks2 == [], (presses2, clicks2)
 
+    # Existing countdown protection is unchanged: A probe -> warning -> B cancel,
+    # then B leaves the still-running overview; no Y/dispatch/recall is issued.
     overview = ["协助总览", "滨河公园 10:12:52", "仲夏夜宴会厅 10:12:48", "A召回", "B返回"]
     warning = ["提示", "召回协助角色将中止协助，无法获得奖励，是否召回？", "B取消", "A确认"]
     out_state = {"lines": estate_hint}
@@ -380,15 +391,19 @@ def test_assist_report_and_overview_safety():
             mock.patch("tasks.rewards.time.sleep", lambda *_a, **_k: None):
         out3 = rewards._claim_assist_helpers(a, lambda *_a: None)
     assert out3["opened"] and out3["in_progress"] and not out3["report_settled"], out3
+    assert not out3["dispatched"] and not out3["dispatch_confirmed"], out3
     assert out3["claimed"] == 0 and "未放弃奖励" in out3["detail"], out3
     assert pad.presses == ["x", "a", "b", "b"], pad.presses
 
+    # Completed overview: A claims -> report appears -> now Y redispatches and
+    # is confirmed.  Still never clicks recall/A on the report itself.
     done_overview = ["协助总览", "滨河公园 已完成", "仲夏夜宴会厅 已完成", "A领取"]
-    states = {"start": estate_hint, "x": done_overview, "a": report, "b": estate_done}
-    out4, presses4, clicks4, _ = _run_assist(states, {"x": states["x"], "a": states["a"], "b": states["b"]})
-    assert out4["report_settled"] and presses4.count("a") == 1, (out4, presses4)
-    assert clicks4 == []
-    print("PASS completed 协助报告 handling (no A/一键协助, verified by hint), warning path intact")
+    states = {"start": estate_hint, "x": done_overview, "a": report, "y": estate_started}
+    out4, presses4, clicks4, _ = _run_assist(
+        states, {"x": states["x"], "a": states["a"], "y": states["y"]})
+    assert out4["dispatched"] and out4["dispatch_confirmed"] and out4["report_settled"], out4
+    assert presses4 == ["x", "a", "y"] and clicks4 == [], (presses4, clicks4)
+    print("PASS two-stage 协助报告 (Y 一键协助 confirmed by 协助开始 + estate return), warning/countdown path intact")
 
 
 def main():

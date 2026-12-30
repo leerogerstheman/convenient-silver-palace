@@ -152,8 +152,11 @@ def test_runner_status_and_dispatch():
         stack.enter_context(mock.patch.object(
             tasks.coffee, "run_coffee",
             lambda *a, **k: (seen.update({"coffee": k}) or
-                             {"stop": "done", "served": 61, "claimed": 1, "cost": [6],
-                              "preview": [100], "world": True})))
+                             {"stop": "done", "won": True, "served": 61, "claimed": 1,
+                              "cost": 6, "preview": 100, "world": True,
+                              "requested_runs": k.get("runs", 1), "completed_runs": 1,
+                              "runs": [{"run": 1, "won": True, "served": 61,
+                                        "claimed": 1, "cost": 6, "preview": 100}]})))
         stack.enter_context(mock.patch.object(
             tasks.gift, "give_gift_once",
             lambda *a, **k: (seen.update({"gift": k}) or
@@ -211,7 +214,7 @@ def test_runner_mismatch_detection():
         r.run()
     res = [e for e in events if e.get("type") == "result"][0]
     assert res["status"] == "mismatch", res
-    assert "精力消耗 10" in res["detail"], res
+    assert "实测精力仅净减少 10" in res["detail"] and "不足以确认预期消耗 60" in res["detail"], res
     assert "-60" in res["expected"], res["expected"]
     # gift no task → skip, not failure
     events2 = []

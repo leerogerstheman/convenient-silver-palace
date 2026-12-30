@@ -462,7 +462,8 @@ class LayoutRegression(unittest.TestCase):
                     if name == "daily":
                         # Dense plan rows wrap whole controls; narrower window => more lines / taller page.
                         flows = rootw.findChildren(FlowLayout)
-                        self.assertEqual(len(flows), 5)
+                        # 5 dense rows + the Coffee House row (sessions + claim budget).
+                        self.assertEqual(len(flows), 6)
                         counts[(width, theme)] = sum(_flow_lines(fl) for fl in flows)
                     self.save_shot(w, "%s_zh_%dx%d_%s" % (theme, width, height, name))
             # Restore dark/cleanup for next window happens in tearDown.

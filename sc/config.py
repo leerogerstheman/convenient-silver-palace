@@ -36,7 +36,10 @@ DAILY_DEFAULTS = {
         "reserve": 0, "on_short": "stop", "on_fail": "stop",
     },
     "vine": {"claims": 1},
-    "coffee": {"claims": 1},
+    # 咖啡工坊：runs=实际要完成的日常营业局数（0..10，1 次=一局日常营业）；
+    # claims=全部营业合计的成功领奖预算（每局结算最多领 1 次，实际预算=min(claims,runs)）。
+    # 旧配置只有 claims（无 runs），由 _migrate_coffee 按旧界面的可见次数语义迁移。
+    "coffee": {"runs": 1, "claims": 1},
     # 希尔伯特旅馆：tiers 1/2/3 = 摩登时代 / 窃语与秘辛 / 辉煌岁月（可多选/全选）；
     # difficulty 0 = 自动最高已解锁，1..4 = 难度 I..IV；rooms 单层级房间数（1..12）。
     # 多层级固定满 12 间、按周功绩排序，cap_stop=True 时周积分到 3000 即停。
@@ -125,6 +128,47 @@ def _migrate_stamina(cfg: dict, raw_daily) -> None:
     daily["stamina"] = sp.legacy_mirror(plan, ensure_settings=ensure)
 
 
+def migrate_coffee_cfg(raw) -> dict:
+    """Return canonical daily Coffee House settings from a stored daily.coffee block.
+
+    Canonical shape: ``{"runs": 0..10, "claims": 0..10}``.  A legacy block has
+    only ``claims`` (possibly missing/None/out of range).  The old daily page
+    exposed that single count as the Coffee House count; users who set it to N
+    expected N sessions, so it migrates to ``runs=N, claims=N``.  ``claims=0``
+    was documented as "play one session without claiming" and becomes
+    ``runs=1, claims=0``.  Explicit ``runs`` is always honoured, even when it
+    differs from ``claims`` (for example runs=2, claims=5 -> at most 2 claims).
+    The real execution clamps identically in ``tasks.runner.normalize_coffee_cfg``.
+    """
+    raw = raw if isinstance(raw, dict) else {}
+
+    def _bounded(value, default):
+        try:
+            n = int(value)
+        except (TypeError, ValueError):
+            n = int(default)
+        return max(0, min(10, n))
+
+    raw_claims = raw.get("claims", 1)
+    if raw_claims is None:
+        raw_claims = 0
+    claims = _bounded(raw_claims, 1)
+    if raw.get("runs") is not None:
+        runs = _bounded(raw.get("runs"), 1)
+    else:
+        runs = max(1, claims)
+    return {"runs": runs, "claims": claims}
+
+
+def _migrate_coffee(cfg: dict, raw_daily) -> None:
+    """Normalize daily.coffee; the raw file decides legacy vs explicit runs."""
+    daily = cfg.get("daily")
+    if not isinstance(daily, dict):
+        return
+    raw = raw_daily if isinstance(raw_daily, dict) else {}
+    daily["coffee"] = migrate_coffee_cfg(raw.get("coffee"))
+
+
 def load() -> dict:
     cfg = json.loads(json.dumps(DEFAULTS))
     raw_daily = None
@@ -138,6 +182,7 @@ def load() -> dict:
         except Exception:
             pass
     _migrate_stamina(cfg, raw_daily)
+    _migrate_coffee(cfg, raw_daily)
     return cfg
 
 

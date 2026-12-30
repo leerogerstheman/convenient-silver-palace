@@ -43,9 +43,11 @@
     "红藤秘弈": "Scarlet Gambit",
     "角色": "Character",
     "领奖次数": "Claims",
+    "营业次数": "Business sessions",
+    "领奖预算": "Claim budget",
     "自动打一局（约 10–15 分钟）；每次领奖消耗结算道具数 × 5 空闲行程，0 = 只玩不领。": "Plays one run (~10–15 min); each claim costs the number of settlement items × 5 idle trips. 0 = play only.",
     "咖啡工坊": "Coffee House",
-    "自动完成一局日常营业（约 3–5 分钟，可出 60+ 单）；领奖消耗按结算页显示，0 = 只玩不领。": "Completes one daily business run (~3–5 min, 60+ orders); claim cost is shown on the settlement page. 0 = play only.",
+    "每次=一局日常营业（约 3–5 分钟，可完成 60+ 单/杯，不是单杯）。营业次数=实际要完成的营业局数；领奖预算=全部营业合计最多成功领奖次数（每局结算最多 1 次，实际上限不超过营业次数）；消耗按结算页显示。营业次数 0=不执行；预算 0=只营业不领；营业失败即停不重试。": "One session = one full daily-business run (about 3–5 minutes, 60+ orders/cups, not one cup). Business sessions is how many sessions are actually run; the claim budget is the maximum successful claims across all sessions (at most once per settlement, capped by the number of sessions); cost follows the settlement page. 0 sessions = do not run; budget 0 = run without claiming; a failed session stops without retry.",
     "送礼": "Send gift",
     "今日待办有送礼任务时送 1 次": "One gift when today's to-do list has a gift task",
     "礼物策略": "Gift strategy",
@@ -578,6 +580,7 @@
     setValue('inpGiftPref', p.gift_pref.preferred);
     setValue('selVineRole', p.vine.role);
     setValue('numVineClaims', p.vine.claims);
+    setValue('numCoffeeRuns', p.coffee.runs);
     setValue('numCoffeeClaims', p.coffee.claims);
     setValue('selOnShort', p.stamina_plan.on_short);
     setValue('selOnFail', p.stamina_plan.on_fail);
@@ -1424,6 +1427,7 @@
     switch (id) {
       case 'numReserve': return p.stamina_plan.reserve;
       case 'numVineClaims': return p.vine.claims;
+      case 'numCoffeeRuns': return p.coffee.runs;
       case 'numCoffeeClaims': return p.coffee.claims;
       case 'numHotelRooms': return p.hotel_cfg.rooms;
       case 'numHotelRuns': return p.hotel_cfg.runs;
@@ -1439,6 +1443,9 @@
         break;
       case 'numVineClaims':
         if (p.vine.claims !== value) { p.vine.claims = value; changed = true; }
+        break;
+      case 'numCoffeeRuns':
+        if (p.coffee.runs !== value) { p.coffee.runs = value; changed = true; }
         break;
       case 'numCoffeeClaims':
         if (p.coffee.claims !== value) { p.coffee.claims = value; changed = true; }
@@ -1473,7 +1480,7 @@
   function handleNumberChange(ev) {
     const input = ev.target;
     if (!input || !input.id) return;
-    if (['numReserve', 'numVineClaims', 'numCoffeeClaims', 'numHotelRooms', 'numHotelRuns'].indexOf(input.id) < 0) return;
+    if (['numReserve', 'numVineClaims', 'numCoffeeRuns', 'numCoffeeClaims', 'numHotelRooms', 'numHotelRuns'].indexOf(input.id) < 0) return;
     if (isLocked()) { syncStaticControlsFromPlan(); return; }
     const min = Number(input.min); const max = Number(input.max);
     if (input.value === '') { input.value = String(currentNumericValue(input.id)); return; }
@@ -1817,7 +1824,7 @@
       if (isLocked()) { syncStaticControlsFromPlan(); return; }
       state.plan.hotel_cfg.difficulty = parseInt(diff.value, 10) || 0; requestSave();
     });
-    ['numReserve', 'numVineClaims', 'numCoffeeClaims', 'numHotelRooms', 'numHotelRuns'].forEach(function (id) {
+    ['numReserve', 'numVineClaims', 'numCoffeeRuns', 'numCoffeeClaims', 'numHotelRooms', 'numHotelRuns'].forEach(function (id) {
       const n = $(id); if (n) n.addEventListener('change', handleNumberChange);
     });
     const clock = $('inpSchedTime'); if (clock) clock.addEventListener('change', commitScheduleTime);

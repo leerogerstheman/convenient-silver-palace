@@ -54,7 +54,7 @@ CAPTIONS_ZH = {
     "auto.vine": "大厅切换为 红蔷薇 并完成 1 局红藤秘弈并领奖 1 次",
     "auto.coffee": "完成 1 局咖啡工坊并领奖 1 次",
     "gift": "送出 1 份礼物；角色今日可接受次数应减少",
-    "reward.estate": "领取地产定时收益（「当前可领取」应消失）；协助完成后才领取（倒计时中不召回、不放弃奖励）",
+    "reward.estate": "领取地产定时收益（「当前可领取」应消失）；协助报告页按「一键协助」并确认出现「协助开始」返回地产（协助总览倒计时中不召回、不放弃奖励）",
     "reward.roaming": "F2 城中漫游：领取已完成任务与活跃档位礼包",
     "hotel": "摩登时代·自动难度·每次 1 间 ×1 次；结算后每周积分应增加（周上限 3000）",
 }
@@ -169,7 +169,7 @@ def make_state(*, language="zh", selected=True, routes=None, captions=None, job=
                 r["enabled"] = False
                 r["reason"] = "busy_self" if job_phase in ("running", "stopping") else "busy_other"
                 r["reason_text"] = tr("任务运行中，暂不能修改路线选择。") if r["reason"] == "busy_self" else tr("其他任务正在运行，独立任务暂时不可用。")
-    return {"ok": True, "seq": seq, "version": "v1.3.0", "language": "en" if language == "en" else "zh",
+    return {"ok": True, "seq": seq, "version": "v1.4.0", "language": "en" if language == "en" else "zh",
             "labels": labels, "phase": phase, "job": job, "routes": routes, "actions": actions,
             "context": ctx, "gate_notice": gate_notice}
 
@@ -1073,7 +1073,7 @@ def test_offline_preview_without_transport():
 
 def test_boot_snapshot_error_and_hanging_snapshot():
     # Soft error response at boot (describe() failure): offline shell + error toast, no crash.
-    bad = {"ok": False, "seq": 0, "version": "v1.3.0", "language": "zh", "labels": ZH, "error": {"code": "context_unavailable", "message": "暂时无法读取运行环境状态。"}}
+    bad = {"ok": False, "seq": 0, "version": "v1.4.0", "language": "zh", "labels": ZH, "error": {"code": "context_unavailable", "message": "暂时无法读取运行环境状态。"}}
     page, ctx, errors, warnings, net = H.new_page(bad)
     try:
         ready(page)

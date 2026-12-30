@@ -11,7 +11,10 @@
   → 回世界后重新走菜单 → 待办事项 → 历练 → 同一副本 → 前往 → 快速移动 → 小步 W + F 领奖
     （开战与领奖是同一个沙漏交互点；不再原地按 F/S/W 转圈找沙漏）
     → 面板「可消耗精力领取对应奖励 | 消耗x30获取奖励 | 消耗x60获取2倍奖励 | 放弃奖励 | 领取奖励」
-    → 选中 x30 或 x60 → 点右下「领取奖励」→ 「历练成功」结算页（获得/消耗/退出历练/再来一次）→ 点「退出历练」回世界
+    → 选中 x30 或 x60 → 点右下「领取奖励」→ 「历练成功」结算页（获得/消耗/退出历练/再来一次）
+      · 同一计划条目还有下一预算法轮（2026-12-30 起）：点「再来一次」→ 有界 OCR 确认新战斗 HUD → 直接交给既有 AutoFight；
+        缺按钮/点击无效/确认弹窗/画面不明时按原「退出历练」→回世界→原地 F 回退，仍不能确认则停止本条
+      · 本条最后一轮（含按预算截断后的最后一轮）：仍点「退出历练」回世界收尾
   → **在 ∞（沙漏）处选「消耗x30」或「消耗x60」才扣对应精力**（也才计入城中漫游「累计消耗150点精力」；
      选 x60 是双倍奖励；进入战斗本身不扣精力）
   → 战斗设置默认不调整：只在显式 ensure_settings=True / 勾选任务页选项时才进设置页
@@ -29,8 +32,10 @@ import time
 
 from sc import stop as _stop
 from sc import w32
+from sc.live_guard import GuardAbort, GuardedLive, LiveGuard
 from tasks import stamina_plan as sp
-from tasks.stamina_cost import LEGAL_COST_TIERS, parse_settlement_reading, write_settlement_evidence
+from tasks.stamina_cost import (LEGAL_COST_TIERS, parse_settlement_reading,
+                                resolve_settlement_charge, write_settlement_evidence)
 
 STAMINA_CAP = 240
 COST = 30
@@ -191,12 +196,42 @@ class Trainer:
     PANEL_WORDS = ("进入历练", "可消耗精力领取", "消耗x30", "消耗x60")
     # 落地后走近沙漏时只看这些提示，不需要先做沙漏模板匹配
     PROMPT_WORDS = ("开启历练", "领取奖励")
+    # 领奖后原地重进（2026-12-29）：只有 OCR 明确是开放世界且没有叠加界面时才允许按 F。
+    WORLD_WORDS = ("召唤马匹", "功能轮盘")
+    IN_PLACE_WORLD_TIMEOUT = 3.0      # 点「退出历练」后等世界画面稳定的上限
+    IN_PLACE_PANEL_TIMEOUT = 2.8      # 每次按 F 后等面板淡入/OCR 的上限
+    IN_PLACE_F_ATTEMPTS = 2           # 原地最多按 F 次数（首次 + 仅在世界仍就绪时至多一次重试）
+    IN_PLACE_FALLBACK_CODES = ("in_place_no_world", "in_place_no_panel", "in_place_uncertain")
+    # 领奖结算页「再来一次」（2026-12-30）：仅在同一计划条目还有下一预算法轮时尝试。
+    # 实机证据（2026-12-25 探测）：点击→战斗 HUD 的 OCR 约 5.96s，故有界等待取 15s。
+    # 点击只发一次；确认/消耗弹窗绝不点确认，缺按钮/超时/画面不明则回退或停止。
+    AGAIN_BATTLE_TIMEOUT = 15.0       # 点「再来一次」后等新战斗 HUD 的上限
+    AGAIN_RECOVER_TIMEOUT = 4.0       # 取消确认提示后等画面恢复的上限
+    AGAIN_POLL_INTERVAL = 0.25
 
     def __init__(self, live, log=None):
-        self.L = live
         self.log = log or live.log
+        # Every OCR read / click in the training navigation, reward claim and
+        # settlement paths goes through this proxy: the two-stage monthly-card
+        # notice and transient network dialogs can appear on ANY of them.
+        self._guard = LiveGuard(log=lambda *a: self._log(*a))
+        self.L = GuardedLive(live, self._guard)
+        self.last_fight_abort = None
         self.last_settlement_cost = None
         self.last_settlement = None
+
+        # 本轮 run() 的原地重进诊断计数（只影响报告附注，不改变 results/成本口径）。
+        self._in_place_attempts = 0
+        self._in_place_reentries = 0
+        self._in_place_fallbacks = 0
+        # 本轮 run() 的「再来一次」诊断计数（只作附注，不参与记账）。
+        self._again_attempts = 0
+        self._again_reentries = 0
+        self._again_fallbacks = 0
+        self._again_uncertain = 0
+        # 最近一次领奖后的去向：again_battle / again_world / again_fallback_exit
+        # / again_uncertain / exit；None 表示旧调用方未设置（保持原行为）。
+        self.last_claim_transition = None
 
     def _log(self, *a):
         """多参数日志：兼容 GUI 的单参数 log 回调。"""
@@ -635,7 +670,14 @@ class Trainer:
         return hit if abs(float(hit.get("cx", 0)) - HOURGLASS_CENTER_X) <= 150 else None
 
     def _record_settlement(self, t: str, planned_cost: int) -> dict:
-        """解析结算页消耗并留存同一次 OCR 快照（原文/框/未遮挡前的帧由 Live.save 脱敏）。"""
+        """解析结算页消耗、判定实际扣费并留存同一次 OCR 快照（原文/框/未遮挡前的帧由 Live.save 脱敏）。
+
+        2026-12-29/30 实机：选 x60「2倍奖励」后结算页仍印「消耗：30」，同时出现多个
+        「双倍」奖励标记，而精力实际每轮扣 60。resolve_settlement_charge 只在
+        所选=60、OCR 清晰读到 30、且同帧至少 2 个独立「双倍」标记时，把基础展示价
+        30×2 折算为实际 60；x30 仍记 30，页面已印 60 仍记 60，缺失/异常/拆位修复
+        的读数不折算，继续交给 runner 提示或按净值核对。
+        """
         raw_t = str(t or "")
         snap = getattr(self.L, "last_ocr", None)
         items = None
@@ -655,6 +697,11 @@ class Trainer:
         if not isinstance(reading, int) or isinstance(reading, bool):
             reading = None
         planned_cost = int(planned_cost)
+        charge = resolve_settlement_charge(parsed, planned_cost)
+        converted = bool(charge.get("converted"))
+        effective_cost = charge.get("effective")
+        if not isinstance(effective_cost, int) or isinstance(effective_cost, bool):
+            effective_cost = None
         suspicious = bool(parsed.get("status") != "ok" or not parsed.get("valid_tier")
                           or parsed.get("repaired") or reading != planned_cost)
         info = {"status": str(parsed.get("status") or ""),
@@ -662,31 +709,48 @@ class Trainer:
                 "reading": reading, "valid_tier": bool(parsed.get("valid_tier")),
                 "repaired": bool(parsed.get("repaired")),
                 "planned_cost": planned_cost, "suspicious": suspicious,
+                # Interpretation of what the page showed: ordinary claims keep
+                # effective == reading; a clean x60 double-reward settlement
+                # that printed the base price 30 resolves to the real charge 60.
+                "effective_cost": effective_cost, "converted": converted,
+                "conversion": str(charge.get("basis") or ""),
+                "double_badges": int(charge.get("double_badges") or 0),
                 "ocr_text": raw_t, "items": items,
                 "frame": None, "json": None}
         if frame is not None:
-            saved = write_settlement_evidence(self.L, frame, raw_t, items, parsed,
+            parsed_for_file = dict(parsed)
+            parsed_for_file["charge"] = charge
+            saved = write_settlement_evidence(self.L, frame, raw_t, items, parsed_for_file,
                                               planned_cost, suspicious=suspicious)
             info.update(saved)
             if saved.get("frame"):
                 self._log("结算取证已保存：", saved.get("json") or saved.get("frame"))
-        if suspicious:
+        if converted:
+            self._log(f"结算消耗读数：OCR显示 {reading}（{info['status']}），计划 {planned_cost}；"
+                      f"同帧 {info['double_badges']} 个「双倍」奖励标记 → x60 双倍档按基础价展示，"
+                      f"折算 30×2={effective_cost}/轮 计入实际消耗")
+        elif suspicious:
             self._log(f"结算消耗读数可疑：OCR={reading!r}（{info['status']}；合法档位仅 30/60），"
                       f"计划 {planned_cost}")
         self.last_settlement_cost = reading
         self.last_settlement = info
         return info
 
-    def claim_reward(self, open_panel: bool = False, cost: int = COST) -> bool:
+    def claim_reward(self, open_panel: bool = False, cost: int = COST,
+                     again_for_next: bool = False) -> bool:
         """沙漏处领奖：面板选「消耗x30获取奖励」或「消耗x60获取2倍奖励」→ 点右下「领取奖励」→ 处理确认。
 
         cost=30 单倍 / 60 双倍；选不到对应选项就 ESC 返回 False（不默认点某一个）。
         返回 True 表示面板已处理完（不再显示领奖面板）。
+        again_for_next=True 仅由 run() 在本条目还有下一预算法轮时传入：结算页优先
+        点「再来一次」直接续战；缺按钮/点击无效/出现确认弹窗/超时则回退「退出历练」，
+        仍不能确认时停止续轮。默认 False 保持原「退出历练」行为。
         """
         from sc.vision import Ocr
         cost = 60 if int(cost) == 60 else COST
         self.last_settlement_cost = None
         self.last_settlement = None
+        self.last_claim_transition = None
         if open_panel:
             t = self.text()
         else:
@@ -754,18 +818,173 @@ class Trainer:
             if w:
                 self._log(f"领奖确认 → {w}")
             time.sleep(0.4)
-        # 领奖后出现「历练成功」结算页：获得 / 消耗：30 / 退出历练 / 再来一次
-        t = self.wait_until(lambda s: "历练成功" in s, timeout=6)
+        # 领奖后出现「历练成功」结算页：获得 / 消耗：30 / 退出历练 / 再来一次。
+        # 2026-12-28 实跑：只等标题就立刻 OCR，4 轮取证图都只有刚淡入的标题
+        # （OCR 仅「历练成功」，无任何「消耗」行），实际扣费读数全部丢失。
+        # 结算内容比标题晚渲染，必须等标题和消耗行都进入同一帧 OCR 再取证；
+        # 超时仍缺行时如实记录 missing（由 runner 按净值口径核对，绝不臆造读数）。
+        t = self.wait_until(lambda s: "历练成功" in s and "消耗" in s, timeout=6)
         if "历练成功" in t:
             self._log("结算页「历练成功」：", t[:180])
+            if "消耗" not in t:
+                self._log("结算页等待消耗行超时：取证帧仍缺消耗读数，按缺失记录（不补造数字）")
             self._record_settlement(t, cost)
+            if again_for_next:
+                # 奖励已在此结算页确认并取证；后续只决定「续战」还是「回退收尾」。
+                # 不论续战是否顺利都不能抹掉已领奖/已记账的事实，故返回 True。
+                self.last_claim_transition = self._settle_with_again(t)
+                return True
             if self.L.click_text("退出历练"):
                 self._log("点「退出历练」")
+                self.last_claim_transition = "exit"
                 time.sleep(0.8)
             t = self.text()
         else:
             self._log("领奖结果：", t[:160])
         return "可消耗精力领取" not in t
+
+    # ---- 结算页「再来一次」直接续战 / 可验证回退（仅在还有下一预算法轮时启用）
+    def _again_prompt_seen(self, t: str) -> bool:
+        """点击「再来一次」后是否出现确认/精力不足/消耗补充类弹窗（含结算页残留文字）。"""
+        s = str(t or "")
+        if not s:
+            return False
+        if any(w in s for w in ("稳定剂", "精力补充", "兑换次数", "精力不足")):
+            return True
+        if "取消" in s and any(w in s for w in ("确认", "确定", "是否")):
+            return True
+        if "是否" in s and any(w in s for w in ("确认", "确定", "取消", "精力", "再来", "再次", "继续")):
+            return True
+        return False
+
+    def _again_battle_hud(self, t: str) -> bool:
+        """是否明确是战斗 HUD（倒计时或「击败所有敌人」），且已无结算/弹窗文字。"""
+        s = str(t or "")
+        if not s:
+            return False
+        for w in ("历练成功", "退出历练", "再来一次", "可消耗精力领取", "进入历练",
+                  "稳定剂", "精力补充", "兑换次数", "精力不足", "取消"):
+            if w in s:
+                return False
+        if self._again_prompt_seen(s):
+            return False
+        return bool(TIMER_RE.search(s) or "击败所有敌人" in s)
+
+    def _settlement_ready_for_again(self, t: str) -> bool:
+        """结算页完整且无弹窗遮挡：标题 + 左右两个按钮都能在同一帧 OCR 中看到。"""
+        s = str(t or "")
+        return ("历练成功" in s and "退出历练" in s and "再来一次" in s
+                and not self._again_prompt_seen(s))
+
+    def _can_exit_settlement(self, t: str) -> bool:
+        """是否可安全地点一次「退出历练」回退：按钮可见且画面明确是结算页、无确认弹窗。"""
+        s = str(t or "")
+        if self._again_prompt_seen(s):
+            return False
+        return "退出历练" in s and ("历练成功" in s or "再来一次" in s)
+
+    def _exit_after_again_attempt(self, reason: str) -> str:
+        """「再来一次」未走通时唯一允许的回退动作：在当前结算页点一次「退出历练」。
+
+        只点一次、不补点；若画面已不是可确认的结算页（不明/弹窗/缺按钮）则不做
+        任何输入并返回 again_uncertain，由 run() 记为失败停止本条。
+        """
+        cur = self.text()
+        if not self._can_exit_settlement(cur):
+            self._log(f"续战回退（{reason}）：画面已不是可确认的结算页（缺「退出历练」或状态不明）"
+                      "→ 不点击，停止本条")
+            self._again_uncertain += 1
+            return "again_uncertain"
+        if not self.L.click_text("退出历练"):
+            self._log(f"续战回退（{reason}）：未能点到「退出历练」→ 不补点，停止本条")
+            self._again_uncertain += 1
+            return "again_uncertain"
+        self._log(f"点「退出历练」（续战回退：{reason}）→ 回世界后下一轮走原地 F")
+        time.sleep(0.8)
+        self._again_fallbacks += 1
+        return "again_fallback_exit"
+
+    def _settle_with_again(self, t: str) -> str:
+        """结算已取证后：尝试点一次「再来一次」，有界确认新战斗 HUD。
+
+        返回：
+          * 'again_battle' —— 已确认进入新战斗 HUD，下一轮直接交给既有 AutoFight；
+          * 'again_world' —— 未确认战斗但已确认回到开放世界，下一轮走原地 F；
+          * 'again_fallback_exit' —— 未走通，已回退并点击一次「退出历练」；
+          * 'again_uncertain' —— 无法确认战斗/世界/结算页（或弹窗取消失败）：不再盲点。
+        绝不会点击确认/确定，也不会重复点击「再来一次」。
+        """
+        s = str(t or "")
+        if "再来一次" not in s:
+            self._log("结算页未见「再来一次」→ 不尝试续战，回退「退出历练」")
+            return self._exit_after_again_attempt("未见按钮")
+        if not self._settlement_ready_for_again(s):
+            self._log("结算页不完整或被确认/补充提示遮挡 → 不点「再来一次」、不盲点，停止本条")
+            self._again_uncertain += 1
+            return "again_uncertain"
+        if not self.L.click_text("再来一次"):
+            self._log("未能点到「再来一次」→ 不重试，回退「退出历练」")
+            return self._exit_after_again_attempt("点击未命中")
+        self._again_attempts += 1
+        self._log("点「再来一次」→ 有界等待确认新战斗 HUD（不确认任何弹窗）")
+        deadline = time.time() + float(self.AGAIN_BATTLE_TIMEOUT)
+        prompt_seen = False
+        prompt_deadline = None
+        while True:
+            _stop.check()
+            cur = self.text()
+            if self._again_battle_hud(cur):
+                self._again_reentries += 1
+                self._log("「再来一次」已确认进入新战斗 HUD → 下一轮直接交给既有 AutoFight")
+                return "again_battle"
+            now = time.time()
+            if self._again_prompt_seen(cur):
+                if not prompt_seen:
+                    prompt_seen = True
+                    prompt_deadline = now + float(self.AGAIN_RECOVER_TIMEOUT)
+                    self._log("点「再来一次」后出现确认/精力提示 → 不点确认；仅尝试「取消」/ESC 一次")
+                    if not self.L.click_text("取消"):
+                        self.L.press("esc")
+                elif now >= prompt_deadline:
+                    self._log("取消后确认/精力提示或不明画面仍在 → 不再点击，停止本条")
+                    self._again_uncertain += 1
+                    return "again_uncertain"
+            elif prompt_seen:
+                if self._world_text_ready(cur):
+                    self._log("取消提示后确认回到开放世界（未进入新战斗）→ 下一轮走原地 F 回退")
+                    self._again_fallbacks += 1
+                    return "again_world"
+                if self._can_exit_settlement(cur):
+                    self._log("取消提示后已回到结算页 → 回退「退出历练」")
+                    return self._exit_after_again_attempt("确认提示已取消")
+                if prompt_deadline is not None and now >= prompt_deadline:
+                    self._log("取消后画面超时仍无法确认结算页/世界/新战斗 → 不盲点，停止本条")
+                    self._again_uncertain += 1
+                    return "again_uncertain"
+            elif self._world_text_ready(cur):
+                self._log("点「再来一次」后确认已在开放世界（未确认新战斗）→ 下一轮走原地 F 回退")
+                self._again_fallbacks += 1
+                return "again_world"
+            elif now >= deadline:
+                break
+            time.sleep(self.AGAIN_POLL_INTERVAL)
+        # 到点后再读一次：只对明确状态做结论；不明画面一律不盲点。
+        cur = self.text()
+        if self._again_battle_hud(cur):
+            self._again_reentries += 1
+            self._log("「再来一次」已确认进入新战斗 HUD → 下一轮直接交给既有 AutoFight")
+            return "again_battle"
+        if self._world_text_ready(cur):
+            self._log("点「再来一次」后确认已在开放世界（未确认新战斗）→ 下一轮走原地 F 回退")
+            self._again_fallbacks += 1
+            return "again_world"
+        if self._can_exit_settlement(cur):
+            self._log(f"点「再来一次」后 {float(self.AGAIN_BATTLE_TIMEOUT):.1f}s 内未确认新战斗 HUD，"
+                      "结算页仍可确认 → 回退「退出历练」")
+            return self._exit_after_again_attempt("超时仍停留结算页")
+        self._log("点「再来一次」后超时仍无法确认新战斗/世界/可回退结算页 → 不盲点，停止本条")
+        self._again_uncertain += 1
+        return "again_uncertain"
 
     def leave_to_world(self, tries: int = 5) -> bool:
         """只在非世界画面按 ESC；世界画面不按（避免把菜单又打开）。"""
@@ -823,19 +1042,175 @@ class Trainer:
             return None, "no_stage"
         return chosen, ""
 
-    def enter_battle(self, kind="实战锻炼", stage="一阶", claim_only: bool = False,
-                     ignore_stamina: bool = False, cost: int = COST,
-                     category: str | None = None) -> str:
-        """从任意非战斗界面走到战斗开始。返回 'battle' / 'confirm' / 错误原因。
+    # ---- 领奖后原地重进（同一计划条目连续多轮：不再走 F2 → 待办 → 卡片 → 传送）
+    def _world_text_ready(self, t) -> bool:
+        """OCR 是否明确显示「当前在开放世界」且没有任何叠加/转场界面。
 
-        kind = DUNGEONS 里的副本名（如 实战锻炼 / 燃烧实验 / 狼王的狩猎…）；
-        category 不传则按 KIND_CATEGORY 自动判断。
+        这是原地按 F 的前置门卫：结算页「历练成功」、领奖/选阶面板、待办/地图页、
+        精力补充等任何词出现时都返回 False，宁可不按 F 走原路线，也不盲按误点。
+        """
+        s = str(t or "")
+        if not any(w in s for w in self.WORLD_WORDS):
+            return False
+        for w in ("历练成功", "退出历练", "可消耗精力领取", "消耗x30", "消耗x60",
+                  "进入历练", "快速移动", "待办事项", "稳定剂", "精力补充", "兑换次数"):
+            if w in s:
+                return False
+        return True
+
+    def _wait_world_ready(self, timeout: float | None = None) -> str:
+        """短等「退出历练」后的转场落地；确认世界才返回 OCR，否则返回空串。"""
+        limit = self.IN_PLACE_WORLD_TIMEOUT if timeout is None else float(timeout)
+        t = self.wait_until(self._world_text_ready, timeout=limit, interval=0.25)
+        return t if self._world_text_ready(t) else ""
+
+    def _tap_f_wait_panel(self):
+        """原地短按一次 F，再短轮询是否出现已知面板；返回 (最后 OCR, 是否见面板)。
+
+        这里只负责按一次；是否允许再试一次由调用方在确认「仍是可确认的世界」后决定，
+        看到任何面板立即停止，绝不在面板已开/状态不明时补按 F。
+        """
+        self._tap_f()
+        t = self.wait_until(lambda s: any(w in s for w in self.PANEL_WORDS),
+                            timeout=self.IN_PLACE_PANEL_TIMEOUT, interval=0.25)
+        return t, any(w in t for w in self.PANEL_WORDS)
+
+    def _is_claim_panel(self, t: str) -> bool:
+        return ("可消耗精力领取" in t or "消耗x30" in t or "消耗x60" in t)
+
+    def reenter_battle_in_place(self, kind: str = "实战锻炼", stage: str = "一阶",
+                                cost: int = COST, category: str | None = None,
+                                ignore_stamina: bool = False) -> str:
+        """领奖后已回到同一沙漏旁：原地 F → 选阶 → 进入历练（不打开 F2/不传送）。
+
+        只在 run() 确认「同一计划条目上一轮已成功领奖并退出到世界」后调用。
+        返回：
+          * 'battle' 或既有进入错误码（no_stamina/stage_locked/no_stage/panel_still/unknown 等）
+            —— 已有明确结论，调用方不得再回退重试；
+          * 'in_place_no_world' / 'in_place_no_panel' / 'in_place_uncertain'
+            —— 未确认世界、F 未唤出面板或画面不再是可确认的世界；由 enter_battle 只回退
+               一次原有完整路线（goto_todo_lilian → 传送 → W 小步 → F）；
+          * 'in_place_unexpected_claim' —— 刚领过奖按 F 却出现领奖面板（状态不一致）：
+               只 ESC 关闭并让本轮失败停止，不重复领奖/不继续开新战斗白耗。
         """
         cost = 60 if int(cost) == 60 else COST
         category = category or KIND_CATEGORY.get(kind)
         if kind not in SUPPORTED_KINDS or category not in DUNGEONS or kind not in DUNGEONS[category]:
             self._log(f"历练：不支持的副本「{kind}」（分类 {category}）；只支持 4 类 24 个普通副本")
             return "kind_unsupported"
+        self._in_place_attempts += 1
+        # 1) 先证明已回到开放世界（退出结算的转场可能还没结束，短等而不是固定睡）
+        t = self._wait_world_ready()
+        if not t:
+            self._log("原地重进：领奖后未确认回到开放世界（不按 F）→ 回退原路线")
+            return "in_place_no_world"
+        # 2) 原地短按 F；有界重试：仅当上一轮等待结束仍是「可确认的世界」才允许再试一次
+        attempts = max(1, int(self.IN_PLACE_F_ATTEMPTS))
+        panel_seen = False
+        for attempt in range(1, attempts + 1):
+            _stop.check()
+            t, panel_seen = self._tap_f_wait_panel()
+            if panel_seen:
+                break
+            if not self._world_text_ready(t):
+                self._log(f"原地重进：第 {attempt} 次原地 F 后 {self.IN_PLACE_PANEL_TIMEOUT}s 内"
+                          "未见已知面板，画面也不再是可确认的世界 → 不再按 F，回退原路线")
+                return "in_place_uncertain"
+            if attempt < attempts:
+                self._log(f"原地重进：第 {attempt} 次原地 F 后 {self.IN_PLACE_PANEL_TIMEOUT}s 内"
+                          "未见面板，世界仍就绪 → 短暂停顿后原地再试一次（最多一次）")
+                time.sleep(0.35)
+            else:
+                self._log(f"原地重进：原地 F ×{attempts} 后仍未唤出已知面板 → 回退原路线（不继续盲按 F）")
+        if not panel_seen:
+            return "in_place_no_panel"
+        # 3) 领奖后再次按 F 正常应打开选阶面板；若仍是领奖面板说明状态不一致，不能当选阶/再次领奖
+        if self._is_claim_panel(t):
+            self._log("原地重进：按 F 后出现领奖面板而非选阶面板（与刚领奖完成不一致）"
+                      "→ ESC 关闭并中止本轮（不重复领奖、不继续消耗）")
+            self.L.press("esc")
+            time.sleep(0.6)
+            return "in_place_unexpected_claim"
+        if "进入历练" not in t:
+            self._log("原地重进：按 F 后出现的不是可识别的选阶面板 → 回退原路线", t[:80])
+            return "in_place_uncertain"
+        self._log("原地重进：原地 F 已打开选阶面板（同条目续轮，未走 F2/待办/卡片/传送）")
+        return self._enter_from_panel(t, kind=kind, stage=stage, cost=cost,
+                                      ignore_stamina=ignore_stamina)
+
+    def _enter_from_panel(self, t: str, kind: str, stage: str, cost: int = COST,
+                          ignore_stamina: bool = False) -> str:
+        """选阶面板已打开：精力门卫 → 阶位校验/自动最高 → 点进入历练 → 等战斗 HUD。"""
+        if "进入历练" not in t:
+            self._log("历练：面板不是选阶面板", t[:80])
+            return "no_panel"
+        st = read_stamina(t)
+        self._log(f"选阶面板 精力：{st}")
+        if st is not None and st < cost and not ignore_stamina:
+            self._log(f"历练：精力不足（{st}<{cost}），不进入")
+            self.L.press("esc")
+            return "no_stamina"
+        chosen, err = self.choose_stage(kind, stage)
+        if err:
+            self._log(f"历练：阶位选择失败（{err}，请求 {stage}）→ 中止，不使用默认档")
+            self.L.press("esc")
+            time.sleep(0.9)
+            return err
+        self._log(f"已选阶位：{chosen}")
+        self.L.click_text("进入历练", region=(1100, 720, 380, 140))
+        # 消耗确认（若有）或直接进战斗；缩短固定等待，每 0.25s 看一眼是否已进 HUD
+        end = time.time() + 30
+        while time.time() < end:
+            time.sleep(0.25)
+            t = self.text()
+            if "确认" in t and "取消" in t:
+                self._log("出现消耗确认框")
+                w = self._click_exact_button(("确认", "确定"))
+                if not w:
+                    for w2 in ("确认", "确定"):
+                        if self.L.click_text(w2, region=(600, 400, 400, 250)):
+                            w = w2
+                            break
+                if w:
+                    self._log(f"消耗确认 → {w}")
+                continue
+            if TIMER_RE.search(t) or ("击败所有敌人" in t):
+                return "battle"
+            if "召唤马匹" in t or "功能轮盘" in t:
+                # 还没点进战斗就回到世界 = 没进成
+                continue
+        if "进入历练" in t:
+            return "panel_still"
+        return "unknown"
+
+    def enter_battle(self, kind="实战锻炼", stage="一阶", claim_only: bool = False,
+                     ignore_stamina: bool = False, cost: int = COST,
+                     category: str | None = None, reuse_in_place: bool = False,
+                     again_for_next: bool = False) -> str:
+        """从任意非战斗界面走到战斗开始。返回 'battle' / 'confirm' / 错误原因。
+
+        kind = DUNGEONS 里的副本名（如 实战锻炼 / 燃烧实验 / 狼王的狩猎…）；
+        category 不传则按 KIND_CATEGORY 自动判断。
+        again_for_next 仅用于 claim_only 领奖：还有下一预算法轮时允许结算页点「再来一次」。
+        """
+        cost = 60 if int(cost) == 60 else COST
+        category = category or KIND_CATEGORY.get(kind)
+        if kind not in SUPPORTED_KINDS or category not in DUNGEONS or kind not in DUNGEONS[category]:
+            self._log(f"历练：不支持的副本「{kind}」（分类 {category}）；只支持 4 类 24 个普通副本")
+            return "kind_unsupported"
+        # 同一计划条目上一轮已领奖并回到同一沙漏：优先原地 F 续轮；只有原地不确定/未开面板
+        # 才回退一次下面的原有完整路线。跨条目/首轮不会带 reuse_in_place=True。
+        if reuse_in_place and not claim_only:
+            r = self.reenter_battle_in_place(kind=kind, stage=stage, cost=cost,
+                                             category=category, ignore_stamina=ignore_stamina)
+            if r in self.IN_PLACE_FALLBACK_CODES:
+                self._in_place_fallbacks += 1
+                self._log(f"原地重进未完成（{r}）→ 回退原有完整路线一次（F2→待办→副本卡→快速移动→W/F）")
+            else:
+                if r == "battle":
+                    self._in_place_reentries += 1
+                self._log(f"原地重进结果：{r}")
+                return r
         if not self.goto_todo_lilian(category):
             return "no_todo"
         if not self._click_dungeon_card(kind):
@@ -893,7 +1268,10 @@ class Trainer:
 
         if is_claim_panel(t):
             self._log(f"沙漏处有未领奖励 → 先领（消耗 {cost} 精力）")
-            claimed = self.claim_reward(open_panel=True, cost=cost)
+            if again_for_next:
+                claimed = self.claim_reward(open_panel=True, cost=cost, again_for_next=True)
+            else:
+                claimed = self.claim_reward(open_panel=True, cost=cost)
             if not claimed:
                 self._log("历练：领奖未完成 → 中止本次进入")
                 return "claim_failed"
@@ -911,57 +1289,23 @@ class Trainer:
             self.L.press("esc")
             time.sleep(0.8)
             return "no_reward"
-        if "进入历练" not in t:
-            self._log("历练：面板不是选阶面板", t[:80])
-            return "no_panel"
-        st = read_stamina(t)
-        self._log(f"选阶面板 精力：{st}")
-        if st is not None and st < cost and not ignore_stamina:
-            self._log(f"历练：精力不足（{st}<{cost}），不进入")
-            self.L.press("esc")
-            return "no_stamina"
-        chosen, err = self.choose_stage(kind, stage)
-        if err:
-            self._log(f"历练：阶位选择失败（{err}，请求 {stage}）→ 中止，不使用默认档")
-            self.L.press("esc")
-            time.sleep(0.9)
-            return err
-        self._log(f"已选阶位：{chosen}")
-        self.L.click_text("进入历练", region=(1100, 720, 380, 140))
-        # 消耗确认（若有）或直接进战斗；缩短固定等待，每 0.25s 看一眼是否已进 HUD
-        end = time.time() + 30
-        while time.time() < end:
-            time.sleep(0.25)
-            t = self.text()
-            if "确认" in t and "取消" in t:
-                self._log("出现消耗确认框")
-                w = self._click_exact_button(("确认", "确定"))
-                if not w:
-                    for w2 in ("确认", "确定"):
-                        if self.L.click_text(w2, region=(600, 400, 400, 250)):
-                            w = w2
-                            break
-                if w:
-                    self._log(f"消耗确认 → {w}")
-                continue
-            if TIMER_RE.search(t) or ("击败所有敌人" in t):
-                return "battle"
-            if "召唤马匹" in t or "功能轮盘" in t:
-                # 还没点进战斗就回到世界 = 没进成
-                continue
-        if "进入历练" in t:
-            return "panel_still"
-        return "unknown"
+        return self._enter_from_panel(t, kind=kind, stage=stage, cost=cost,
+                                      ignore_stamina=ignore_stamina)
 
     def fight(self, max_seconds=180.0, strategy=None, reactive=False, dump_dir=None, simple_mode=True):
         from tasks.autofight import AutoFight
         af = AutoFight(self.L.g, script_path=strategy, log=self.log, reactive=reactive,
-                       simple_mode=simple_mode)
+                       simple_mode=simple_mode, guard=self._guard)
         af.dump_dir = dump_dir
         if simple_mode:
             # 历练 HUD 有明确「击败所有敌人 n/n」，目标数满即可结束，不必等通用 12s 空窗
-            return af.run_simple(max_seconds, finish_on_done=True)
-        return af.run(max_seconds, finish_on_done=True)
+            res = af.run_simple(max_seconds, finish_on_done=True)
+        else:
+            res = af.run(max_seconds, finish_on_done=True)
+        # GuardAborts are returned as their explicit code (monthly_card_unresolved
+        # / network_*), never as a fake "finished"; run() reports them verbatim.
+        self.last_fight_abort = af.last_abort
+        return res
 
     def settle_observe(self, n=4, interval=0.8):
         """战斗刚结束：连拍 settle_*.png + OCR，用来认「结算 / 领取奖励」界面。"""
@@ -994,10 +1338,10 @@ class Trainer:
         t = self.text()
         return "召唤马匹" in t or "功能轮盘" in t
 
-    def run(self, kind="实战锻炼", stage="一阶", runs=1, max_fight=180.0,
-            strategy=None, reactive=False, dry=False, dump_dir=None, simple_mode=True,
-            cost: int = COST, category: str | None = None, ensure_settings: bool = False,
-            plan: dict | None = None, start_stamina: int | None = None):
+    def _run_impl(self, kind="实战锻炼", stage="一阶", runs=1, max_fight=180.0,
+                  strategy=None, reactive=False, dry=False, dump_dir=None, simple_mode=True,
+                  cost: int = COST, category: str | None = None, ensure_settings: bool = False,
+                  plan: dict | None = None, start_stamina: int | None = None):
         """跑历练计划（旧单副本参数或多副本 plan）。返回 dict(summary)。
 
         不传 plan 时把 kind/stage/runs/cost 当成一条「固定次数」计划，旧用法和返回值
@@ -1010,6 +1354,14 @@ class Trainer:
         results = []
         claimed_costs = []
         claimed_cost_evidence = []
+        self._in_place_attempts = 0
+        self._in_place_reentries = 0
+        self._in_place_fallbacks = 0
+        self._again_attempts = 0
+        self._again_reentries = 0
+        self._again_fallbacks = 0
+        self._again_uncertain = 0
+        self.last_claim_transition = None
         t0 = time.time()
         mode_checked = None
         if plan is None:
@@ -1144,32 +1496,44 @@ class Trainer:
             entry_short = False
             entry_failed = False
             entry_reason = ""
+            # 仅同一计划条目、上一轮确实领奖成功并退到世界后，下一轮才允许原地 F 续进。
+            # 进入本条目第一轮时恒为 False；换条目/换副本会重新置 False（仍走完整路线）。
+            can_reuse_in_place = False
+            # 上一轮结算时已点「再来一次」并确认进入新战斗 HUD：本轮已身在战斗，
+            # 跳过开局精力读数与 enter_battle，直接交给 AutoFight。每轮只消费一次。
+            already_in_battle = False
             for i in range(planned):
                 _stop.check()
-                t = self.text()
-                st_round = read_stamina(t)
-                avail_round = (sp.effective_stamina(st_round, plan["reserve"])
-                               if st_round is not None else None)
-                if avail_round is not None and avail_round < unit:
-                    entry_short = True
-                    entry_reason = "insufficient"
-                    need_txt = (f"{unit}（按 60 精力/轮自动预算）"
-                                if e["mode"] == "auto60" else str(unit))
-                    self._log(f"条目 {ei + 1} 第 {i + 1}/{planned} 轮：可用精力 "
-                              f"{avail_round}<{need_txt} → 不再进入")
-                    break
-                r = self.enter_battle(kind=e["kind"], stage=e["stage"], cost=e["cost"],
-                                      category=e["category"])
-                self._log(f"条目 {ei + 1} 第 {i + 1}/{planned} 轮进入结果：{r}")
-                if r != "battle":
-                    results.append(r)
-                    if r == "no_stamina":
+                if already_in_battle:
+                    already_in_battle = False
+                    self._log(f"条目 {ei + 1} 第 {i + 1}/{planned} 轮：已由「再来一次」确认在战斗 HUD → "
+                              "跳过 enter_battle，直接 AutoFight")
+                else:
+                    t = self.text()
+                    st_round = read_stamina(t)
+                    avail_round = (sp.effective_stamina(st_round, plan["reserve"])
+                                   if st_round is not None else None)
+                    if avail_round is not None and avail_round < unit:
                         entry_short = True
-                        entry_reason = "no_stamina"
-                    else:
-                        entry_failed = True
-                        entry_reason = r
-                    break
+                        entry_reason = "insufficient"
+                        need_txt = (f"{unit}（按 60 精力/轮自动预算）"
+                                    if e["mode"] == "auto60" else str(unit))
+                        self._log(f"条目 {ei + 1} 第 {i + 1}/{planned} 轮：可用精力 "
+                                  f"{avail_round}<{need_txt} → 不再进入")
+                        break
+                    r = self.enter_battle(kind=e["kind"], stage=e["stage"], cost=e["cost"],
+                                          category=e["category"],
+                                          reuse_in_place=can_reuse_in_place)
+                    self._log(f"条目 {ei + 1} 第 {i + 1}/{planned} 轮进入结果：{r}")
+                    if r != "battle":
+                        results.append(r)
+                        if r == "no_stamina":
+                            entry_short = True
+                            entry_reason = "no_stamina"
+                        else:
+                            entry_failed = True
+                            entry_reason = r
+                        break
                 res = self.fight(max_seconds=max_fight, strategy=strategy, reactive=reactive,
                                  dump_dir=dump_dir, simple_mode=simple_mode)
                 self._log(f"条目 {ei + 1} 第 {i + 1}/{planned} 轮 AutoFight：{res}")
@@ -1196,8 +1560,17 @@ class Trainer:
                 # 战后直接回菜单重新传送到同一沙漏点，再用小步 W + F 开面板
                 # （2026-12-25：原地按 F/S/W 找沙漏又慢又常失败，已移除）。
                 try:
-                    r2 = self.enter_battle(kind=e["kind"], stage=e["stage"], claim_only=True,
-                                           cost=e["cost"], category=e["category"])
+                    # 只有本条目后面还有预算法轮才允许结算页点「再来一次」；
+                    # 本条最后一轮（含换下一条目前）一律照旧「退出历练」回世界收尾。
+                    more_rounds = (i + 1) < planned
+                    self.last_claim_transition = None
+                    if more_rounds:
+                        r2 = self.enter_battle(kind=e["kind"], stage=e["stage"], claim_only=True,
+                                               cost=e["cost"], category=e["category"],
+                                               again_for_next=True)
+                    else:
+                        r2 = self.enter_battle(kind=e["kind"], stage=e["stage"], claim_only=True,
+                                               cost=e["cost"], category=e["category"])
                     self._log(f"条目 {ei + 1} 第 {i + 1}/{planned} 轮领奖：{r2}")
                     results.append(f"claim:{r2}")
                 except _stop.StopRequested:
@@ -1208,6 +1581,11 @@ class Trainer:
                     results.append("claim:error")
                 if r2 == "claimed":
                     er["claimed"] += 1
+                    # 领奖成功后由 claim_reward 的 last_claim_transition 说明去向：
+                    # again_battle=下一轮已在战斗（直接 AutoFight）；其余可回退/已退出
+                    # 到世界的情况只给本条目紧接的下一轮原地 F 续进资格。最后一轮
+                    # more_rounds=False，默认退出路径不会按任何 F。
+                    can_reuse_in_place = True
                     expected_cost = int(e["cost"])
                     info = getattr(self, "last_settlement", None)
                     if isinstance(info, dict):
@@ -1219,13 +1597,31 @@ class Trainer:
                         # amount charged; an anomalous/missing reading is only a
                         # provisional expected cost that the runner must confirm
                         # against the measured stamina delta.
-                        c_cost = reading if trusted else expected_cost
+                        effective = info.get("effective_cost")
+                        converted = bool(info.get("converted")) and isinstance(effective, int) \
+                            and not isinstance(effective, bool) and effective in LEGAL_COST_TIERS
+                        if converted:
+                            # x60 double-reward tier whose settlement page printed the
+                            # base price 30: book the effective charge 30 x 2 = 60.
+                            c_cost = effective
+                        else:
+                            c_cost = reading if trusted else expected_cost
                         ev = {"entry": ei, "round": i + 1, "expected": expected_cost,
                               "reading": reading, "trusted": trusted,
                               "repaired": bool(info.get("repaired")),
                               "status": str(info.get("status") or ("ok" if trusted else "untrusted")),
                               "suspicious": bool(info.get("suspicious")),
+                              "double_badges": int(info.get("double_badges") or 0),
+                              "converted": False,
                               "frame": info.get("frame"), "evidence_json": info.get("json")}
+                        if converted:
+                            # Keep the raw displayed reading for audit and carry the
+                            # conversion basis explicitly so reconcile can re-validate
+                            # it before counting the effective 60/round.
+                            ev.update({"displayed_reading": reading, "effective": c_cost,
+                                       "converted": True, "trusted": True,
+                                       "conversion": str(info.get("conversion") or ""),
+                                       "double_badges": int(info.get("double_badges") or 0)})
                     else:
                         # Legacy/monkeypatched callers that only set last_settlement_cost.
                         sc_cost = getattr(self, "last_settlement_cost", None)
@@ -1244,13 +1640,34 @@ class Trainer:
                     claimed_costs.append(c_cost)
                     claimed_cost_evidence.append(ev)
                     er["cost_settled"] += c_cost
+                    # 记账完成后才决定下一轮控制流；不改变上面的领奖/成本口径。
+                    trans = getattr(self, "last_claim_transition", None)
+                    if trans == "again_battle":
+                        already_in_battle = True
+                        can_reuse_in_place = False
+                        self._log(f"条目 {ei + 1} 第 {i + 1}/{planned} 轮领奖后：已用「再来一次」"
+                                  "确认进入下一预算法轮的战斗 → 不再退出/传送/原地 F")
+                    elif trans == "again_uncertain":
+                        entry_failed = True
+                        entry_reason = "again_uncertain"
+                        results.append("again_uncertain")
+                        self._log("「再来一次」后无法确认新战斗或安全回退 → 停止本条（不盲点、不重复领奖）")
+                        break
+                    elif trans == "again_world":
+                        self._log(f"条目 {ei + 1} 第 {i + 1}/{planned} 轮领奖后：未确认新战斗但已在世界 → "
+                                  "下一轮走既有原地 F 回退")
+                    elif trans == "again_fallback_exit":
+                        self._log(f"条目 {ei + 1} 第 {i + 1}/{planned} 轮领奖后：已回退「退出历练」→ "
+                                  "下一轮走既有退出→世界→原地 F 路线")
                 else:
                     entry_failed = True
                     entry_reason = f"claim:{r2}"
                     self._log("领奖未成功，停止本条（避免继续消耗）")
                     break
                 # 领奖后只留 UI 收尾缓冲；下一轮进入前的状态判断会自行轮询
-                time.sleep(0.3)
+                # （again_battle 时人已在战斗里，不按 F、不读世界精力）。
+                if not already_in_battle:
+                    time.sleep(0.3)
             if stop_reason == "stopped":
                 er["status"] = "stopped"
                 er["reason"] = "stopped"
@@ -1269,7 +1686,8 @@ class Trainer:
                 er["reason"] = entry_reason
                 self._log(f"条目 {ei + 1} 失败：{entry_reason}，"
                           f"已完成 {er['done']}/{planned} 轮")
-                if plan["on_fail"] == "skip":
+                # 「再来一次」后画面不明时连下一条目也不能盲开；其余失败仍按 on_fail。
+                if plan["on_fail"] == "skip" and entry_reason != "again_uncertain":
                     continue
                 stop_reason = entry_reason
                 break
@@ -1282,6 +1700,13 @@ class Trainer:
                "planned_cost": alloc["planned_cost"],
                "planned_budget": alloc.get("planned_budget", alloc["planned_cost"]),
                "planned_runs": alloc["planned_runs"],
+               "in_place_attempts": self._in_place_attempts,
+               "in_place_reentries": self._in_place_reentries,
+               "in_place_fallbacks": self._in_place_fallbacks,
+               "again_attempts": self._again_attempts,
+               "again_reentries": self._again_reentries,
+               "again_fallbacks": self._again_fallbacks,
+               "again_uncertain": self._again_uncertain,
                "runs_done": sum(er["done"] for er in entry_results),
                "claims": sum(er["claimed"] for er in entry_results),
                "entries": entry_results, "stop_reason": stop_reason,
@@ -1290,6 +1715,40 @@ class Trainer:
         if mode_checked is not None:
             out["mode"] = mode_checked
         return out
+
+
+    def run(self, kind="实战锻炼", stage="一阶", runs=1, max_fight=180.0,
+            strategy=None, reactive=False, dry=False, dump_dir=None, simple_mode=True,
+            cost: int = COST, category: str | None = None, ensure_settings: bool = False,
+            plan: dict | None = None, start_stamina: int | None = None):
+        """Run a training plan; overlay aborts are returned as explicit codes.
+
+        A monthly prompt that cannot be cleared or a network modal that stays
+        unrecovered stops all input.  The returned dict carries the exact code
+        in ``error`` / ``stop_reason`` / ``results`` so callers (runner/log/
+        watchdog) never mistake an interrupted session for a completed one.
+        """
+        try:
+            return self._run_impl(kind=kind, stage=stage, runs=runs, max_fight=max_fight,
+                                  strategy=strategy, reactive=reactive, dry=dry,
+                                  dump_dir=dump_dir, simple_mode=simple_mode, cost=cost,
+                                  category=category, ensure_settings=ensure_settings,
+                                  plan=plan, start_stamina=start_stamina)
+        except GuardAbort as exc:
+            code = str(exc.code)
+            self._log(f"历练中止（{code}）：{exc.detail}")
+            out = {"results": [code], "stamina_before": None, "elapsed": 0.0,
+                   "cost": 0, "claimed_costs": [], "claimed_cost_evidence": [],
+                   "planned_cost": 0, "planned_budget": 0, "planned_runs": 0,
+                   "in_place_attempts": 0, "in_place_reentries": 0,
+                   "in_place_fallbacks": 0, "again_attempts": 0,
+                   "again_reentries": 0, "again_fallbacks": 0, "again_uncertain": 0,
+                   "runs_done": 0, "claims": 0,
+                   "entries": [], "stop_reason": code, "error": f"{code}: {exc.detail}",
+                   "overlay_error": code}
+            if code.startswith("network_"):
+                out["network_error"] = code
+            return out
 
 
 def run_training(g=None, kind="实战锻炼", stage="一阶", runs=1, max_fight=180.0,

@@ -15,6 +15,7 @@ from __future__ import annotations
 import os
 import re
 import time
+import traceback
 
 import cv2
 import numpy as np
@@ -62,6 +63,21 @@ EXTRA_TPL = {"milk": "coffee_milk", "ice": "coffee_ice", "water": "coffee_water"
 EXTRA_THRESHOLD = {"milk": 0.80, "ice": 0.80, "water": 0.68,
                    "vanilla": 0.82, "hazelnut": 0.82, "caramel": 0.66,
                    "cream": 0.78}
+# 暖色糖浆槽的色相判别（OpenCV HSV H=0..179，仅统计 S>55,V>75 的亮色像素）。
+# 真实截图实测（中位数）：左侧榛果槽 18（IQR 15..21，亮部均值 RGB≈224,178,68，
+# 饱和金黄）；右侧黄色榛果图 18；焦糖模板/右侧红色焦糖图 10（均值 RGB≈220,133,84，
+# 红橙）；左侧红色中杯 5；奶油模板 11；蓝色香草 104。TM_CCOEFF_NORMED 是形状/
+# 亮度相关分，红色 caramel 模板在真实黄色榛果槽上也能达到 0.796~0.812 且通过其
+# 0.66 低阈值，因此单凭“分数最高的模板名字”会在临界帧把金黄目标判成红色焦糖。
+# 对这类有颜色语义的暖色槽，用实测色相做颜色一致性兜底，而不是放宽/收紧单个阈值。
+HAZELNUT_HUE_MIN = 16.0          # OpenCV H；低于它的是红橙（焦糖/中杯/奶油）
+HAZELNUT_HUE_MAX = 30.0          # 上限排除蓝色香草(104)、冰；榛果 IQR 15..21
+HAZELNUT_HUE_MIN_PIXELS = 80     # 足够的有色像素才作数，避免暗空槽误彩色
+HAZELNUT_COLOR_SCORE_MIN = 0.66  # 色彩已确认是黄色时，榛果形状分的最低接受线
+# 右侧呈红/粉/红橙的候选（焦糖、奶油、热水、中杯）。它们不应吞掉左侧金黄榛果。
+# 真实红色像素色相中位数低于阈值，仍保持原判；详见 resolve_warm_extra。
+RED_WARM_CANDIDATES = {("extra", "caramel"), ("extra", "cream"),
+                       ("extra", "water"), ("cup", "medium")}
 # 订单里可能出现的杯型图标（第三步新回目：豆 + 杯 / 豆 + 配料 / 豆 + 杯 + 配料）
 ORDER_CUP_TPL = {"small": "coffee_cup_small", "medium": "coffee_cup_medium",
                  "large": "coffee_cup_large"}
@@ -134,6 +150,54 @@ def parse_preview(t: str) -> int | None:
 
 
 # ------------------------------------------------------------------ 订单识别
+def warm_hue_median(patch) -> float | None:
+    """暖色配料槽的亮色色相中位数（OpenCV H），样本不足返回 None。"""
+    if patch is None or not getattr(patch, "size", 0):
+        return None
+    hsv = cv2.cvtColor(patch, cv2.COLOR_BGR2HSV)
+    h, s, v = hsv[..., 0], hsv[..., 1], hsv[..., 2]
+    mask = (s > 55) & (v > 75)
+    if int(mask.sum()) < HAZELNUT_HUE_MIN_PIXELS:
+        return None
+    return float(np.median(h[mask]))
+
+
+def resolve_warm_extra(score, kind, name, patch, hazelnut_score):
+    """防止把饱和金黄的榛果槽判成红色焦糖。
+
+    只有同时满足以下条件才把红色类候选改判为黄色榛果：
+      * 当前最佳是易混淆的红色暖色候选（RED_WARM_CANDIDATES）；这里只改
+        名称明确属于暖色类别、且颜色完全冲突的候选，不按“取最高分”重新洗牌；
+      * 槽内真实像素的色相中位数达到 HAZELNUT_HUE_MIN；
+      * 榛果模板在该槽也有形状响应（>= HAZELNUT_COLOR_SCORE_MIN）。
+    真实红色焦糖/中杯/奶油像素色相低于阈值，原判保持不变。
+    """
+    if ((kind, name) in RED_WARM_CANDIDATES
+            and hazelnut_score is not None
+            and hazelnut_score >= HAZELNUT_COLOR_SCORE_MIN):
+        hue = warm_hue_median(patch)
+        if hue is not None and HAZELNUT_HUE_MIN <= hue <= HAZELNUT_HUE_MAX:
+            return hazelnut_score, "extra", "hazelnut"
+    return score, kind, name
+
+
+def accept_threshold(kind, name, raw_kind, raw_name):
+    """最终验收阈值：暖色守卫依据真实像素改判的榛果不再被形状阈值二次拒绝。
+
+    普通候选仍用 EXTRA_THRESHOLD。只有原始最佳是 RED_WARM_CANDIDATES 里的
+    红色暖色候选、resolve_warm_extra 已凭真实金黄色像素改判为榛果时才适用
+    HAZELNUT_COLOR_SCORE_MIN（resolve_warm_extra 已要求形状分 >= 该值、色相在
+    榛果区间内）。真实红色像素不会进入这个分支，仍按各自阈值判为红/焦糖。
+    """
+    if kind != "extra":
+        return 0.0
+    threshold = EXTRA_THRESHOLD[name]
+    if (name == "hazelnut"
+            and (raw_kind, raw_name) in RED_WARM_CANDIDATES):
+        return min(threshold, HAZELNUT_COLOR_SCORE_MIN)
+    return threshold
+
+
 class CoffeeVision:
     def __init__(self, bank: TemplateBank | None = None):
         self.bank = bank or TemplateBank()
@@ -241,8 +305,11 @@ class CoffeeVision:
             ex = 163 + 82 * (i + 1)   # 245, 327, 409
             box = (ex - 45, ry - 42, ex + 45, ry + 42)
             best = (0.0, None, None)   # score, kind, name
+            hazelnut_score = 0.0
             for en, tname in EXTRA_TPL.items():
                 b = self._scan(frame, tname, box)
+                if en == "hazelnut" and b:
+                    hazelnut_score = b[0]
                 if b and b[0] > best[0]:
                     best = (b[0], "extra", en)
             for cn, tname in ORDER_CUP_TPL.items():
@@ -257,8 +324,10 @@ class CoffeeVision:
                             ((patch.max(axis=2) - patch.min(axis=2)) < 55)).sum())
             else:
                 ring = 0
-            score, kind, name = best
-            if kind == "extra" and score >= EXTRA_THRESHOLD[name]:
+            raw_kind, raw_name = best[1], best[2]
+            score, kind, name = resolve_warm_extra(*best, patch, hazelnut_score)
+            threshold = accept_threshold(kind, name, raw_kind, raw_name)
+            if kind == "extra" and score >= threshold:
                 extras.append(name)
             elif kind == "cup" and score >= CUP_THRESHOLD[name]:
                 if cup is None:
@@ -791,6 +860,33 @@ class CoffeeRunner:
             self._shot("coffee_err_page")
         raise RuntimeError(msg)
 
+    def _evidence_shot(self, name):
+        """Save a masked screenshot without stealing focus or sending input."""
+        try:
+            frame = self.g.frame(focus=False)
+        except Exception as cap_err:  # noqa: BLE001
+            self.log(f"[咖啡] 取证截图失败（{name}）：{cap_err}")
+            return ""
+        path = self._shot(name, frame)
+        if not path:
+            self.log(f"[咖啡] 取证截图未保存（{name}）")
+        return path or ""
+
+    def _ocr_snapshot(self):
+        """Structured copy of the last real OCR response, if any (local logs)."""
+        last = getattr(self.L, "last_ocr", None)
+        if not isinstance(last, dict):
+            return None
+        items = []
+        for hit in last.get("items") or []:
+            try:
+                text, score, box = hit
+                items.append({"text": str(text), "score": round(float(score), 4),
+                              "box": [int(v) for v in box]})
+            except Exception:  # noqa: BLE001
+                continue
+        return {"ts": last.get("ts"), "items": items}
+
     def _read_order_with_retry(self, timeout=1.5):
         end = time.time() + timeout
         last = None
@@ -1156,13 +1252,24 @@ class CoffeeRunner:
                 result["world"] = self.world_after
             return result
         except Exception as e:  # noqa: BLE001
+            stack = traceback.format_exc()
             stopped = isinstance(e, _stop.StopRequested)
+            reason_text = (str(e).strip() or type(e).__name__)
             self.stop_reason = "stopped" if stopped else "error"
+            # Diagnostics only: the task flow/result contract is unchanged.
+            # StopRequested is also an incident: keep reason, full stack and
+            # current frame instead of the old terse line with no disk evidence.
             if stopped:
-                self.log("[咖啡] 收到停止请求")
+                self.log(f"[咖啡] 收到停止请求：{reason_text}（全局停止原因：{_stop.reason() or '未知'}）")
             else:
-                self._shot("coffee_err_final")
                 self.log(f"[咖啡] 出错：{e}")
+            self.log(f"[咖啡] {type(e).__name__}: {reason_text}")
+            self.log("[咖啡] 异常栈：\n" + stack.rstrip())
+            shot = self._evidence_shot("coffee_err_stopped" if stopped else "coffee_err_final")
+            ocr = self._ocr_snapshot()
+            if ocr is not None:
+                self.log(f"[咖啡] 最后 OCR {len(ocr.get('items') or [])} 条："
+                         + " | ".join(f"{h['text']}@{h['score']:.2f}" for h in ocr["items"][:20]))
             try:
                 pg = self._recover_to_lobby()
                 if pg not in ("lobby", "world") or (self.exit_world and pg == "lobby"):
@@ -1170,12 +1277,20 @@ class CoffeeRunner:
                         self._exit_lobby_to_world()
                 self.world_after = page_of(self.L.text()) == "world"
             except Exception as e2:  # noqa: BLE001
-                self.log(f"[咖啡] 清理状态时又出错：{e2}")
+                pg = None
+                self.log(f"[咖啡] 清理状态时又出错：{type(e2).__name__}: {e2}")
             result.update(stop=("stopped" if stopped else "error"),
                           claimed=self.claimed, served=self.served,
                           cost=self.cost, preview=self.preview,
                           world=self.world_after,
-                          completed_runs=len(self.rounds))
+                          completed_runs=len(self.rounds),
+                          stop_reason=reason_text,
+                          error_type=type(e).__name__,
+                          traceback=stack,
+                          recovery_page=pg,
+                          evidence_shot=shot)
+            if ocr is not None:
+                result["last_ocr"] = ocr
             if not stopped:
                 result["error"] = str(e)
             return result

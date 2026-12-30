@@ -23,6 +23,9 @@ import time
 import traceback
 
 from sc import stop as _stop
+from sc.monthly_card import (
+    MonthlyCardFlow, detect_monthly_card, detect_monthly_reward,
+)
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
@@ -97,12 +100,22 @@ def normalize_vine_cfg(plan: dict) -> dict:
 
 
 def normalize_coffee_cfg(plan: dict) -> dict:
-    """Normalize Coffee House parameters.
+    """Normalize Coffee House parameters to the canonical daily/independent shape.
 
     One run is one full daily-business session (``CoffeeRunner.run``), which
     serves many orders/cups and can claim at most once at settlement.  ``runs``
-    is optional for the legacy daily plan (one session); explicit runs are
-    0..COFFEE_MAX_RUNS sessions sharing one total claim budget.
+    is the number of sessions to actually start (0..COFFEE_MAX_RUNS); ``claims``
+    is the total successful-claim budget shared across those sessions, so the
+    effective budget is ``min(claims, runs)`` (each session claims at most once).
+
+    Legacy daily configs stored only ``claims``.  The old daily page showed that
+    single number as the Coffee House count, so a saved ``claims=N`` means the
+    user asked for N sessions.  It is migrated to ``runs=N, claims=N``.  The one
+    special case is ``claims=0``: the old page documented it as "play one run,
+    do not claim", produced by ``run_coffee(claims=0, runs=<default 1>)``; it
+    therefore migrates to ``runs=1, claims=0``.  Migration lives here (not only
+    in the GUI) so old configs/files saved by any path still execute the right
+    number of sessions.
     """
     raw = plan.get("coffee") if isinstance(plan, dict) else {}
     raw = raw if isinstance(raw, dict) else {}
@@ -110,23 +123,37 @@ def normalize_coffee_cfg(plan: dict) -> dict:
     if raw_claims is None:
         raw_claims = 0
     claims = _clamp_int(raw_claims, 1, 0, MAX_CLAIMS)
-    has_runs = raw.get("runs") is not None
-    runs = _clamp_int(raw.get("runs"), 1, 0, COFFEE_MAX_RUNS) if has_runs else None
-    effective = min(claims, runs) if has_runs else claims
-    return {"claims": claims, "runs": runs, "has_runs": has_runs,
+    raw_runs = raw.get("runs")
+    if raw_runs is not None:
+        runs = _clamp_int(raw_runs, 1, 0, COFFEE_MAX_RUNS)
+    else:
+        # Legacy claims-only daily shape: the visible count was the number of
+        # sessions the user expected; 0 meant one session with no claiming.
+        runs = min(COFFEE_MAX_RUNS, max(1, claims))
+    effective = min(claims, runs)
+    return {"claims": claims, "runs": runs, "has_runs": True,
             "effective_claims": effective}
 
 
 def normalize_independent_cfg(raw: dict) -> dict:
-    """Defaults/normalization for the native independent-task controls."""
+    """Defaults/normalization for the native independent-task controls.
+
+    Independent Coffee House controls have always stored ``runs`` and ``claims``
+    separately.  A config without ``runs`` predates that control and keeps its
+    original meaning: exactly one session, with ``claims`` as the claim budget.
+    It must not inherit the daily page's legacy claims-to-sessions migration.
+    """
     raw = raw if isinstance(raw, dict) else {}
     vine = normalize_vine_cfg({"vine": raw.get("vine") or {}})
-    coffee = normalize_coffee_cfg({"coffee": raw.get("coffee") or {}})
+    coffee_raw = raw.get("coffee")
+    coffee_raw = coffee_raw if isinstance(coffee_raw, dict) else {}
+    if coffee_raw.get("runs") is None:
+        coffee_raw = {**coffee_raw, "runs": 1}
+    coffee = normalize_coffee_cfg({"coffee": coffee_raw})
     return {
         "vine": {"runs": vine["runs"] if vine["has_runs"] else 1,
                  "claims": vine["claims"]},
-        "coffee": {"runs": coffee["runs"] if coffee["has_runs"] else 1,
-                   "claims": coffee["claims"]},
+        "coffee": {"runs": coffee["runs"], "claims": coffee["claims"]},
     }
 
 
@@ -234,18 +261,15 @@ def expected_text(item: str, plan: dict) -> str:
                 + (f"并领奖 {n} 次" if n else "（不领奖）"))
     if item == "auto.coffee":
         c = normalize_coffee_cfg(plan)
-        if c["has_runs"]:
-            n, m = int(c["runs"]), int(c["effective_claims"])
-            if n <= 0:
-                return "咖啡工坊 0 次营业：不执行，不启动或操作游戏"
-            return (f"完成 {n} 次咖啡工坊营业（每次为一局营业，可完成多单/杯）；"
-                    f"最多成功领奖 {m} 次（领奖预算 {c['claims']} 次）")
-        n = c["claims"]
-        return f"完成 1 局咖啡工坊" + (f"并领奖 {n} 次" if n else "（不领奖）")
+        n, m = int(c["runs"]), int(c["effective_claims"])
+        if n <= 0:
+            return "咖啡工坊 0 次营业：不执行，不启动或操作游戏"
+        return (f"完成 {n} 次咖啡工坊营业（每次为一局营业，可完成多单/杯）；"
+                f"最多成功领奖 {m} 次（领奖预算 {c['claims']} 次）")
     if item == "gift":
         return "送出 1 份礼物；角色今日可接受次数应减少"
     if item == "reward.estate":
-        return "领取地产定时收益（「当前可领取」应消失）；协助完成后才领取（倒计时中不召回、不放弃奖励）"
+        return "领取地产定时收益（「当前可领取」应消失）；协助报告页按「一键协助」并确认出现「协助开始」返回地产（协助总览倒计时中不召回、不放弃奖励）"
     if item == "reward.roaming":
         return "F2 城中漫游：领取已完成任务与活跃档位礼包"
     if item == "hotel":
@@ -285,12 +309,72 @@ class DailyRunner:
     def __init__(self, ctx, plan: dict, log=None, emit=None, dry: bool = False):
         self.ctx = ctx
         self.plan = plan
-        self.log = log or (lambda *a: None)
+        self._given_log = log or (lambda *a: None)
+        self.log = self._task_log
         self.emit = emit or (lambda e: None)
         self.dry = bool(dry)
         self.results: list[dict] = []
         self.game = None
         self._t0 = time.time()
+        # Set when an overlay/network guard returns an explicit fatal code
+        # (network_* / monthly_card_unresolved).  The runner then stops issuing
+        # any further task input and skips the "best effort" cleanup ESC so a
+        # disconnect dialog or the preserved run is never clicked/dismissed.
+        self._fatal_abort: str | None = None
+        self._task_log_path: str | None = None
+        self._task_log_ready = False
+
+    # ------------------------------------------------ durable task log
+    def _open_task_log(self) -> str | None:
+        """Create a per-run log under logs/ so GUI-only failures survive.
+
+        Some failures are only visible in the in-memory GUI log (the GUI keeps
+        a bounded deque, not a file). Every DailyRunner log line, including the
+        coffee order stream and full exception stacks, is mirrored here.
+        Set CSP_NO_TASK_LOG=1 to disable (offline tests that must not write).
+        """
+        if self._task_log_ready:
+            return self._task_log_path
+        self._task_log_ready = True
+        if os.environ.get("CSP_NO_TASK_LOG") == "1":
+            return None
+        try:
+            d = os.path.join(ROOT, "logs")
+            os.makedirs(d, exist_ok=True)
+            ts = time.strftime("%Y%m%d_%H%M%S")
+            base = os.path.join(d, f"task_{ts}_{os.getpid()}_{time.time_ns() % 1000000000:09d}")
+            path = base + ".log"
+            with open(path, "x", encoding="utf-8") as fh:
+                fh.write(f"# CSP task log started {time.strftime('%Y-%m-%d %H:%M:%S')} pid={os.getpid()} dry={self.dry}\n")
+            self._task_log_path = path
+        except Exception as e:  # noqa: BLE001
+            self._task_log_path = None
+            try:
+                self._given_log(f"创建任务日志失败：{e}")
+            except Exception:
+                pass
+        return self._task_log_path
+
+    def _task_log(self, *args, **kwargs) -> None:
+        """Mirror to the caller's logger and append the same line to disk."""
+        msg = " ".join(str(a) for a in args)
+        try:
+            self._given_log(*args, **kwargs)
+        except Exception:
+            pass
+        path = self._open_task_log()
+        if not path:
+            return
+        try:
+            level = kwargs.get("level") or (args[1] if len(args) > 1 else "info")
+            stamp = time.strftime("%Y-%m-%d %H:%M:%S")
+            with open(path, "a", encoding="utf-8") as fh:
+                for line in (msg.splitlines() or [""]):
+                    fh.write(f"[{stamp}] [{level}] {line}\n")
+                fh.flush()
+        except Exception:
+            # Logging must never break automation; the GUI copy still exists.
+            pass
 
     # ------------------------------------------------ events
     def _start(self, item):
@@ -319,7 +403,8 @@ class DailyRunner:
             self.game = None
         return self.game
 
-    def _ensure_world(self, g=None, tries: int = 8) -> bool:
+    def _ensure_world(self, g=None, tries: int = 8,
+                      allow_monthly: bool = True) -> bool:
         """Wait until the game world HUD is confirmed, leaving panels safely.
 
         The previous loop blindly pressed ESC after every unrecognised frame.
@@ -327,6 +412,12 @@ class DailyRunner:
         ESC closed it again), looking like wild page flipping.  Now ESC is
         sent only when the OCR text positively identifies a non-world panel,
         at most three times; unknown/loading frames are simply re-read.
+
+        The monthly-card daily-first-login flow is handled explicitly and is
+        TWO-STAGE: legend → click 1 → "获得月卡资源" prompt → click 2 → world.
+        Neither stage ever sends ESC or falls into the unknown-frame path; a
+        stage that remains visible is retried with a bounded budget and its
+        exact state is reported on failure.
         """
         from sc.live import Live
         g = g or self._get_game()
@@ -339,13 +430,17 @@ class DailyRunner:
             return False
         esc = 0
         last_t = ""
+        monthly = MonthlyCardFlow(click_interval=0.0)
         for _attempt in range(max(1, int(tries))):
+            frame = None
+            hits = []
             try:
                 # One capture + one OCR per probe; template-only helpers and
                 # test doubles without frame()/texts() fall back to text().
                 if hasattr(L, "frame") and hasattr(L, "texts"):
                     frame = L.frame()
-                    t = " | ".join(h[0] for h in L.texts(frame))
+                    hits = L.texts(frame)
+                    t = " | ".join(h[0] for h in hits)
                 else:
                     t = L.text()
             except _stop.StopRequested:
@@ -357,6 +452,53 @@ class DailyRunner:
             last_t = t or ""
             if is_world_text(last_t):
                 return True
+            if frame is not None and hits:
+                try:
+                    from sc.live_guard import detect_network_dialog
+                    net_dialog = detect_network_dialog(frame, hits)
+                except Exception:
+                    net_dialog = None
+                if net_dialog is not None:
+                    # A disconnect dialog is not a panel to ESC out of.  Never
+                    # send any key here; report not-in-world and let the
+                    # task-level guard / external watchdog handle recovery.
+                    self.log("检测到网络异常弹窗（"
+                             f"{net_dialog.get('message', '')!r}）：不发送 ESC/点击，"
+                             "等待网络恢复或外部 watchdog")
+                    return False
+            if allow_monthly and frame is not None and hits:
+                try:
+                    legend = detect_monthly_card(frame, hits)
+                    reward = (None if legend is not None
+                              else detect_monthly_reward(frame, hits))
+                except Exception as e:  # noqa: BLE001
+                    legend = reward = None
+                    self.log(f"月卡登录提示识别异常：{e}")
+                if legend is not None or reward is not None:
+                    stage = "legend" if legend is not None else "reward"
+                    item = legend if legend is not None else reward
+                    if monthly.take_click(stage, time.time()):
+                        try:
+                            cx, cy = item.click
+                            L.click(cx, cy)
+                            if stage == "legend":
+                                self.log(f"月卡每日登录图例：{item.describe()} → "
+                                         f"第1次点击「{item.click_reason}」({cx},{cy})，"
+                                         "等待获得月卡资源提示")
+                            else:
+                                self.log(f"月卡奖励提示：{item.describe()} → "
+                                         f"第2次点击「{item.click_reason}」({cx},{cy})，"
+                                         "等待进入世界")
+                            time.sleep(1.0)
+                        except _stop.StopRequested:
+                            raise
+                        except Exception as e:  # noqa: BLE001
+                            self.log(f"推进月卡登录提示时点击失败：{e}")
+                            time.sleep(0.35)
+                    else:
+                        # Same animated prompt still visible: do not spam clicks.
+                        time.sleep(0.55)
+                    continue
             if looks_non_world(last_t) and esc < 3:
                 try:
                     L.press("esc")
@@ -370,7 +512,13 @@ class DailyRunner:
             else:
                 # Loading/transition or an OCR miss: do not toggle the menu.
                 time.sleep(0.55)
-        self.log(f"未确认进入游戏世界（尝试 {tries} 次，ESC {esc} 次）：{last_t[:120]!r}")
+        if allow_monthly:
+            self.log(f"未确认进入游戏世界（尝试 {tries} 次，ESC {esc} 次）：{last_t[:120]!r}；"
+                     f"{monthly.timeout_detail()}")
+        else:
+            # Quick read-only world probe: never pretend a monthly prompt seen
+            # here was "unrecognised" (the full pass below will advance it).
+            self.log(f"快速探测未处于游戏世界（尝试 {tries} 次，ESC {esc} 次）：{last_t[:120]!r}")
         return False
 
     # ------------------------------------------------ step impls
@@ -379,14 +527,18 @@ class DailyRunner:
             self._result("launch", "planned", "干跑：未启动游戏")
             return True
         g = self._get_game()
-        if g and self._ensure_world(g, tries=1):
+        # Quick probe without monthly clicks: already in the world?
+        if g and self._ensure_world(g, tries=1, allow_monthly=False):
             self._result("launch", "ok", "游戏已在世界，无需启动")
+            return True
+        if g and self._ensure_world(g):
+            # Already-running client left on a known transient login page
+            # (including monthly-card legend → reward prompt → world).  This
+            # pass safely advanced it; do not ask the launcher to start again.
+            self._result("launch", "ok", "游戏已在运行，已进入游戏世界，无需重新启动")
             return True
         confirmed = False
         try:
-            if g and not self._ensure_world(g):
-                # 已在游戏里（菜单/弹窗）时先不重新拉起
-                pass
             # ctx.launch() returns True only when the launch flow itself
             # observed the world HUD (see tasks.launch.main).  It no longer
             # means merely "a game window exists".
@@ -439,6 +591,23 @@ class DailyRunner:
         results = [str(x) for x in (res.get("results") or [])]
         fin = results.count("finished")
         claims = results.count("claim:claimed")
+        abort_code = next((str(x) for x in results
+                           if str(x).startswith(("network_", "monthly_"))), "")
+        if not abort_code:
+            reason0 = str(res.get("stop_reason") or "")
+            if reason0.startswith(("network_", "monthly_")):
+                abort_code = reason0
+        if not abort_code and str(res.get("error") or "").startswith(("network_", "monthly_")):
+            abort_code = str(res.get("error")).split(":", 1)[0].strip()
+        if abort_code:
+            # No world-recovery ESC, no post-run stamina OCR: freeze input and
+            # hand the exact status to the outer watchdog.
+            self._fatal_abort = abort_code
+            self._result("auto.stamina", "fail",
+                         f"{abort_code}：历练本局中止（已完成 {fin} 轮）；"
+                         "已停止发键并保留当前画面，等待外部 watchdog",
+                         res.get("error") or res.get("stop_reason") or abort_code)
+            return
         after = None
         try:
             self._ensure_world(g)
@@ -490,11 +659,15 @@ class DailyRunner:
                          "按规则没有可执行轮次")
             return
         cost_detail = ""
+        # delta 是期内“净减少”（期初 - 期末），不是扣费总额。自然恢复是期间收入：
+        # 期末 = 期初 + 自然恢复 - 消耗，故 消耗 = 期初 + 自然恢复 - 期末。
+        # 结算 OCR 可信时用它确认总消耗，净减少与总消耗之差即自然恢复；OCR 缺失时
+        # 由 reconcile 在同一净值口径下按容差核对，不能把净减少直接当成已消耗。
+        from tasks.stamina_cost import MAX_REGEN, reconcile_stamina_cost
         if claimed_costs:
-            # 交叉核对：合法档位的结算 OCR 读数 + 计划档位 + 实测精力差。
-            # 异常 OCR（如 30 读成 3）不能一票否决实测确认的正确扣减；
-            # 但读数与实测相符的少扣/多扣、读数不符所选档位仍判失败。
-            from tasks.stamina_cost import MAX_REGEN, reconcile_stamina_cost
+            # 交叉核对：合法档位的结算 OCR 读数 + 计划档位 + 实测精力净变化。
+            # 异常 OCR（如 30 读成 3）不能一票否决净值确认的正确扣费；
+            # 但读数与净值相符的少扣/多扣、读数不符所选档位仍判失败。
             rec = reconcile_stamina_cost(exp_cost, claimed_costs, delta,
                                          evidence=res.get("claimed_cost_evidence"))
             cost_ok = bool(rec.get("ok"))
@@ -502,36 +675,64 @@ class DailyRunner:
             mode = rec.get("mode")
             regen = rec.get("regen")
             if mode == "ocr":
-                cost_txt = f"结算页确认消耗 {rec.get('total')}（预期 {exp_cost}）"
+                converted_n = int(rec.get("converted_count") or 0)
+                if converted_n:
+                    # x60 double-reward tier: the settlement page prints the base
+                    # price 30 and "双倍" reward badges; the real charge is 30 x 2
+                    # = 60 per converted round.  Spell the conversion out instead
+                    # of silently presenting the displayed base number as the cost.
+                    shown = "/".join(str(v) for v in (rec.get("converted_displays") or []))
+                    total_txt = rec.get("total")
+                    if converted_n == len(rec.get("ocr_readings") or []):
+                        cost_txt = (f"结算页双倍档按基础档显示消耗 {shown}（同帧带「双倍」奖励标记），"
+                                    f"按 x60 双倍档折算 30×2=60/轮，实际合计 {total_txt}（预期 {exp_cost}）")
+                    else:
+                        cost_txt = (f"结算页确认消耗 {total_txt}（预期 {exp_cost}）；"
+                                    f"其中 {converted_n} 轮按基础档显示 {shown}（同帧带「双倍」奖励标记），"
+                                    f"按 x60 双倍档折算 30×2=60/轮计入实际消耗")
+                else:
+                    cost_txt = f"结算页确认消耗 {rec.get('total')}（预期 {exp_cost}）"
                 if rec.get("repaired"):
                     cost_txt += "；OCR拆位读数已按相邻字框还原"
                 if delta is not None:
                     if cost_ok and isinstance(regen, int) and 0 < regen <= MAX_REGEN:
-                        cost_txt += f"；期间自然恢复约 +{regen}"
+                        cost_txt += (f"；实测精力 {before}→{after}（净减少 {delta}），"
+                                     f"期间自然恢复约 +{regen}")
+                    elif cost_ok and converted_n and regen == 0:
+                        cost_txt += (f"；实测精力 {before}→{after}（净减少 {delta}）"
+                                     f"与双倍档折算应扣一致")
                     elif not cost_ok:
                         cost_txt += f"；精力读数 {before}→{after}"
+                if converted_n and delta is None:
+                    cost_txt += "；实测精力读数不可用，本次仅有结算页语义证据、未能用精力差交叉验证"
             elif mode == "delta_bad_ocr":
                 raws = "/".join(str(v) for v in (rec.get("raw_values") or []))
                 cost_txt = (f"结算页OCR读数 {raws} 异常（合法档位仅30/60）；"
-                            f"实测精力 {before}→{after}（扣除 {delta}）"
+                            f"实测精力 {before}→{after}（净减少 {delta}）"
                             f"确认消耗 {exp_cost}（预期 {exp_cost}）")
                 if isinstance(regen, int) and regen > 0:
                     cost_txt += f"；期间自然恢复约 +{regen}"
             elif mode == "delta_overrode_ocr":
                 # Legal-tier OCR reading conflicted with both the plan and the
-                # measured drop; delta uniquely confirms the planned cost.
+                # measured net drop; delta uniquely confirms the planned cost.
                 ocr_txt = "/".join(str(v) for v in (rec.get("ocr_readings") or [])) \
                     or str(rec.get("trusted_total"))
                 cost_txt = (f"结算页OCR读数 {ocr_txt} 与实测不符；"
-                            f"实测精力 {before}→{after}（扣除 {delta}）"
+                            f"实测精力 {before}→{after}（净减少 {delta}）"
                             f"确认消耗 {exp_cost}（预期 {exp_cost}）")
                 if isinstance(regen, int) and regen > 0:
                     cost_txt += f"；期间自然恢复约 +{regen}"
             elif mode == "delta_missing_ocr":
-                cost_txt = (f"结算页未读到消耗；实测精力 {before}→{after}（扣除 {delta}）"
-                            f"确认消耗 {exp_cost}（预期 {exp_cost}）")
-                if isinstance(regen, int) and regen > 0:
-                    cost_txt += f"；期间自然恢复约 +{regen}"
+                if isinstance(regen, int) and regen > 0 and before is not None and after is not None:
+                    # Spell out the same-basis gross/net reconciliation: the drop is smaller
+                    # only because natural recovery added income during the run.
+                    cost_txt = (f"结算页未读到消耗；实测精力 {before}→{after}（净减少 {delta}）；"
+                                f"按同一口径（期初 + 期间自然恢复 - 期末）：期初 {before} + "
+                                f"期间自然恢复约 +{regen} - 期末 {after} = 消耗 {rec.get('total')}"
+                                f"（预期 {exp_cost}）")
+                else:
+                    cost_txt = (f"结算页未读到消耗；实测精力 {before}→{after}（净减少 {delta}）"
+                                f"确认消耗 {exp_cost}（预期 {exp_cost}）")
             elif mode == "missing_unverified":
                 cost_txt = f"结算页未读到消耗，精力读数不可用（未能交叉验证，预期 {exp_cost}）"
             else:
@@ -541,14 +742,33 @@ class DailyRunner:
                         and f"{before}→{after}" not in cost_txt:
                     cost_txt += f"；精力读数 {before}→{after}"
         else:
-            cost_ok = delta is None or delta == exp_cost
-            cost_detail = f"精力消耗 {delta}，预期 {exp_cost}"
+            # Legacy/mocked trainer result without per-round claim evidence: same net rule.
             if delta is None:
+                cost_ok = True
+                cost_detail = ""
                 cost_txt = "精力 未读到"
-            elif delta >= 0:
-                cost_txt = f"精力 {before}→{after}（消耗 {delta}）"
             else:
-                cost_txt = f"精力 {before}→{after}（增加 {-delta}）"
+                regen = exp_cost - delta
+                cost_ok = 0 <= regen <= MAX_REGEN
+                if cost_ok and regen > 0 and before is not None and after is not None:
+                    cost_txt = (f"精力 {before}→{after}（净减少 {delta}）；"
+                                f"按同一口径（期初 + 期间自然恢复 - 期末）：期初 {before} + "
+                                f"期间自然恢复约 +{regen} - 期末 {after} = 消耗 {exp_cost}"
+                                f"（预期 {exp_cost}）")
+                    cost_detail = ""
+                elif cost_ok:
+                    cost_txt = (f"精力 {before}→{after}（净减少 {delta}）"
+                                f"确认消耗 {exp_cost}（预期 {exp_cost}）")
+                    cost_detail = ""
+                else:
+                    if delta > exp_cost:
+                        cost_detail = (f"实测精力净减少 {delta}，超过预期消耗 {exp_cost}"
+                                       f"（至少多扣 {delta - exp_cost}）")
+                    else:
+                        cost_detail = (f"实测精力仅净减少 {delta}，按自然恢复容差 "
+                                       f"0–{MAX_REGEN} 不足以确认预期消耗 {exp_cost}"
+                                       f"（相差 {exp_cost - delta}）")
+                    cost_txt = cost_detail
         actual = f"战斗完成 {fin}/{planned_runs}，领奖 {claims}/{planned_runs}，{cost_txt}"
         if multi_txt:
             actual += multi_txt
@@ -663,17 +883,13 @@ class DailyRunner:
         from tasks.coffee import run_coffee
         c = normalize_coffee_cfg(self.plan)
         claims = int(c["claims"])
-        explicit = bool(c["has_runs"])
-        runs_req = int(c["runs"]) if explicit else None
+        runs_req = int(c["runs"])
         effective = int(c["effective_claims"])
         if self.dry:
-            if explicit:
-                self._result("auto.coffee", "planned",
-                             f"干跑：未进入咖啡工坊（计划 {runs_req} 次营业，领奖预算 {effective} 次）")
-            else:
-                self._result("auto.coffee", "planned", "干跑：未进入咖啡工坊")
+            self._result("auto.coffee", "planned",
+                         f"干跑：未进入咖啡工坊（计划 {runs_req} 次营业，领奖预算 {effective} 次）")
             return
-        if explicit and runs_req <= 0:
+        if runs_req <= 0:
             self._result("auto.coffee", "skip", "计划 0 次营业，未执行（未启动/操作游戏）")
             return
         g = self._get_game()
@@ -683,40 +899,37 @@ class DailyRunner:
         self._ensure_world(g)
         t0 = time.time()
         try:
-            if explicit:
-                res = run_coffee(Live(game=g), claims=effective, log=self.log,
-                                 enter=True, exit_world=True, runs=runs_req)
-            else:
-                # Legacy daily plan (no runs key): identical call to v1.2.0.
-                res = run_coffee(Live(game=g), claims=claims, log=self.log,
-                                 enter=True, exit_world=True)
+            # The canonical plan always carries the actual number of sessions.
+            # Legacy claims-only daily configs were migrated by normalize_coffee_cfg
+            # above, so they run the same bounded multi-session loop as the
+            # independent page; claims is the shared budget (<= runs).
+            res = run_coffee(Live(game=g), claims=effective, log=self.log,
+                             enter=True, exit_world=True, runs=runs_req)
         except Exception as e:  # noqa: BLE001
             self._result("auto.coffee", "fail", f"咖啡工坊异常：{e}")
             return
         got = int(res.get("claimed", 0) or 0)
         world = bool(res.get("world"))
         stop = res.get("stop")
-        if explicit:
-            rounds = res.get("runs")
-            rounds = rounds if isinstance(rounds, list) else []
-            done = len(rounds)
-            served = int(res.get("served", 0) or 0)
-            won_all = done >= runs_req and all(bool(r.get("won")) for r in rounds)
-            cost_bits = [str(r.get("cost")) for r in rounds
-                         if isinstance(r, dict) and r.get("cost") is not None]
-            actual = (f"stop={stop}，完成 {done}/{runs_req} 次营业，出杯 {served}，"
-                      f"领奖 {got}/{effective} 次（预算 {claims} 次），"
-                      f"消耗 {','.join(cost_bits) or '-'}，回世界={world}，"
-                      f"用时 {time.time() - t0:.0f}s")
-            ok = (stop == "done" and done >= runs_req and won_all
-                  and got >= effective and world)
-            detail = "预期：" + expected_text("auto.coffee", self.plan)
-        else:
-            actual = (f"stop={stop}，出杯 {res.get('served', 0)}，领奖 {got}/{claims}，"
-                      f"消耗 {res.get('cost')}，奖励 {res.get('preview')}，回世界={world}，"
-                      f"用时 {time.time() - t0:.0f}s")
-            ok = stop == "done" and got >= claims and world
-            detail = "预期完成营业并领奖、回到世界"
+        # Never reduce a non-success to a bare "stopped"/"error": carry the real
+        # exception or operator-stop reason into the persisted report.
+        reason = str(res.get("stop_reason") or res.get("error") or "").strip()
+        reason_note = f"原因={reason}，" if stop != "done" and reason else ""
+        rounds = res.get("runs")
+        rounds = rounds if isinstance(rounds, list) else []
+        done = len(rounds)
+        served = int(res.get("served", 0) or 0)
+        won_all = (done >= runs_req
+                   and all(isinstance(r, dict) and bool(r.get("won")) for r in rounds))
+        cost_bits = [str(r.get("cost")) for r in rounds
+                     if isinstance(r, dict) and r.get("cost") is not None]
+        actual = (f"stop={stop}，{reason_note}完成 {done}/{runs_req} 次营业，出杯 {served}，"
+                  f"领奖 {got}/{effective} 次（预算 {claims} 次），"
+                  f"消耗 {','.join(cost_bits) or '-'}，回世界={world}，"
+                  f"用时 {time.time() - t0:.0f}s")
+        ok = (stop == "done" and done >= runs_req and won_all
+              and got >= effective and world)
+        detail = "预期：" + expected_text("auto.coffee", self.plan)
         if ok:
             self._result("auto.coffee", "ok", actual)
         else:
@@ -857,6 +1070,17 @@ class DailyRunner:
                   + f"；通关房间 {res.get('rooms_cleared', 0)}；结算 {len(rewards)} 次"
                   + rtxt + f"；用时 {res.get('elapsed', 0):.0f}s")
         st = res.get("status")
+        code = str(res.get("error") or st or "")
+        if code.startswith(("network_", "monthly_")):
+            # Honest structured failure: no settle/quit/purchase was sent after
+            # the abort; progress is preserved for the external watchdog.
+            self._fatal_abort = code
+            self._result("hotel", "fail",
+                         f"{code}：旅馆本局中止；每周积分 {wb}→{wa}；"
+                         f"已确认通关房间 {res.get('rooms_cleared', 0)}；"
+                         f"结算 {len(rewards)} 次；用时 {res.get('elapsed', 0):.0f}s",
+                         res.get("detail") or code)
+            return
         if res.get("ok"):
             self._result("hotel", "ok", actual)
         elif st == "mismatch":
@@ -897,6 +1121,7 @@ class DailyRunner:
 
     # ------------------------------------------------ main
     def run(self) -> dict:
+        self._open_task_log()
         items = enabled_items(self.plan)
         self.emit({"type": "plan", "items": [{"id": i, "title": ITEM_TITLES.get(i, i),
                                               "group": ITEM_GROUP.get(i, "")}
@@ -941,13 +1166,20 @@ class DailyRunner:
             except Exception as e:  # noqa: BLE001
                 self.log(traceback.format_exc())
                 self._result(item, "fail", f"异常：{e}")
+            if self._fatal_abort:
+                self.log(f"严重状态 {self._fatal_abort}：停止执行后续任务步骤，"
+                         "保留当前画面/进度，交由外部 watchdog 继续")
+                break
             if item == "end.close_game":
                 # 关闭游戏后，后续（关闭脚本）仍可执行
                 pass
         # Best-effort final cleanup: a failed/partial last step must not leave
         # the user stranded on an assist report, hub or menu page.
         cleanup_world = None
-        if not self.dry and self.game is not None and getattr(self.game, "alive", False):
+        if self._fatal_abort:
+            cleanup_world = False
+            self.log(f"收尾：存在中止状态 {self._fatal_abort}，不发 ESC/点击，保留当前画面")
+        elif not self.dry and self.game is not None and getattr(self.game, "alive", False):
             try:
                 cleanup_world = self._ensure_world(self.game, tries=4)
                 self.log("收尾：已回到游戏世界" if cleanup_world
@@ -963,13 +1195,26 @@ class DailyRunner:
         report = {"ok": ok, "results": self.results, "close_script": close_script,
                   "items": items, "dry": self.dry, "cleanup_world": cleanup_world,
                   "elapsed": round(time.time() - self._t0, 1)}
+        if self._fatal_abort:
+            report["abort"] = self._fatal_abort
+            if self._fatal_abort.startswith("network_"):
+                report["network_error"] = self._fatal_abort
+        if self._task_log_path:
+            report["task_log"] = self._task_log_path
         path = self._write_report(report)
         report["report_path"] = path
         summary = self._summary(ok)
-        self.emit({"type": "done", "ok": ok, "summary": summary,
+        if self._fatal_abort:
+            summary += f"；中止状态 {self._fatal_abort}（保留画面等待 watchdog）"
+        done_ev = {"type": "done", "ok": ok, "summary": summary,
                    "results": self.results, "close_script": close_script,
                    "report_path": path, "cleanup_world": cleanup_world,
-                   "elapsed": report["elapsed"]})
+                   "elapsed": report["elapsed"]}
+        if self._fatal_abort:
+            done_ev["abort"] = self._fatal_abort
+            if self._fatal_abort.startswith("network_"):
+                done_ev["network_error"] = self._fatal_abort
+        self.emit(done_ev)
         self.log(f"每日任务结束：{summary}（{report['elapsed']:.0f}s）", "ok" if ok else "warn")
         return report
 
@@ -1004,6 +1249,8 @@ class DailyRunner:
             if report.get("cleanup_world") is not None:
                 lines.append("- 收尾画面：" + ("已回到游戏世界" if report.get("cleanup_world")
                                                else "未确认回到游戏世界"))
+            if report.get("task_log"):
+                lines.append(f"- 完整任务日志：{report.get('task_log')}")
             lines += ["",
                      "| 步骤 | 状态 | 预期 | 实际 | 备注 |", "| --- | --- | --- | --- | --- |"]
             for r in self.results:
