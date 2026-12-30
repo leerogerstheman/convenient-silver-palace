@@ -539,8 +539,9 @@ def make_long_history(now):
 # =========================================================================== thumbnail matrix fixture
 # Explicit synthetic names (never read from the user's saves).  Each entry
 # checks a real bundled asset: gold/purple/blue character portraits, gold /
-# purple motive card art, alias spellings and deliberately unknown names that
-# must keep the letter badge.
+# purple motive card art, 3-star motives now mapped from nod.wiki (重金之谜 /
+# 功勋之谜, previously letter fallbacks), alias spellings and deliberately
+# unknown names that must keep the letter badge.
 ICON_MATRIX_ROWS = [
     ("限时剧目", 1.0, "gold", "馨西亚二世·千金"),
     ("限时剧目", 2.0, "purple", "法索"),
@@ -579,7 +580,7 @@ ICON_MATRIX_EXPECTED = {
     "劳伦警长": "char_laolun.jpg", "尔阁酒保": "char_erge.jpg",
     "菲斯": "char_feisi.jpg", "侦探（女）": "char_detective_f.jpg",
     "古科·酒保": "char_guke.jpg", "青春期之谜": "motive_qingchunqi.jpg",
-    "白蔷薇侍从": "", "重金之谜": "", "巡夜人": "", "功勋之谜": "",
+    "白蔷薇侍从": "", "重金之谜": "motive_zhongjin.jpg", "巡夜人": "", "功勋之谜": "motive_gongxun.jpg",
     "不存在四星": "", "白蔷薇的誓约": "", "未知角色·无图": "", "旧日回响": "",
 }
 
@@ -1184,7 +1185,8 @@ def run_main(outdir):
     check(set(matrix_rows) == set(ICON_MATRIX_EXPECTED), "matrix fixture contains every synthetic category exactly once", str(sorted(set(ICON_MATRIX_EXPECTED) - set(matrix_rows))))
     for name, want in ICON_MATRIX_EXPECTED.items():
         check(matrix_rows[name]["icon"] == want, f"icon map: {name} -> {want or 'letter fallback'}", matrix_rows[name]["icon"])
-    check(set(matrix_v["icons"]) == {v for v in ICON_MATRIX_EXPECTED.values() if v}, "matrix icon table holds exactly the 14 referenced bundled files", str(sorted(matrix_v["icons"])))
+    _matrix_ids = {v for v in ICON_MATRIX_EXPECTED.values() if v}
+    check(set(matrix_v["icons"]) == _matrix_ids, f"matrix icon table holds exactly the {len(_matrix_ids)} referenced bundled files", str(sorted(matrix_v["icons"])))
     check(all(len(u) < 16000 for u in matrix_v["icons"].values()) and all(matrix_rows[n]["icon"] == "" for n, w in ICON_MATRIX_EXPECTED.items() if not w), "mapped DTO stays small and unknown names carry no icon id")
     report["thumbnails"] = {"icons_referenced": sorted(matrix_v["icons"].keys()),
                             "data_url_bytes": {k: len(v) for k, v in matrix_v["icons"].items()}}
@@ -1195,8 +1197,8 @@ def run_main(outdir):
     vm = check_state(host_matrix, icon_hist, "all", "180", "all", "thumbnail matrix all/180")
     matrix_load = jj(host_matrix, AVATAR_LOAD_JS)
     report["thumbnails"]["matrix_default"] = matrix_load
-    check(matrix_load["loaded"] == matrix_load["total"] == 28 and matrix_load["fallbackAvatars"] == 11,
-          "matrix all/180: 28 decoded art avatars (halo+detail) and 11 letter fallbacks", str(matrix_load))
+    check(matrix_load["loaded"] == matrix_load["total"] == 30 and matrix_load["fallbackAvatars"] == 9,
+          "matrix all/180: 30 decoded art avatars (halo+detail) and 9 letter fallbacks", str(matrix_load))
     layout_m = layout_of(host_matrix)
     check(layout_m["docScrollWidth"] <= layout_m["docClientWidth"] + 1 and not layout_m["offenders"], "matrix default: no horizontal overflow", str(layout_m["offenders"]))
     grab(host_matrix, outdir, "gacha_1440x900_thumbnails_matrix.png", report)

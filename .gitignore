@@ -77,6 +77,7 @@ __pycache__/
 !/tools/test_fast100.py
 !/tools/test_gacha_icons.py
 !/tools/test_gacha.py
+!/tools/fetch_nod_motive_icons.py
 !/tools/test_screens_focus.py
 !/tools/test_fightdsl.py
 !/tools/test_web_bridge_offline.py

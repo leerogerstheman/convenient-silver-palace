@@ -149,7 +149,7 @@ Qt WebEngine 在构建时合并 Chromium；分发时除 Qt 条款外还须遵守
 | 高 | **QtWebEngine/Chromium notices 与版本对应**：126 页为官方在线快照，非完整生成式 notices；`opengl32sw.dll` 与非 WebEngine 第三方未逐模块覆盖。 | 确认最终 notices、补丁级版本映射、源码/要约义务；补取 Qt 其他第三方及 `opengl32sw.dll` 的许可或按许可路径替换。 |
 | 高 | **RapidOCR 三个 ONNX 模型权重**：`ch_PP-OCRv4_det_infer.onnx`、`ch_PP-OCRv4_rec_infer.onnx`、`ch_ppocr_mobile_v2.0_cls_infer.onnx` 实际随包；工程代码 Apache-2.0 不证明权重许可。 | 向 RapidOCR/PaddleOCR 权利方确认模型权重版权与再分发条件，或移除/替换权重；保留实际权重哈希与通知。 |
 | 高 | **OK-SP 运行时子集无授权证据**：最终包实际随包的 5 个数据/权重文件未取得作者许可；仓库仍保留 11 文件参考副本，但源码/说明已确认不在最终包。 | 取得作者书面许可/澄清或移除对应功能；不得把这 5 个文件误称为开源可用。 |
-| 高 | **游戏素材与 AI 生成图标权利未清**：地图底图、25 个抽卡缩略图、界面识别模板、游戏名称/文本，以及 Anima Turbo/社区角色 LoRA 生成的应用图标；开源软件许可不覆盖。 | 见 [`docs/CREDITS.md`](docs/CREDITS.md)；逐项确认/替换/移除，保留来源线索，不宣称官方授权或完整版权。 |
+| 高 | **游戏素材与 AI 生成图标权利未清**：地图底图、92 个抽卡缩略图、界面识别模板、游戏名称/文本，以及 Anima Turbo/社区角色 LoRA 生成的应用图标；开源软件许可不覆盖。 | 见 [`docs/CREDITS.md`](docs/CREDITS.md)；逐项确认/替换/移除，保留来源线索，不宣称官方授权或完整版权。 |
 | 中高 | **14 份 MSVC 运行库无 Microsoft 条款/再分发资格核对**。 | 按 Microsoft 适用再分发条款确认来源、附所需通知或减少副本；不得以 Qt/MIT/BSD 文本推定覆盖。 |
 | 中 | **9 个运行时依赖观察项的 PYZ 状态未证明**：`_internal` 无独立文件，可能冻结进 exe。另有 7 个构建/安装工具不计为运行时库。 | 若需逐模块证明，只读解包 exe 的 CArchive/PYZ 或审阅构建 TOC；实际纳入者适用其许可证。保留 PyInstaller Bootloader Exception 与 hooks 许可原文。 |
 | 中 | **ViGEmClient 版本对应**：Client PE 1.0.0.1 与上游 master MIT 精确对应未证。最终包已确认无 MSI、setup、tests 等非运行文件；仓库参考副本仍可能含安装器。 | 确认实际随包两个 Client DLL 的许可与上游版本对应；如未来版本重新带入安装器，另审其 EULA/内嵌组件。 |

@@ -13,7 +13,7 @@ CSP（Convenient Silver Palace）是非官方、非营利的爱好者工具，�
 | **korv.top 白银城全收集地图** | 默认点位数据 `data/map_points.json` | 玩家社区整理的数据，版权归原作者；CSP 用于本地路线规划与地图展示。本次没有核实该数据集的再分发许可条款，不能仅因公开可访问就推定允许随包再分发；如需发布，应尊重原作者说明或取得许可。 |
 | **Gucia Library**（Bilibili：Hyperlayer / 五号；<https://github.com/Mercynuonuo/gucia-library-map> ） | 可选的本机点位数据源 | CSP **不包含**其 `data.js`、图片或美术；只有用户指定本机解压目录时才只读读取。其代码与数据/美术的许可并不相同，详见原仓库说明。 |
 | **游戏内地图底图** | `data/map.webp` | 用于城市地图 SIFT 图像对齐与坐标投影；素材/画面来自游戏，权利归其权利人，CSP 不主张所有权，也不写有官方再分发许可。 |
-| **抽卡图标/立绘缩略图** | `gui/assets/gacha/*.jpg`（25 个 JPEG）及索引 `data/gacha_icons.json` | 抽卡记录页的本地缩略图，缺图退回文字卡片。索引自述为“官方公开物料，版权归 Elementa/乐元素 所有”，但实际来源 URL 混合了第三方玩家 wiki <https://www.eryou-wiki.com/baiyin/codex.html>、TapTap 动态与 Bilibili 视频（具体见 `data/gacha_icons.json` 的 `source`）。**本次没有核实这些账号/页面的官方性、授权链或允许再分发的范围**；“官方公开”是原索引的标注，不能当作许可证据。 |
+| **抽卡图标/立绘缩略图** | `gui/assets/gacha/*.jpg`（92 个 JPEG，清单引用其中 91 个；既有的 `char_leike.jpg` 未被引用）及索引 `data/gacha_icons.json` | 抽卡记录页的本地 128×128 缩略图，缺图退回文字卡片。角色缩略图与 4 张旧动机图（`motive_xintiaolv.jpg`、`motive_qishijingshen.jpg`、`motive_shizhongliuhuo.jpg`、`motive_qingchunqi.jpg`）沿用原有来源：索引原标注为“官方公开物料，版权归 Elementa/乐元素 所有”，实际来源 URL 混合了第三方玩家 wiki <https://www.eryou-wiki.com/baiyin/codex.html>、TapTap 动态与 Bilibili 视频（具体见 `data/gacha_icons.json` 的 `source`）；**这些账号/页面的官方性、授权链或允许再分发的范围没有核实**，“官方公开”只是原索引的标注，不能当作许可证据。2026-12-30 新增的 67 张动机缩略图裁剪/转码自第三方社区资料站 **nod.wiki 动机图鉴**的页面缩略图（<https://nod.wiki/zh-cn/silver-palace/wiki?sp=motives&pg=1>、`pg=2`，访问日期 2026-12-30；**非官方来源**），`data/gacha_icons.json` 的 `nod_wiki` 块逐条记录条目编号、来源图片路径、裁剪框与权利声明；**该站的许可/授权链及再分发范围同样未核实**，未取得官方或该站的素材授权。 |
 | **界面识别模板与截图派生素材** | `templates/*.png`、`gui/assets/*`（含背景、按钮、面板识别图等） | 项目记录为从游戏画面截取、裁剪或绘制，用于识别按钮/面板/图标及咖啡工坊等交互控件。对游戏 UI、角色与场景的衍生使用仍可能涉及原权利人权利；项目仅主张自己实际投入的截图整理/加工，不主张游戏原作权利，也未取得官方素材再分发许可。 |
 | **游戏名称与界面文本** | 文档、界面、i18n 文本等中的名称/描述 | 名称、商标与受保护文本归各自权利人；社区资料只作事实参考，不表示其认可或授权 CSP。 |
 
@@ -47,7 +47,7 @@ CSP（Convenient Silver Palace）是非官方、非营利的爱好者工具，�
 
 ## 非代码资产发布前核对清单（工程建议，不是法律意见）
 
-- [ ] 逐项确认/替换/移除未获明确再分发依据的抽卡图标、游戏底图、截图派生模板；保留 `data/gacha_icons.json` 的真实来源记录，不把第三方 wiki/视频页面误写成“已授权官方素材”。
+- [ ] 逐项确认/替换/移除未获明确再分发依据的抽卡图标、游戏底图、截图派生模板；保留 `data/gacha_icons.json` 的真实来源记录（含 2026-12-30 新增的 67 张 nod.wiki 第三方动机缩略图及 `nod_wiki` 元数据），不把第三方 wiki/视频页面误写成“已授权官方素材”。
 - [ ] 对 AI 生成图标核实所用基础模型、Anima Turbo、角色 LoRA 及其他投入素材当时的许可/使用条款是否允许预期分发，并保留生成/后处理记录；不宣称官方授权。
 - [ ] 未取得许可前不把上述素材作为可自由复用的开源资产对外提供；尊重权利人的下架/替换请求，UI 已有缺图文字兜底时可评估移除受争议缩略图的影响。
 - [ ] 非代码素材的许可核查与软件第三方通知（见根目录通知）分别由发布负责人和法务确认，不能互相替代。

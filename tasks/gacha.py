@@ -1063,9 +1063,9 @@ def fetch_uid_from_ocr(L) -> str:
 # ------------------------------------------------------------------ 前端用数据整理
 RARITY_LABEL = {"gold": "5★", "purple": "4★", "blue": "3★", "": "普通"}
 
-# ---------------------------------------------------------------- 页面展示用官方素材
-# 来源见 data/gacha_icons.json 的 source 字段与 tools/prepare_gacha_icons.py；
-# 仅本地抽卡记录页展示，版权归 Elementa/乐元素 所有。
+# ---------------------------------------------------------------- 页面展示用本地缩略图
+# 来源见 data/gacha_icons.json 的 source / nod_wiki 字段与 tools/fetch_nod_motive_icons.py；
+# 仅本地抽卡记录页展示，权利归原权利人（游戏美术版权归 Elementa/乐元素 所有），未取得再分发授权。
 GACHA_ASSET_DIR = os.path.join(ROOT, "gui", "assets", "gacha")
 GACHA_ICON_MAP_PATH = os.path.join(ROOT, "data", "gacha_icons.json")
 _ICON_MAP_CACHE = None

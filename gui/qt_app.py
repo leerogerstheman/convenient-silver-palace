@@ -2390,7 +2390,7 @@ class MainWindow(QMainWindow):
         self.g_table.setWordWrap(True)
         self.g_table.set_min_row_height(36)
         tl.addWidget(self.g_table)
-        foot = QLabel(T("时间范围可选「近 180 天」或「至今」；「至今」显示本地存档中的全部历史记录，不设时间下限。星级按游戏内名字颜色推断（金 5★ / 紫 4★ / 蓝 3★ / 普通）；「垫 N」= 该卡池内距上一次五星已抽 N 发，按各池完整历史计算，不受时间筛选影响。来源：游戏内「破幕记录」OCR，约 1 小时延迟。四/五星图标为官方立绘/官方卡面（来源见 data/gacha_icons.json），仅本地展示，版权归 Elementa/乐元素 所有。"))
+        foot = QLabel(T("时间范围可选「近 180 天」或「至今」；「至今」显示本地存档中的全部历史记录，不设时间下限。星级按游戏内名字颜色推断（金 5★ / 紫 4★ / 蓝 3★ / 普通）；「垫 N」= 该卡池内距上一次五星已抽 N 发，按各池完整历史计算，不受时间筛选影响。来源：游戏内「破幕记录」OCR，约 1 小时延迟。四/五星图标部分沿用原有来源（官方性未核实），动机图另取自第三方社区 wiki nod.wiki（非官方；来源见 data/gacha_icons.json）；仅本地展示，权利归原权利人（游戏美术版权归 Elementa/乐元素 所有），未取得再分发授权。"))
         foot.setObjectName("Muted")
         foot.setWordWrap(True)
         tl.addWidget(foot)
