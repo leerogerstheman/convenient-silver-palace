@@ -23,6 +23,7 @@ import os
 import re
 import sys
 import time
+from collections import Counter
 from datetime import datetime
 
 from sc import stop as _stop
@@ -208,12 +209,224 @@ def parse_page(items, frame=None, ocr=None):
     return rows, page, total, ibox
 
 
+# ------------------------------------------------------------------ 提前停止（按卡池核对旧存档）
+PAGE_SIZE = 5
+VALID_RECORD_TYPES = ("角色", "动机")
+
+
+def _valid_record_time(s):
+    """存档/OCR 时间必须是标准的 YYYY-MM-DD HH:MM:SS 且真实存在。"""
+    if not isinstance(s, str) or len(s) != 19:
+        return False
+    try:
+        dt = datetime.strptime(s, "%Y-%m-%d %H:%M:%S")
+    except ValueError:
+        return False
+    return dt.strftime("%Y-%m-%d %H:%M:%S") == s
+
+
+class _HistoryView:
+    """某个卡池的旧存档校验快照，只用于判断能否提前停止（不写存档）。
+
+    只有结构完整、key/n 自洽的旧存档才可用于提前停止；任何不确定都返回
+    ok=False 并给出原因，调用方回退到原来的全量翻页逻辑。
+    """
+
+    def __init__(self, history, banner):
+        self.banner = banner
+        self.ok = False
+        self.reason = ""
+        self.index = {}
+        self.time_counts = Counter()
+        self.count = 0
+        self._load(history)
+
+    def disable(self, reason):
+        self.ok = False
+        self.reason = reason
+
+    def _reject(self, reason):
+        self.index = {}
+        self.time_counts = Counter()
+        self.count = 0
+        self.disable(reason)
+
+    def _load(self, history):
+        if not isinstance(history, dict) or not isinstance(history.get("records"), list):
+            self._reject("旧存档不可读或格式异常")
+            return
+        records = history["records"]
+        if not records:
+            self._reject("旧存档为空（首次全量采集）")
+            return
+        idx = {}
+        time_counts = Counter()
+        n_by_sig = {}
+        for r in records:
+            if not isinstance(r, dict):
+                self._reject("旧存档含损坏条目")
+                return
+            # 其它卡池的条目由各自卡池独立校验，这里只看当前卡池。
+            rb = r.get("banner")
+            if not isinstance(rb, str) or not rb:
+                self._reject("旧存档含缺少卡池字段的损坏条目")
+                return
+            if rb != self.banner:
+                continue
+            typ, name, tm, n = r.get("type"), r.get("name"), r.get("time"), r.get("n")
+            color = r.get("color")
+            if (not isinstance(typ, str) or typ not in VALID_RECORD_TYPES
+                    or not isinstance(name, str) or not name or name != name.strip()
+                    or not _valid_record_time(tm)
+                    or isinstance(n, bool) or not isinstance(n, int) or n < 0
+                    or not isinstance(color, str)):
+                self._reject(f"旧存档「{self.banner}」存在字段缺失或异常的记录")
+                return
+            key = r.get("key")
+            if not isinstance(key, str) or not key or key != record_key(r):
+                self._reject(f"旧存档「{self.banner}」的记录 key 缺失或与字段不一致")
+                return
+            if key in idx:
+                self._reject(f"旧存档「{self.banner}」存在重复 key")
+                return
+            idx[key] = (typ, name, self.banner, tm, n)
+            time_counts[tm] += 1
+            n_by_sig.setdefault((typ, name, tm), []).append(n)
+        if not idx:
+            self._reject(f"旧存档中暂无「{self.banner}」记录")
+            return
+        for ns in n_by_sig.values():
+            if sorted(ns) != list(range(len(ns))):
+                self._reject(f"旧存档「{self.banner}」的同秒序号 n 不连续")
+                return
+        self.index = idx
+        self.time_counts = time_counts
+        self.count = len(idx)
+        self.ok = True
+        self.reason = ""
+
+
+class _EarlyStopTracker:
+    """逐页核对：整页都能在旧存档找到（含同秒 n 序号），且页尾最旧批次已完整覆盖时才允许停。
+
+    记录顺序与 merge_records_ex 完全一致：从第 1 页起按 scrape 顺序累计每个
+    (type,name,banner,time) 已出现的次数，作为本页该行的 n；key 用 record_key 计算。
+    任何异常页/异常行只关闭当前卡池的提前停止，不改变原翻页与合并流程。
+    """
+
+    def __init__(self, history, banner):
+        self.banner = banner
+        self.view = _HistoryView(history, banner)
+        self.enabled = self.view.ok
+        self.blocked_reason = "" if self.enabled else self.view.reason
+        self.seen_sig = Counter()
+        self.seen_time = Counter()
+        self.new_count = 0          # 已读页里旧存档没有的有效行数（本次新增候选）
+        self.last_page = 0
+        self.last_total = None
+
+    def _block(self, reason):
+        self.enabled = False
+        self.blocked_reason = reason
+
+    def evaluate(self, rows, page, total):
+        """处理当前页 → (是否可提前停止, 说明)。"""
+        if not self.enabled:
+            return False, ""
+        if (isinstance(page, bool) or isinstance(total, bool)
+                or not isinstance(page, int) or not isinstance(total, int)):
+            self._block(f"页码异常（{page!r}/{total!r}）")
+            return False, ""
+        if page < 1 or total < 1 or page > total:
+            self._block(f"页码异常（第 {page} 页 / 共 {total} 页）")
+            return False, ""
+        if self.last_page == 0:
+            if page != 1:
+                self._block(f"起始页不是第 1 页（实际第 {page} 页）")
+                return False, ""
+            high = PAGE_SIZE * total
+            if self.view.count > high:
+                self._block(f"旧存档「{self.banner}」{self.view.count} 条超过游戏共 {total} 页"
+                            f"最多可容纳的 {high} 条，存档与页数不一致")
+                return False, ""
+        elif page != self.last_page + 1 or total != self.last_total:
+            self._block(f"页码不连续（{self.last_page}→{page}，总页数 {self.last_total}→{total}）")
+            return False, ""
+        if not isinstance(rows, (list, tuple)):
+            self._block(f"第 {page} 页行数据异常")
+            return False, ""
+        norm = []
+        prev_tm = ""
+        for r in rows:
+            if not isinstance(r, dict):
+                self._block(f"第 {page} 页存在异常行")
+                return False, ""
+            typ, name, tm = r.get("type"), r.get("name"), r.get("time")
+            rb = r.get("banner")
+            if rb is None:
+                rb = ""
+            if not isinstance(typ, str) or not isinstance(name, str) or not isinstance(tm, str) or not isinstance(rb, str):
+                self._block(f"第 {page} 页存在字段缺失或异常的行")
+                return False, ""
+            typ, name = typ.strip(), name.strip()
+            banner = rb.strip() or self.banner
+            if (typ not in VALID_RECORD_TYPES or not name or not _valid_record_time(tm)
+                    or banner != self.banner):
+                self._block(f"第 {page} 页存在无法确认的行（类型/名称/时间/卡池异常）")
+                return False, ""
+            if prev_tm and tm < prev_tm:
+                self._block(f"第 {page} 页行次序异常（时间不是升序）")
+                return False, ""
+            prev_tm = tm
+            norm.append((typ, name, banner, tm))
+
+        all_matched = True
+        for typ, name, banner, tm in norm:
+            sig = (typ, name, banner, tm)
+            n = self.seen_sig[sig]
+            self.seen_sig[sig] = n + 1
+            self.seen_time[tm] += 1
+            key = record_key({"type": typ, "name": name, "banner": banner, "time": tm, "n": n})
+            if self.view.index.get(key) != (typ, name, banner, tm, n):
+                all_matched = False
+                self.new_count += 1
+        self.last_page = page
+        self.last_total = total
+
+        if page >= total:
+            return False, ""          # 已经是最后一页，按原逻辑自然结束
+        if len(norm) != PAGE_SIZE:
+            self._block(f"第 {page}/{total} 页只读到 {len(norm)} 行（应为 {PAGE_SIZE} 行，可能漏读）")
+            return False, ""
+        if not all_matched:
+            return False, ""          # 有新增/未确认行：继续翻页
+        oldest = norm[0][3]           # 页内按时间升序，首行是最旧批次
+        expected = self.view.time_counts.get(oldest, 0)
+        if self.seen_time[oldest] != expected:
+            # 存档里这一秒还有更多记录（整批跨页），继续读到整批覆盖完成为止。
+            return False, ""
+        # 旧档条数 + 已读到的新增候选应正好能装进游戏显示的页数。
+        # 若明显偏少，说明旧档可能缺了更旧的页（或还有未读到的新记录），继续翻页。
+        expected_total = self.view.count + self.new_count
+        low = PAGE_SIZE * (total - 1) + 1
+        high = PAGE_SIZE * total
+        if not (low <= expected_total <= high):
+            return False, ""
+        detail = (f"第 {page}/{total} 页整页 {len(norm)} 条均与旧存档一致，"
+                  f"页尾最旧批次 {oldest} 已完整核对")
+        return True, detail
+
+
 # ------------------------------------------------------------------ 游戏内采集
 class GachaScraper:
-    def __init__(self, live, log=None, save_dir=None):
+    def __init__(self, live, log=None, save_dir=None, history=None):
         self.L = live
         self.log = log or (lambda *a: print(time.strftime("[%H:%M:%S]"), *a, flush=True))
         self.save_dir = save_dir
+        # history 用于提前停止判断（只读）；不传时退回旧的默认存档，空/不可读不会提前停止。
+        self.history = history if history is not None else load_history()
+        self.scrape_stats = []
+        self.last_banner_stats = None
 
     # -- 基础
     def _text(self):
@@ -429,15 +642,33 @@ class GachaScraper:
 
     # -- 一个类型的全部页
     def scrape_banner(self, name, max_pages=80, already_selected=False):
+        """采集一个卡池。旧存档可用且整页命中时提前停止；否则保持原全量翻页逻辑。
+
+        诊断信息写入 self.last_banner_stats，并追加到 self.scrape_stats（每个卡池一条）。
+        返回值仍是行列表，不改变调用方契约。
+        """
+        stats = {
+            "banner": name, "pages_read": 0, "total_pages": None, "rows": 0,
+            "early_stopped": False, "stop_page": None, "stop_reason": "",
+            "early_stop_blocked": "", "stop_detail": "",
+        }
+        self.last_banner_stats = stats
+        self.scrape_stats.append(stats)
         if not already_selected and not self.select_banner(name):
             self.log(name, "选择失败，跳过")
+            stats["stop_reason"] = "select_failed"
             return []
         rows, page, total, _ibox, _frame = self.read_table(expected_banner=name)
         if page is None:
             self.log(name, "读不到页码，跳过")
+            stats["stop_reason"] = "no_page_indicator"
             return []
         out, pages = [], 0
         prev_rows = None
+        tracker = _EarlyStopTracker(self.history, name)
+        if not tracker.enabled:
+            stats["early_stop_blocked"] = tracker.blocked_reason
+            self.log(name, f"不提前停止（{tracker.blocked_reason}），按原逻辑继续翻页")
         while True:
             pages += 1
             if self.save_dir and _frame is not None:
@@ -455,10 +686,27 @@ class GachaScraper:
                 r = dict(r)
                 r["banner_query"] = name
                 out.append(r)
+            stop_early, detail = tracker.evaluate(rows, page, total)
+            if tracker.blocked_reason and not stats["early_stop_blocked"]:
+                stats["early_stop_blocked"] = tracker.blocked_reason
+                self.log(name, f"不提前停止（{tracker.blocked_reason}），按原逻辑继续翻页")
+            if stop_early:
+                stats["early_stopped"] = True
+                stats["stop_page"] = page
+                stats["stop_reason"] = "matched_history"
+                stats["stop_detail"] = detail
+                break
             if page is None or total is None or page >= total or pages >= max_pages:
+                if page is None or total is None:
+                    stats["stop_reason"] = "page_turn_anomaly"
+                elif page >= total:
+                    stats["stop_reason"] = "last_page"
+                else:
+                    stats["stop_reason"] = "max_pages"
                 break
             if not self.next_page(page):
                 self.log(name, f"翻页失败（停在第 {page}/{total} 页）")
+                stats["stop_reason"] = "page_turn_failed"
                 break
             prev_rows = rows
             page += 1
@@ -466,11 +714,21 @@ class GachaScraper:
                                                                expected_banner=name)
             if not rows:
                 self.log(name, "第", page, "页读不到行，停止")
+                stats["stop_reason"] = "empty_page"
                 break
-        self.log(name, f"采集 {pages} 页 / 共 {total} 页，{len(out)} 条")
+        stats["pages_read"] = pages
+        stats["total_pages"] = total
+        stats["rows"] = len(out)
+        if stats["early_stopped"]:
+            self.log(name, f"采集 {pages} 页 / 共 {total} 页，{len(out)} 条（提前停止：第 {stats['stop_page']} 页整页命中旧存档，"
+                           f"实读 {pages} 页；{stats['stop_detail']}）")
+        else:
+            self.log(name, f"采集 {pages} 页 / 共 {total} 页，{len(out)} 条")
         return out
 
     def scrape(self, banners=BANNERS, max_pages=80):
+        self.scrape_stats = []
+        self.last_banner_stats = None
         if not self.open_dialog():
             self.log("没打开破幕记录对话框")
             return []
@@ -896,12 +1154,12 @@ def scan_gacha(g=None, banners=BANNERS, max_pages=80, log=None):
         return {
             "added": 0, "history": history, "new_records": [], "new_groups": [],
             "new_mode": "error", "new_report": message, "new_count": 0,
-            "old_count": old_count, "error": err,
+            "old_count": old_count, "error": err, "scrape_stats": [],
         }
 
     from sc.live import Live
     L = Live(game=g) if g is not None else Live()
-    scraper = GachaScraper(L, log=log)
+    scraper = GachaScraper(L, log=log, history=history)
     if not scraper.in_dialog():
         if not scraper.go_to_pomu():
             return failed("not_on_pomu", "不在破幕页，且回不到破幕页（先回到游戏世界再试）")
@@ -922,6 +1180,7 @@ def scan_gacha(g=None, banners=BANNERS, max_pages=80, log=None):
         "new_report": rec["text"], "new_count": rec["count"],
         "new_kinds": rec["kinds"],
         "old_count": old_count, "error": "",
+        "scrape_stats": list(scraper.scrape_stats),
     }
 
 
