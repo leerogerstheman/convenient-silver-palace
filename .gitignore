@@ -107,6 +107,9 @@ __pycache__/
 !/tools/test_native_theme_real_window.py
 !/tools/test_web_native_theme_offline.py
 !/tools/test_web_overview_reload_offline.py
+!/tools/test_native_backdrop_core_offline.py
+!/tools/test_native_backdrop_ui_offline.py
+!/tools/test_native_backdrop_hidpi_offline.py
 
 !/tools/check_runtime_deps.py
 !/tools/setup_source_venv.ps1
