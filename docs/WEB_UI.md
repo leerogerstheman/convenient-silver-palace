@@ -1,6 +1,8 @@
 # 本地 HTML 前端（可选迁移层 · 六页总装）
 
 > 状态：六个页面均已接入真实 `MainWindow`。**不设置开关时仍是完整原生 Qt Widgets UI**，不会导入 `PySide6.QtWebEngine*` / `gui.web_host` / `gui.web_pages`，也不会创建 WebEngine 进程。无 WebEngine 的环境（如只装 `PySide6-Essentials`）默认照常启动；即使设置了开关也会逐页回退原生并记录 warning。
+>
+> **2026-12-31 原生背景补充：** 现在不设置 `SP_WEB_UI` 也能使用自定义图片背景：默认原生六页由 `gui/native_backdrop.py` + `gui/native_appearance.py` + `MainWindow/ qt_theme` 提供同样的六键能力，入口是原生设置页「界面外观」卡片，与这里的 Web 实现共用 `sc/ui_backdrop.py` 校验/限制、同一组 `ui.background_*` 配置和同一 `config.save` 回滚 helper。Web 侧行为、API、白名单与测试保持兼容（保存后还会通知原生层刷新）；下面各节关于「仅可选 Web」的旧描述保留作历史实现记录，以本节和 `docs/CONFIGURATION.md` 为准。详见 `docs/THEMES.md` 的原生背景补充与 `docs/CHANGELOG.md`。
 
 ## 1. 启用方式
 

@@ -1,5 +1,28 @@
 # 更新日志
 
+## 未发布 — 原生自定义图片背景（2026-12-31，feat/native-backdrop-20261231）
+
+默认原生 Qt Widgets 六页现在无需 `SP_WEB_UI` 即可用**用户本机图片做背景**，对齐项目已有可选 Web 背景的六项可控能力并保持现有 Web 行为不回归；尚未合并主树/重新打包发布，版本号仍为 v1.4.2。
+
+### 原生界面与用户体验
+- **入口**：原生「设置」页顶部「外观主题」卡片下方新增「界面外观」卡片（`gui/native_appearance.py`）：本机图片路径框可粘贴绝对路径并 Enter/失焦即时预览，或「浏览…」调用原生文件对话框选 PNG/JPG/JPEG/WebP/BMP；`清除图片`、`还原为已保存`、`填入默认值`、`保存外观` 及三档百分比滑块、铺放/位置下拉。全控件中英文、可访问名称/tooltip；英文界面无中文残留。
+- **六键能力对齐**：背景图不透明度（默认 .9）、面板/卡片不透明度（默认 .9）、主题遮罩强度（默认 .45）、`cover`/`contain`、`center/top/bottom/left/right`；深色主题用暗纱 `(4,8,16)`、浅色用暖亮纱 `(250,246,238)`。**默认/空路径/清空保存后**完全走原月夜银厅与日间原生分支，基础 `DARK_QSS`/`LIGHT_QSS` 不改一字节；不内置示例图/图库，不引入 SRA 代码或素材，不支持远程 URL/GIF/SVG。
+- **实时草稿与可靠保存**：选图/粘贴/拖滑块/改下拉只在内存预览（不写 cfg/磁盘、不写审计日志）；`保存外观` 先严格校验+实际解码成功才写盘；成功只改 `ui.background_image/opacity/panel_opacity/scrim_opacity/fit/position` 六键并保留其它 `ui.*`/未知键/顶层配置，写盘失败逐键回滚内存与可见画面/控件并显示错误；`还原为已保存`丢弃草稿。内存预览栈保留上一张有效图：不存在、目录、URL/UNC、伪装扩展、损坏、超限或 Pillow 缺失均给出只含安全文件名的可读错误且不破坏当前有效画面/已保存路径。
+- **原生主题合成**：仅当有效用户图可见时 `MainWindow.paintEvent` 走新分支：主题底色→用户图（整图 alpha，`target_rect` cover/contain+五锚点，QPainter 平滑绘制）→主题 scrim→既有圆角金边；重启后按保存配置自动加载。激活态窗口级 QSS = 原主题 QSS + 仅在需要时追加的 `Sidebar/Card/NativeTitleBar/footer` 覆盖：卡片/侧栏有效 alpha=`native_panel_alpha(panel_opacity)=panel_opacity**2.2`（端点 0→全透、1→全不透；默认 .9→约 .793，避免深色卡面几乎遮死底图同时保留玻璃层次；与 Web 的 CSS 数值语义不同，已在文档注明）；标题栏/底部状态用 `max(panel_opacity, floor)` 固定可读表面（dark .78/light .84），文字/角色色沿用原主题。不做原生毛玻璃/模糊；面板或遮罩很低时 UI 提示可读性风险，可一键还原/填默认。切主题只换 scrim/表面 QSS，不重读不重解码。
+- **Web 兼容**：现有 `SP_WEB_UI` 背景 API/DTO/CSS/JS 行为不变；`MainWindowSettingsController.commit_appearance` 改调共享 `ub.commit_ui_settings` 保持原回滚/错误；Web 保存成功后会通知原生服务 `reload_saved()`，原生保存成功会广播已有 `_csp_backdrop_service`，两入口共用同一组 `ui.background_*`。
+
+### 实现/安全/性能要点
+- `sc/ui_backdrop.py` 抽出唯一安全解码门 `_load_working`（Web `prepare_image` 与新 `prepare_raster` 共用：仍 20 MiB/24 MP/单边 10000、魔数+扩展双检、截断禁用、炸弹告警升级错误、EXIF 定向、色彩模式白名单、LANCZOS 只降不升）。新增 `PreparedRaster`（原始 RGBA，`repr=False` 防误打日志）、`source_key`（realpath+mtime_ns+size）与 `commit_ui_settings`；原生预览最长边上限 4096，不传 data URL/Base64。
+- `gui/native_backdrop.py`：每窗口一个 `NativeBackdropService`，私有单线程 `QThreadPool` 后台解码+GUI 线程构建 QImage；generation 丢弃过期任务、同源仅合成变化不重解码、文件变更/删除使缓存键失效；解码后再 stat 一致才入缓存；LRU 上限 3 项/96 MiB，单张超预算仍可服务当前请求但不驻留。`save()` 只有在解码成功后才在 GUI 线程写盘；`shutdown()` 忽略迟到结果。错误/状态/日志不含完整路径或图像字节；真实合成 PNG 1600×1000 一次实测从预览请求到可显示约 0.33 s（单次证据，不是性能承诺）。
+- `gui/qt_theme.py` 新增 `BACKDROP_THEME/BACKDROP_CHROME_FLOOR/NATIVE_PANEL_GAMMA/native_panel_alpha/qss_for_native_backdrop`；`gui/qt_app.py` 在构造、主题切换、绘制、原生设置页、关闭事件做最小挂钩。`ConvenientSilverPalace.spec` hiddenimports 显式加入新原生两模块；无新增第三方依赖（沿用 Pillow/PySide6）。
+
+### 实际验证（2026-12-31，本隔离 worktree）
+- 新增测试全通过：`tools/test_native_backdrop_core_offline.py` **30/30**（共享栅格/EXIF/五格式/透明/大图降采样到4096/拒绝分支/几何/状态机/无效预览保留上一张/缺失 Pillow/过期任务/缓存 LRU+文件变更/保存仅六键中性日志广播/盘失败与解码失败回滚/默认值迁移不写盘/Web reload/共享提交回滚）；`tools/test_native_backdrop_ui_offline.py` **10/10**（真实默认原生 `MainWindow` 离屏：无图 QSS/入口/滑块初值、浏览 mock 草稿预览与像素差且不落盘、主题切换+多尺寸不重解码、五类非法路径安全错误+保存不调用、保存六键+日志无路径+新窗口重启恢复、清除/还原/填默认/保存清空、盘失败可见/控件/配置回滚、英文/可访问名无中文残留、默认/最小窗口可滚动无重叠、QSS 端点 gamma 契约）；`tools/test_native_backdrop_hidpi_offline.py` **3/3 倍率**（offscreen `QT_SCALE_FACTOR=1.25/1.5/2.0`：真实窗口逻辑1300×880对应物理1625×1100、1950×1320、2600×1760；缩放到900×600后物理1125×750、1350×900、1800×1200，切 light 仍单次解码 `misses=1`）。
+- 既有回归实跑通过：`test_web_backdrop_offline.py` **17**、`test_web_settings_bridge_offline.py` **24**、`test_web_theme_offline.py` **9**、`test_native_theme_offline.py` **9**、`test_native_theme_entry_offline.py` **10**、`test_gui_layout_offline.py` **6**（本分支首次跑出现一次 gacha 汇总标签高度19<24 的瞬时失败，重跑6/6通过；干净基线 worktree 同样6/6通过，不涉及本次改动文件）、`test_gui_actions_offline.py` 脚本全 PASS、`test_gui_i18n_offline.py` OK、`test_gui_responsive_offline.py` OK。
+- **真实 Windows 窗口证据**：平台 `windows`、Qt 6.12.1、系统 DPR 1.25；用脚本在新进程中真实显示默认原生 `MainWindow`（仅自己窗口，无系统键鼠注入），用桌面 `ImageGrab` 截取 23 张 PNG（6页×dark/light 草稿预览、overview 默认/保存后/重启后/最小尺寸、settings 默认/预览/保存后、极端竖图 contain-bottom 等）。`F:\bsp\_research\backdrop-native-evidence-20261231\report.json`：`ok=True`，**13/13** 检查通过；保存后读回临时配置仅我们的合成路径/数值；日志含中性保存句且不含路径/文件名/data URL；真实窗口 1300×880、最小 900×600、重启恢复保存的六项。该目录及截图是证据物，不进入发布包。
+- **冻结包冒烟（非发布）**：隔离 PyInstaller 6.22.3 构建到证据目录 `pyi-dist\ConvenientSilverPalace`，**590 文件/328.9 MB**，日志 `Build complete`；`--selftest` 退出0（7.7s）。构建环境只有 `PySide6-Essentials`，日志对可选 `QtWebEngineWidgets/QtWebEngineCore/QtWebChannel` hiddenimport 报 not found（本机既有环境限制，非本次新增）；冻结 exe 放入证据用临时配置后正常原生显示已保存图片，`frozen_probe.json` `ok=true`，截图 `screenshots/frozen_native_active_saved.png`。
+- **未能执行/已知限制**：`test_web_native_theme_offline.py`、`test_web_integration_offline.py` 在本机 `D:\Python312` 因无 `PySide6.QtWebChannel`（只装 Essentials，无 Addons/WebEngine）收集阶段即失败，未验证真实 WebEngine 联调；未在真实多显示器异 DPI 组合上实拍（只有主屏真实1.25倍率+离屏1.25/1.5/2.0缩放数学/输出）；未在生产安装目录/真实用户 config 上运行（均隔离）；不提供原生模糊、每页独立图、内置图、自由取景/缩放或远程图；极低面板/遮罩为用户主动选择，界面只警告不强制下限；QThreadPool 中已开始的 Pillow 解码无法强制中断，只丢弃迟到结果。
+
 ## v1.4.2 — 2026-12-30
 
 日间/夜间主题切换性能修复。默认界面、主题配色、配置键和任务逻辑不变；v1.4.1 的断线恢复、抽卡提前停止翻页与动机缩略图全部保留。
