@@ -47,6 +47,9 @@ DAILY_DEFAULTS = {
     # 多层级固定满 12 间、按周功绩排序，cap_stop=True 时周积分到 3000 即停。
     "hotel_cfg": {"tier": 1, "tiers": [1], "difficulty": 0, "rooms": 1, "runs": 1,
                   "cap_stop": True, "team_mode": "auto", "support_skills": True},
+    # 恢复体力道具（稳定剂）：默认关闭；仅显式开启后才在固定次数计划缺精力时
+    # 经 M 地图补充弹窗自动用；max_per_task 每次自动任务 / max_per_day 每个自然日。
+    "stamina_recovery": {"enabled": False, "max_per_task": 1, "max_per_day": 1},
     "schedule": {"enabled": False, "time": "08:00"},
 }
 
@@ -172,6 +175,19 @@ def _migrate_coffee(cfg: dict, raw_daily) -> None:
     daily["coffee"] = migrate_coffee_cfg(raw.get("coffee"))
 
 
+def _migrate_stamina_recovery(cfg: dict, raw_daily) -> None:
+    """Normalize daily.stamina_recovery; a legacy config without it stays off."""
+    daily = cfg.get("daily")
+    if not isinstance(daily, dict):
+        return
+    raw = raw_daily.get("stamina_recovery") if isinstance(raw_daily, dict) else None
+    try:
+        from tasks.stamina_recovery import normalize_config
+        daily["stamina_recovery"] = normalize_config(raw)
+    except Exception:
+        daily["stamina_recovery"] = {"enabled": False, "max_per_task": 1, "max_per_day": 1}
+
+
 def load() -> dict:
     cfg = json.loads(json.dumps(DEFAULTS))
     raw_daily = None
@@ -186,6 +202,7 @@ def load() -> dict:
             pass
     _migrate_stamina(cfg, raw_daily)
     _migrate_coffee(cfg, raw_daily)
+    _migrate_stamina_recovery(cfg, raw_daily)
     return cfg
 
 

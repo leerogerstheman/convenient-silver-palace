@@ -163,13 +163,27 @@ def _train_bad(results) -> bool:
         return True
     for r in results:
         s = str(r)
+        if s.startswith("recovery_"):
+            return True
         if s in bad_words or (s.startswith("claim:") and s != "claim:claimed"):
             return True
     return False
 
 
+def _recovery_controller(recovery):
+    """None=完全旧行为；字典=仅显式 enabled；控制器=同一高优先级任务共享次数。"""
+    if recovery is None:
+        return None
+    from tasks import stamina_recovery as _sr
+    if isinstance(recovery, _sr.StaminaRecoveryController):
+        return recovery if recovery.cfg.get("enabled") else None
+    cfg = _sr.normalize_config(recovery)
+    return _sr.StaminaRecoveryController(cfg) if cfg.get("enabled") else None
+
+
 def run_roaming_fast100(g, log=None, target=100, allow_spend=True, dry=False,
-                        max_runs=8, allow_gift: bool | None = None) -> dict:
+                        max_runs=8, allow_gift: bool | None = None,
+                        recovery=None) -> dict:
     """【P0 快速冲 100】按奖励/预计耗时选最便宜任务（房产证券/送礼/绝技），达到 target 立刻停。
 
     与旧 `run_roaming_daily` 的差别：
@@ -187,6 +201,10 @@ def run_roaming_fast100(g, log=None, target=100, allow_spend=True, dry=False,
 
     if allow_gift is None:
         allow_gift = allow_spend
+    # 快速100 的多次「历练1轮」共属同一次自动任务：共用同一个恢复道具控制器
+    # 与每任务/每日额度；默认 recovery=None 时不触碰道具路径。
+    rec_ctl = _recovery_controller(recovery)
+    recoveries: list[dict] = []
     A = Actions(g)
     t0 = time.time()
     data = read_roaming(g, log=log)
@@ -201,7 +219,8 @@ def run_roaming_fast100(g, log=None, target=100, allow_spend=True, dry=False,
                     "rounds": 0, "elapsed": time.time() - t0, "tasks": tasks,
                     "error": "读不到活跃度"}
         log("[快速100] ⚠ 读不到活跃度，退回旧的逐条自动流程（可能先刷精力）")
-        old = run_roaming_daily(g, log=log, allow_spend=allow_spend, max_runs=max_runs)
+        old = run_roaming_daily(g, log=log, allow_spend=allow_spend, max_runs=max_runs,
+                                recovery=rec_ctl)
         old.update(target=target, points_before=None, points_after=None,
                    target_met=False, elapsed=time.time() - t0)
         return old
@@ -291,8 +310,11 @@ def run_roaming_fast100(g, log=None, target=100, allow_spend=True, dry=False,
             before_pts = points
             before_cur = t["cur"]
             b0 = time.time()
+            rec_kw = {"recovery": rec_ctl} if rec_ctl is not None else {}
             res = run_training(g, kind="实战锻炼", stage="一阶", runs=1, cost=30,
-                               log=log, dump_dir=DUMP_DIR)
+                               log=log, dump_dir=DUMP_DIR, **rec_kw)
+            if isinstance(res.get("recovery"), dict):
+                recoveries.append(res["recovery"])
             rounds_used += 1
             if _train_bad(res.get("results")):
                 skipped[name] = f"历练失败 {res.get('results')}"
@@ -333,14 +355,15 @@ def run_roaming_fast100(g, log=None, target=100, allow_spend=True, dry=False,
     met = points is not None and points >= target
     summary = {"target": target, "points_before": points_before, "points_after": points,
                "target_met": met, "claimed": claimed, "acted": acted, "skipped": skipped,
-               "rounds": rounds_used, "elapsed": time.time() - t0, "tasks": tasks}
+               "rounds": rounds_used, "elapsed": time.time() - t0, "tasks": tasks,
+               "recoveries": recoveries}
     log(f"[快速100] 结束：活跃 {points_before}→{points}，目标 {target} "
         f"{'已达成' if met else '未达成'}；领奖 {claimed} 次；训练 {rounds_used} 轮；"
         f"用时 {summary['elapsed']:.0f}s")
     return summary
 
 
-def run_roaming_daily(g, log=None, allow_spend=False, max_runs=8):
+def run_roaming_daily(g, log=None, allow_spend=False, max_runs=8, recovery=None):
     """跑一遍「城中漫游」：领奖 + 做能做的任务。返回 summary dict。
 
     max_runs 默认 8（240 精力上限）：150 精力任务 5 场 + 释放 3 次绝技约 3 场。
@@ -348,7 +371,8 @@ def run_roaming_daily(g, log=None, allow_spend=False, max_runs=8):
     log = log or print
     from tasks.daily import Actions
     from tasks.todo import read_roaming
-
+    rec_ctl = _recovery_controller(recovery)
+    recoveries: list[dict] = []
     A = Actions(g)
     data = read_roaming(g, log=log)
     tasks = data.get("tasks", [])
@@ -392,12 +416,16 @@ def run_roaming_daily(g, log=None, allow_spend=False, max_runs=8):
                 continue
             runs = max(1, min(runs, left))
             from tasks.training import run_training
-            res = run_training(g, kind="实战锻炼", stage="一阶", runs=runs, log=log, dump_dir=DUMP_DIR)
+            rec_kw = {"recovery": rec_ctl} if rec_ctl is not None else {}
+            res = run_training(g, kind="实战锻炼", stage="一阶", runs=runs, log=log,
+                               dump_dir=DUMP_DIR, **rec_kw)
+            if isinstance(res.get("recovery"), dict):
+                recoveries.append(res["recovery"])
             used += runs
             acted.append(f"{name}: 历练 {runs} 轮 -> {res.get('results')}")
             log(f"  历练 {runs} 轮 → {res.get('results')}")
             if not res.get("results") or any(
-                    str(r) in ("no_stamina", "no_todo", "no_prompt", "no_panel", "no_landing",
+                    str(r).startswith("recovery_") or str(r) in ("no_stamina", "no_todo", "no_prompt", "no_panel", "no_landing",
                                "no_map", "no_stage", "no_card", "no_quickmove", "stage_locked",
                                "stopped", "mode_unverified", "kind_unsupported")
                     or (str(r).startswith("claim:") and str(r) != "claim:claimed")
@@ -424,5 +452,6 @@ def run_roaming_daily(g, log=None, allow_spend=False, max_runs=8):
     log(f"收尾领了 {claimed2} 次")
     log("最终状态：\n" + format_tasks(tasks))
     summary = {"tasks": tasks, "claimed": claimed + claimed2, "acted": acted,
-               "skipped": skipped, "countdown": data.get("countdown", "")}
+               "skipped": skipped, "countdown": data.get("countdown", ""),
+               "recoveries": recoveries}
     return summary

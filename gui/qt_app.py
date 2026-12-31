@@ -1649,6 +1649,21 @@ class MainWindow(QMainWindow):
         brow.addWidget(self.tr_on_fail)
         lay.addLayout(brow)
 
+        # 恢复体力道具：默认关闭；开启才在固定次数目标缺精力时经地图确认使用稳定剂。
+        rrow = FlowLayout(hspacing=6, vspacing=6)
+        self.ck_stamina_recovery = QCheckBox(T("精力不足时自动使用稳定剂"))
+        self.ck_stamina_recovery.setToolTip(T("默认关闭。开启后仅在固定次数目标缺精力时，经 M 地图补充弹窗确认消耗 1 个稳定剂（+60 精力，上限 240）；按精力自动/自动最高不会因道具增加轮次。库存/读数/确认异常立即停止；背包只用于只读核对库存。"))
+        rrow.addWidget(self.ck_stamina_recovery)
+        rrow.addWidget(QLabel(T("每次任务最多使用")))
+        self.sr_max_task = NumericDropdown(0, 10, 1)
+        self.sr_max_task.setToolTip(T("一次自动任务（例如一次每日刷取体力）最多自动确认几个稳定剂；0 表示不自动使用。"))
+        rrow.addWidget(self.sr_max_task)
+        rrow.addWidget(QLabel(T("每日最多使用")))
+        self.sr_max_day = NumericDropdown(0, 10, 1)
+        self.sr_max_day.setToolTip(T("本地自然日内所有自动任务合计最多确认几个稳定剂；确认前即占用名额，未证实的尝试也计入，避免重复消耗。"))
+        rrow.addWidget(self.sr_max_day)
+        lay.addLayout(rrow)
+
         self.tr_table = WrappingTable(0, 7)
         self.tr_table.set_min_row_height(30)
         self.tr_table.setHorizontalHeaderLabels(
@@ -1825,7 +1840,8 @@ class MainWindow(QMainWindow):
         for ck in (self.ck_launch, self.ck_auto, self.ck_mail, self.ck_stamina, self.ck_vine,
                    self.ck_coffee, self.ck_gift, self.ck_reward, self.ck_estate,
                    self.ck_roaming, self.ck_hotel, self.ck_end, self.ck_close_game,
-                   self.ck_close_script, self.ck_hotel_cap, self.ck_hotel_support):
+                   self.ck_close_script, self.ck_hotel_cap, self.ck_hotel_support,
+                   self.ck_stamina_recovery):
             ck.toggled.connect(self._on_daily_changed)
         for cb in (self.tr_kind, self.tr_stage, self.tr_reward, self.tr_mode,
                    self.tr_on_short, self.tr_on_fail, self.cb_gift_mode,
@@ -1836,7 +1852,8 @@ class MainWindow(QMainWindow):
         self.ck_hotel_all.toggled.connect(self._on_hotel_all_toggled)
         for sp in (self.tr_runs, self.tr_reserve, self.sp_vine_claims,
                    self.sp_coffee_runs, self.sp_coffee_claims,
-                   self.sp_hotel_rooms, self.sp_hotel_runs):
+                   self.sp_hotel_rooms, self.sp_hotel_runs,
+                   self.sr_max_task, self.sr_max_day):
             sp.valueChanged.connect(self._on_daily_changed)
         self.ed_gift_pref.editingFinished.connect(self._on_daily_changed)
         self._load_daily_into_widgets()
@@ -2035,6 +2052,9 @@ class MainWindow(QMainWindow):
                      m=st["auto60"])
         if st["reserve"]:
             txt += T(" 保留 {r} 精力。", r=st["reserve"])
+        if hasattr(self, "ck_stamina_recovery") and self.ck_stamina_recovery.isChecked():
+            txt += " " + T("恢复道具开启：仅固定目标有缺口时自动使用稳定剂（每次任务≤{a}、每日≤{b}；读不到/库存不足/溢出风险/确认异常即停）。",
+                           a=int(self.sr_max_task.value()), b=int(self.sr_max_day.value()))
         self.tr_plan_summary.setText(txt)
 
     def _load_daily_into_widgets(self):
@@ -2058,6 +2078,11 @@ class MainWindow(QMainWindow):
             self.tr_on_short.setCurrentIndex(i if i >= 0 else 0)
             i = self.tr_on_fail.findData(plan.get("on_fail", "stop"))
             self.tr_on_fail.setCurrentIndex(i if i >= 0 else 0)
+            from tasks.stamina_recovery import normalize_config as _norm_rec
+            rc = _norm_rec(d.get("stamina_recovery"))
+            self.ck_stamina_recovery.setChecked(bool(rc["enabled"]))
+            self.sr_max_task.setValue(int(rc["max_per_task"]))
+            self.sr_max_day.setValue(int(rc["max_per_day"]))
             self._tr_refresh_table()
             self._tr_load_entry(0)
             vine_cfg = d.get("vine") if isinstance(d.get("vine"), dict) else {}
@@ -2129,6 +2154,9 @@ class MainWindow(QMainWindow):
                   self.tr_on_short, self.tr_on_fail, self.sp_vine_claims,
                   self.cb_vine_role, self.sp_coffee_runs, self.sp_coffee_claims):
             w.setEnabled(auto)
+        rec_on = auto and self.ck_stamina.isChecked()
+        for w in (self.ck_stamina_recovery, self.sr_max_task, self.sr_max_day):
+            w.setEnabled(rec_on)
         for w in (self.cb_gift_mode, self.ed_gift_pref):
             w.setEnabled(self.ck_gift.isChecked())
         for w in (self.ck_estate, self.ck_roaming):
@@ -2214,6 +2242,9 @@ class MainWindow(QMainWindow):
                         "close_script": self.ck_close_script.isChecked()},
             "stamina": legacy_stamina,
             "stamina_plan": plan_stamina,
+            "stamina_recovery": {"enabled": bool(self.ck_stamina_recovery.isChecked()),
+                                 "max_per_task": int(self.sr_max_task.value()),
+                                 "max_per_day": int(self.sr_max_day.value())},
             "vine": {"claims": int(self.sp_vine_claims.value()),
                      "role": self.cb_vine_role.currentData() or "红蔷薇"},
             "coffee": {"runs": int(self.sp_coffee_runs.value()),

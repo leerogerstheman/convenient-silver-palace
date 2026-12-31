@@ -219,6 +219,7 @@ class Trainer:
         self.last_fight_abort = None
         self.last_settlement_cost = None
         self.last_settlement = None
+        self._last_recovery = None
 
         # 本轮 run() 的原地重进诊断计数（只影响报告附注，不改变 results/成本口径）。
         self._in_place_attempts = 0
@@ -1341,7 +1342,8 @@ class Trainer:
     def _run_impl(self, kind="实战锻炼", stage="一阶", runs=1, max_fight=180.0,
                   strategy=None, reactive=False, dry=False, dump_dir=None, simple_mode=True,
                   cost: int = COST, category: str | None = None, ensure_settings: bool = False,
-                  plan: dict | None = None, start_stamina: int | None = None):
+                  plan: dict | None = None, start_stamina: int | None = None,
+                  recovery=None):
         """跑历练计划（旧单副本参数或多副本 plan）。返回 dict(summary)。
 
         不传 plan 时把 kind/stage/runs/cost 当成一条「固定次数」计划，旧用法和返回值
@@ -1362,6 +1364,7 @@ class Trainer:
         self._again_fallbacks = 0
         self._again_uncertain = 0
         self.last_claim_transition = None
+        self._last_recovery = None
         t0 = time.time()
         mode_checked = None
         if plan is None:
@@ -1436,6 +1439,51 @@ class Trainer:
                                   cost=first["cost"], category=first["category"])
             return {"dry": True, "enter": r, "results": [], "stamina_before": st,
                     "planned_cost": alloc["planned_cost"]}
+        # 恢复体力道具：仅显式开启时构造/复用控制器；默认 None 完全不触碰该路径。
+        # 道具只补固定次数目标的缺口；auto / auto60 轮次仍按恢复前的预算冻结。
+        recovery_report = None
+        if recovery is not None and not (isinstance(recovery, dict) and not recovery.get("enabled", False)):
+            try:
+                from tasks import stamina_recovery as _sr
+                if isinstance(recovery, _sr.StaminaRecoveryController):
+                    ctl = recovery
+                    if ctl.driver is None:
+                        ctl.driver = _sr.MapStaminaRecoveryUI(self.L, log=self._log)
+                else:
+                    ctl = _sr.StaminaRecoveryController(recovery,
+                                                       driver=_sr.MapStaminaRecoveryUI(self.L, log=self._log),
+                                                       log=self._log)
+                alloc, recovery_report = ctl.apply(plan, st, alloc)
+                self._last_recovery = recovery_report
+                self._log("[恢复道具] " + _sr.report_text(recovery_report))
+                if recovery_report.get("error"):
+                    code = str(recovery_report.get("error"))
+                    detail = str(recovery_report.get("reason") or "")
+                    return {"results": [code], "stamina_before": stamina_before,
+                            "stamina_after_recovery": alloc.get("stamina"),
+                            "elapsed": round(time.time() - t0, 1), "cost": legacy_cost,
+                            "claimed_costs": [], "claimed_cost_evidence": [],
+                            "planned_cost": alloc.get("planned_cost", 0),
+                            "planned_budget": alloc.get("planned_budget", 0),
+                            "planned_runs": alloc.get("planned_runs", 0),
+                            "runs_done": 0, "claims": 0, "entries": [],
+                            "stop_reason": code, "recovery": recovery_report,
+                            "error": f"{code}: {detail}".rstrip(": "),
+                            "reserve": plan["reserve"], "on_short": plan["on_short"],
+                            "on_fail": plan["on_fail"]}
+            except GuardAbort:
+                raise
+            except Exception as exc:  # noqa: BLE001
+                self._log(f"[恢复道具] 控制器异常（保守中止，不继续消耗）：{type(exc).__name__}")
+                return {"results": ["recovery_controller_error"], "stamina_before": stamina_before,
+                        "elapsed": round(time.time() - t0, 1), "cost": legacy_cost,
+                        "claimed_costs": [], "claimed_cost_evidence": [],
+                        "planned_cost": 0, "planned_budget": 0, "planned_runs": 0,
+                        "runs_done": 0, "claims": 0, "entries": [],
+                        "stop_reason": "recovery_controller_error", "recovery": self._last_recovery,
+                        "error": f"recovery_controller_error: {type(exc).__name__}",
+                        "reserve": plan["reserve"], "on_short": plan["on_short"],
+                        "on_fail": plan["on_fail"]}
         entry_results = []
         stop_reason = ""
         for ei, e in enumerate(entries_all):
@@ -1714,13 +1762,16 @@ class Trainer:
                "on_fail": plan["on_fail"]}
         if mode_checked is not None:
             out["mode"] = mode_checked
+        if recovery_report is not None:
+            out["recovery"] = recovery_report
+            out["stamina_after_recovery"] = alloc.get("stamina")
         return out
 
 
     def run(self, kind="实战锻炼", stage="一阶", runs=1, max_fight=180.0,
             strategy=None, reactive=False, dry=False, dump_dir=None, simple_mode=True,
             cost: int = COST, category: str | None = None, ensure_settings: bool = False,
-            plan: dict | None = None, start_stamina: int | None = None):
+            plan: dict | None = None, start_stamina: int | None = None, recovery=None):
         """Run a training plan; overlay aborts are returned as explicit codes.
 
         A monthly prompt that cannot be cleared or a network modal that stays
@@ -1733,7 +1784,7 @@ class Trainer:
                                   strategy=strategy, reactive=reactive, dry=dry,
                                   dump_dir=dump_dir, simple_mode=simple_mode, cost=cost,
                                   category=category, ensure_settings=ensure_settings,
-                                  plan=plan, start_stamina=start_stamina)
+                                  plan=plan, start_stamina=start_stamina, recovery=recovery)
         except GuardAbort as exc:
             code = str(exc.code)
             self._log(f"历练中止（{code}）：{exc.detail}")
@@ -1748,6 +1799,8 @@ class Trainer:
                    "overlay_error": code}
             if code.startswith("network_"):
                 out["network_error"] = code
+            if getattr(self, "_last_recovery", None) is not None:
+                out["recovery"] = self._last_recovery
             return out
 
 
@@ -1755,7 +1808,7 @@ def run_training(g=None, kind="实战锻炼", stage="一阶", runs=1, max_fight=
                  strategy=None, reactive=False, dry=False, log=None, dump_dir=None,
                  simple_mode=True, cost: int = COST, category: str | None = None,
                  ensure_settings: bool = False, plan: dict | None = None,
-                 start_stamina: int | None = None):
+                 start_stamina: int | None = None, recovery=None):
     from sc.live import Live
     L = Live(game=g) if g is not None else Live()
     tr = Trainer(L, log=log)
@@ -1763,4 +1816,4 @@ def run_training(g=None, kind="实战锻炼", stage="一阶", runs=1, max_fight=
                   strategy=strategy, reactive=reactive, dry=dry, dump_dir=dump_dir,
                   simple_mode=simple_mode, cost=cost, category=category,
                   ensure_settings=ensure_settings, plan=plan,
-                  start_stamina=start_stamina)
+                  start_stamina=start_stamina, recovery=recovery)

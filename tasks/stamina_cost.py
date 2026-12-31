@@ -417,8 +417,18 @@ def _consistent(actual: int, delta: int, max_regen: int) -> bool:
 
 
 def reconcile_stamina_cost(exp_cost, claimed_costs, delta, evidence=None,
-                           max_regen: int = MAX_REGEN) -> dict:
+                           max_regen: int = MAX_REGEN, recovery_credit: int = 0) -> dict:
     """Cross-check settlement readings against the planned and measured cost.
+
+    ``delta`` stays the raw opening-minus-closing net drop.  ``recovery_credit``
+    is the amount of stamina *proven* to have come from recovery items used
+    inside this same accounting window (inventory -1 AND observed +60/+61 per
+    use, verified by ``stamina_recovery.verified_recovery_credit``).  Only then
+    is the charge-basis drop ``delta + recovery_credit``; natural recovery
+    tolerance, legal-tier OCR authority and over/undercharge guards below are
+    all unchanged and still run against that adjusted value.  In particular a
+    +60 item cannot hide a missing charge: without verified credit the old
+    strict net check applies, and with it the same tier gap is still exposed.
 
     ``claimed_costs`` are the per-claimed-round effective costs produced by
     Trainer.run.  ``evidence`` (``claimed_cost_evidence``) marks each as a
@@ -428,8 +438,16 @@ def reconcile_stamina_cost(exp_cost, claimed_costs, delta, evidence=None,
     """
     exp_cost = int(exp_cost)
     costs = [int(c) for c in (claimed_costs or []) if _is_int(c)]
-    delta = int(delta) if _is_int(delta) else None
+    observed_delta = int(delta) if _is_int(delta) else None
+    credit = int(recovery_credit) if _is_int(recovery_credit) and recovery_credit >= 0 else 0
+    delta = observed_delta
+    applied_credit = 0
+    if observed_delta is not None and credit > 0:
+        delta = observed_delta + credit
+        applied_credit = credit
     base = {"ok": False, "exp_cost": exp_cost, "delta": delta, "mode": "",
+            "observed_delta": observed_delta, "recovery_credit": applied_credit,
+            "adjusted_delta": delta,
             "total": None, "trusted_total": None, "regen": None,
             "raw_values": [], "ocr_readings": [], "missing_count": 0,
             "detail": "", "repaired": False,

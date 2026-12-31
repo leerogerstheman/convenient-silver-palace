@@ -244,7 +244,12 @@ def stamina_expected(plan: dict) -> str:
         extra.append(f"保留 {p['reserve']} 精力")
     extra.append("不足即停" if p["on_short"] == "stop" else "不足跳过条目")
     extra.append("失败即停" if p["on_fail"] == "stop" else "失败跳过条目")
-    return parts + "；" + "，".join(extra)
+    text = parts + "；" + "，".join(extra)
+    from tasks import stamina_recovery as srec
+    rcfg = srec.normalize_config((plan or {}).get("stamina_recovery"))
+    if rcfg["enabled"]:
+        text += "；" + srec.config_summary(rcfg)
+    return text
 
 
 def expected_text(item: str, plan: dict) -> str:
@@ -330,6 +335,8 @@ class DailyRunner:
         self._fatal_abort: str | None = None
         self._task_log_path: str | None = None
         self._task_log_ready = False
+        # 最近一次 auto.stamina 的结构化恢复道具账目（仅显式开启时非空）。
+        self._last_recovery_report: dict | None = None
 
     # ------------------------------------------------ durable task log
     def _open_task_log(self) -> str | None:
@@ -615,11 +622,14 @@ class DailyRunner:
         self._ensure_world(g)
         L = Live(game=g)
         before = hub.read_stamina(L)
+        from tasks import stamina_recovery as srec
+        rcfg = srec.normalize_config(self.plan.get("stamina_recovery"))
+        recovery_kw = {"recovery": rcfg} if rcfg["enabled"] else {}
         try:
             res = run_training(g, kind=kind, stage=stage, runs=runs, cost=cost,
                                category=category, log=self.log,
                                ensure_settings=ensure, plan=plan,
-                               start_stamina=before)
+                               start_stamina=before, **recovery_kw)
         except Exception as e:  # noqa: BLE001
             self._result("auto.stamina", "fail", f"历练异常：{e}")
             return
@@ -661,6 +671,23 @@ class DailyRunner:
             planned_cost = planned_runs * cost
         exp_cost = planned_cost
         delta = (before - after) if (before is not None and after is not None) else None
+        observed_delta = delta
+        recovery = res.get("recovery") if isinstance(res.get("recovery"), dict) else None
+        if recovery is not None:
+            self._last_recovery_report = recovery
+        vrec = srec.verified_recovery_credit(recovery) if recovery is not None else \
+            {"credit": 0, "uses": 0, "observed_gain": 0, "events": []}
+        recovery_credit = int(vrec["credit"]) if delta is not None else 0
+        recovery_note = ""
+        if recovery is not None:
+            recovery_note = "恢复道具：" + srec.report_text(recovery)
+            if recovery_credit:
+                # 只有库存恰好 -1 且实测 +60（或同时自然恢复 +1）的已确认事件才加入。
+                delta = observed_delta + recovery_credit
+                recovery_note += (f"；扣费口径：观测净变化 {observed_delta:+d}（期初 {before}、期末 {after}）"
+                                  f" + 道具确认补充 {recovery_credit} = 可核对净减少 {delta}")
+            elif recovery.get("confirmed_uses") or recovery.get("attempted"):
+                recovery_note += "；道具证据不完整，不抵扣精力，仍按原规则核对"
         claimed_costs = [c for c in (res.get("claimed_costs") or []) if isinstance(c, int)]
         entries = res.get("entries") or []
         multi_txt = ""
@@ -693,9 +720,11 @@ class DailyRunner:
                 actual = f"未执行（{reason_txt}，计划 0 轮）"
             else:
                 actual = "未执行（没有启用的条目）"
+            if recovery_note:
+                actual += "；" + recovery_note
             self._result("auto.stamina", "skip", actual + multi_txt,
                          f"当前精力 {before}，保留 {plan.get('reserve', 0)}；"
-                         "按规则没有可执行轮次")
+                         "按规则没有可执行轮次" + ("；" + recovery_note if recovery_note else ""))
             return
         cost_detail = ""
         # delta 是期内“净减少”（期初 - 期末），不是扣费总额。自然恢复是期间收入：
@@ -707,8 +736,9 @@ class DailyRunner:
             # 交叉核对：合法档位的结算 OCR 读数 + 计划档位 + 实测精力净变化。
             # 异常 OCR（如 30 读成 3）不能一票否决净值确认的正确扣费；
             # 但读数与净值相符的少扣/多扣、读数不符所选档位仍判失败。
-            rec = reconcile_stamina_cost(exp_cost, claimed_costs, delta,
-                                         evidence=res.get("claimed_cost_evidence"))
+            rec = reconcile_stamina_cost(exp_cost, claimed_costs, observed_delta,
+                                         evidence=res.get("claimed_cost_evidence"),
+                                         recovery_credit=recovery_credit)
             cost_ok = bool(rec.get("ok"))
             cost_detail = str(rec.get("detail") or "")
             mode = rec.get("mode")
@@ -809,6 +839,8 @@ class DailyRunner:
                                        f"（相差 {exp_cost - delta}）")
                     cost_txt = cost_detail
         actual = f"战斗完成 {fin}/{planned_runs}，领奖 {claims}/{planned_runs}，{cost_txt}"
+        if recovery_note:
+            actual += "；" + recovery_note
         if multi_txt:
             actual += multi_txt
         ok = fin >= planned_runs and claims >= planned_runs and cost_ok
@@ -1243,6 +1275,8 @@ class DailyRunner:
         report = {"ok": ok, "results": self.results, "close_script": close_script,
                   "items": items, "dry": self.dry, "cleanup_world": cleanup_world,
                   "elapsed": round(time.time() - self._t0, 1)}
+        if self._last_recovery_report is not None:
+            report["stamina_recovery"] = self._last_recovery_report
         if self._fatal_abort:
             report["abort"] = self._fatal_abort
             if self._fatal_abort.startswith("network_"):

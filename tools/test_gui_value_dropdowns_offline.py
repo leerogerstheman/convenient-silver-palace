@@ -220,6 +220,8 @@ def _save_popup_shot(w, widget: NumericDropdown, name: str, note: str, bg: str) 
 FINITE_DAILY = {
     "tr_runs": (1, 8, 1),
     "tr_reserve": (0, 240, 0),
+    "sr_max_task": (0, 10, 1),
+    "sr_max_day": (0, 10, 1),
     "sp_vine_claims": (0, 10, 1),
     "sp_coffee_runs": (0, 10, 1),
     "sp_coffee_claims": (0, 10, 1),
@@ -278,8 +280,9 @@ def test_inventory_and_defaults():
         assert w.sp_coffee_claims.suffix() == " 次"
         assert w.sp_shot_days.suffix() == " 天" and w.tr_runs.suffix() == ""
         # Complete native inventory: old spin/time-edit widgets are all gone.
-        # 9 original finite controls + daily coffee sessions + 4 independent-task counters/claim budgets.
-        assert len(w.findChildren(NumericDropdown)) == 14, len(w.findChildren(NumericDropdown))
+        # 9 original finite controls + daily coffee sessions + 4 independent-task counters/claim budgets
+        # + the two Stabilizer recovery limits (per task / per day).
+        assert len(w.findChildren(NumericDropdown)) == 16, len(w.findChildren(NumericDropdown))
         assert not w.findChildren(QSpinBox)
         assert not w.findChildren(QDoubleSpinBox)
         assert not w.findChildren(QTimeEdit)
@@ -299,7 +302,7 @@ def test_inventory_and_defaults():
         assert saved["ui"]["preview_ms"] == 1200 and type(saved["ui"]["preview_ms"]) is int
     finally:
         _close_window(w)
-    print("PASS inventory: 14 finite numeric controls are non-editable dropdowns; preview_ms stays free text")
+    print("PASS inventory: 16 finite numeric controls are non-editable dropdowns; preview_ms stays free text")
 
 
 def test_click_select_saves_and_restart_reads_back():
@@ -320,6 +323,8 @@ def test_click_select_saves_and_restart_reads_back():
         targets = {
             "tr_runs": 8,            # maximum
             "tr_reserve": 240,       # maximum of the full 241-choice list
+            "sr_max_task": 10,       # maximum hard cap for automatic Stabilizer confirmations
+            "sr_max_day": 0,         # zero is explicitly selectable = never auto-use that day
             "sp_vine_claims": 7,     # middle of 0–10
             "sp_coffee_runs": 6,     # actual business sessions to run
             "sp_coffee_claims": 0,   # minimum remains explicitly selectable
@@ -337,6 +342,7 @@ def test_click_select_saves_and_restart_reads_back():
         assert daily["stamina_plan"]["entries"][0]["runs"] == 8, daily["stamina_plan"]
         assert daily["stamina_plan"]["reserve"] == 240, daily["stamina_plan"]
         assert daily["stamina"]["runs"] == 8, daily["stamina"]
+        assert daily["stamina_recovery"] == {"enabled": False, "max_per_task": 10, "max_per_day": 0}, daily["stamina_recovery"]
         assert daily["vine"]["claims"] == 7 and type(daily["vine"]["claims"]) is int
         assert daily["coffee"]["runs"] == 6 and type(daily["coffee"]["runs"]) is int
         assert daily["coffee"]["claims"] == 0 and type(daily["coffee"]["claims"]) is int
@@ -388,6 +394,7 @@ def test_click_select_saves_and_restart_reads_back():
     try:
         assert w2.tr_runs.value() == 8 and w2.tr_runs.currentText() == "8"
         assert w2.tr_reserve.value() == 240 and w2.tr_reserve.currentText() == "240"
+        assert (w2.sr_max_task.value(), w2.sr_max_day.value(), w2.ck_stamina_recovery.isChecked()) == (10, 0, False)
         assert w2.sp_vine_claims.value() == 7 and w2.sp_vine_claims.currentText() == "7 次"
         assert w2.sp_coffee_runs.value() == 6 and w2.sp_coffee_runs.currentText() == "6 次"
         assert w2.sp_coffee_claims.value() == 0 and w2.sp_coffee_claims.currentText() == "0 次"

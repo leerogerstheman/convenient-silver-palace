@@ -802,4 +802,11 @@ EN: dict[str, str] = {
     "{label}为 0，未执行，也不会启动或操作游戏。": "{label} is 0; not run, and the game will not be launched or touched.",
     "红藤秘弈局数": "Scarlet Gambit rounds",
     "咖啡工坊营业次数": "Coffee House sessions",
+    "精力不足时自动使用稳定剂": "Use Stabilizer automatically when stamina is short",
+    "默认关闭。开启后仅在固定次数目标缺精力时，经 M 地图补充弹窗确认消耗 1 个稳定剂（+60 精力，上限 240）；按精力自动/自动最高不会因道具增加轮次。库存/读数/确认异常立即停止；背包只用于只读核对库存。": "Off by default. When enabled, only a fixed-run target short of stamina may consume 1 Stabilizer through the confirmation dialog in the M map refill panel (+60 stamina, cap 240). Auto / Auto max never gains runs from items. Missing stock/readings or an unconfirmed result stops immediately; the backpack is opened read-only to verify the count.",
+    "每次任务最多使用": "Max uses per task",
+    "一次自动任务（例如一次每日刷取体力）最多自动确认几个稳定剂；0 表示不自动使用。": "Maximum Stabilizers automatically confirmed in one automatic task (for example one daily stamina run); 0 = never use automatically.",
+    "每日最多使用": "Max uses per day",
+    "本地自然日内所有自动任务合计最多确认几个稳定剂；确认前即占用名额，未证实的尝试也计入，避免重复消耗。": "Maximum Stabilizers confirmed across all automatic tasks in one local calendar day. A slot is reserved before confirmation and unverified attempts still count, preventing a repeated spend.",
+    "恢复道具开启：仅固定目标有缺口时自动使用稳定剂（每次任务≤{a}、每日≤{b}；读不到/库存不足/溢出风险/确认异常即停）。": "Stamina item enabled: Stabilizer is used only for a fixed-target shortfall (max {a} per task, {b} per day; stops on unknown values, low stock, overflow risk, or unconfirmed use).",
 }

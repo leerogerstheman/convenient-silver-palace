@@ -95,7 +95,8 @@ def is_error(res, code):
 def test_pure_defaults_and_migration():
     i18n.set_language("zh")
     p = dp.plan_from_config({})
-    assert dp.PLAN_KEYS == tuple(p.keys())
+    assert set(p.keys()) == set(dp.PLAN_KEYS) | set(dp.OPTIONAL_PLAN_KEYS)
+    assert p["stamina_recovery"] == {"enabled": False, "max_per_task": 1, "max_per_day": 1}
     assert runner.enabled_items(p) == ["launch", "auto.stamina", "auto.vine", "auto.coffee", "gift",
                                        "reward.estate", "reward.roaming", "hotel"]
     assert p["end_sub"] == {"close_game": False, "close_script": False}

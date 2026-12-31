@@ -26,7 +26,7 @@ import math
 import re
 
 from sc import config as sc_config
-from tasks import runner, stamina_plan as sp
+from tasks import runner, stamina_plan as sp, stamina_recovery as srec
 from tasks.hotel_strategy import TIER_SHORT, normalize_tiers
 from tasks.training import DUNGEONS
 from tasks.vine import ROLE_ORDER
@@ -46,6 +46,9 @@ PLAN_KEYS = (
     "hotel", "end", "end_sub", "stamina", "stamina_plan", "vine", "coffee",
     "hotel_cfg", "schedule",
 )
+# Optional additive DTO field.  Older page payloads without it stay valid and
+# mean the conservative default (disabled); unknown fields are still rejected.
+OPTIONAL_PLAN_KEYS = ("stamina_recovery",)
 
 
 class PlanValidationError(ValueError):
@@ -243,6 +246,7 @@ def plan_from_config(cfg) -> dict:
                     "close_script": bool(end_sub.get("close_script", False))},
         "stamina": sp.legacy_mirror(stamina_plan, ensure_settings=ensure),
         "stamina_plan": stamina_plan,
+        "stamina_recovery": srec.normalize_config(raw.get("stamina_recovery")),
         "vine": vine,
         "coffee": coffee,
         "hotel_cfg": hotel_cfg,
@@ -321,7 +325,7 @@ def validate_plan(payload, existing_plan: dict | None = None) -> dict:
     if not isinstance(payload, dict):
         _fail("plan", "wrong_type")
     for k in payload:
-        if k not in PLAN_KEYS:
+        if k not in PLAN_KEYS and k not in OPTIONAL_PLAN_KEYS:
             _fail(str(k), "unknown_field")
     for k in PLAN_KEYS:
         if k not in payload:
@@ -409,6 +413,17 @@ def validate_plan(payload, existing_plan: dict | None = None) -> dict:
     stamina_plan = {"version": version, "entries": entries, "reserve": reserve,
                     "on_short": on_short, "on_fail": on_fail}
 
+    # 稳定剂恢复：新字段，旧页面/旧夹具缺省 = 关闭。严格校验类型与范围，不悄悄夹紧。
+    sr_in = payload.get("stamina_recovery", {"enabled": False, "max_per_task": 1, "max_per_day": 1})
+    sr_raw = _obj({"stamina_recovery": sr_in}, "stamina_recovery", "stamina_recovery",
+                  ("enabled", "max_per_task", "max_per_day"),
+                  ("enabled", "max_per_task", "max_per_day"))
+    stamina_recovery = {
+        "enabled": _bool(sr_raw, "enabled", "stamina_recovery.enabled"),
+        "max_per_task": _int(sr_raw, "max_per_task", "stamina_recovery.max_per_task", 0, srec.MAX_USES_LIMIT),
+        "max_per_day": _int(sr_raw, "max_per_day", "stamina_recovery.max_per_day", 0, srec.MAX_USES_LIMIT),
+    }
+
     vine_raw = _obj(payload, "vine", "vine", ("claims", "role"), ("claims", "role"))
     claims = _int(vine_raw, "claims", "vine.claims", 0, 10)
     role = _text(vine_raw, "role", "vine.role", 32)
@@ -479,6 +494,7 @@ def validate_plan(payload, existing_plan: dict | None = None) -> dict:
         "hotel": hotel, "end": end, "end_sub": end_sub,
         "stamina": sp.legacy_mirror(stamina_plan, ensure_settings=ensure),
         "stamina_plan": stamina_plan,
+        "stamina_recovery": stamina_recovery,
         "vine": vine, "coffee": coffee,
         "hotel_cfg": hotel_cfg, "schedule": schedule,
     }

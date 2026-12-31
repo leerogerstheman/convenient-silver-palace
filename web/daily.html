@@ -201,7 +201,24 @@
                             <span data-i18n="开打前自检并开启简化模式与五项辅助">开打前自检并开启简化模式与五项辅助</span>
                           </label>
                         </div>
+                        <div class="field field--toggle">
+                          <span class="field-label" data-i18n="恢复体力道具">恢复体力道具</span>
+                          <label class="check check--inline">
+                            <input type="checkbox" id="chkRecovery" disabled>
+                            <span class="box" aria-hidden="true"><svg class="tick"><use href="#i-check"></use></svg></span>
+                            <span data-i18n="精力不足时自动使用稳定剂">精力不足时自动使用稳定剂</span>
+                          </label>
+                        </div>
+                        <div class="field">
+                          <label class="field-label" for="numRecoveryTask" data-i18n="每次任务最多使用">每次任务最多使用</label>
+                          <input type="number" id="numRecoveryTask" inputmode="numeric" min="0" max="10" step="1" value="1" disabled>
+                        </div>
+                        <div class="field">
+                          <label class="field-label" for="numRecoveryDay" data-i18n="每日最多使用">每日最多使用</label>
+                          <input type="number" id="numRecoveryDay" inputmode="numeric" min="0" max="10" step="1" value="1" disabled>
+                        </div>
                       </div>
+                      <p class="plan-tip" data-i18n="恢复道具默认关闭；开启后仅补固定次数目标的缺口（1个稳定剂=60精力，上限240），按精力自动/自动最高不加轮次。库存不足、读不到、溢出风险或确认异常即停。">恢复道具默认关闭；开启后仅补固定次数目标的缺口（1个稳定剂=60精力，上限240），按精力自动/自动最高不加轮次。库存不足、读不到、溢出风险或确认异常即停。</p>
                     </fieldset>
                   </div>
 

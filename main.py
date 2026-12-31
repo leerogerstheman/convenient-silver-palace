@@ -133,7 +133,9 @@ def cmd_daily(g: Game, dry: bool) -> None:
             return
         print("提权失败，改为 --dry 分析模式。")
         dry = True
-    run_daily(g, dry=dry)
+    from sc import config
+    rcfg = config.load().get("daily", {}).get("stamina_recovery")
+    run_daily(g, dry=dry, recovery=rcfg)
 
 
 def cmd_explore(g: Game) -> None:
@@ -534,9 +536,12 @@ def main() -> None:
                 return
             return
         runs = int(args.arg) if args.arg.isdigit() else 1
+        from tasks.stamina_recovery import normalize_config as _norm_recovery
+        _rc = _norm_recovery((cfg.get("daily") or {}).get("stamina_recovery"))
+        _rkw = {"recovery": _rc} if _rc["enabled"] else {}
         res = run_training(g, kind=args.kind, stage=args.stage, runs=runs,
                            cost=args.cost, strategy=args.script or None, dry=args.dry,
-                           log=print, ensure_settings=bool(args.auto_settings))
+                           log=print, ensure_settings=bool(args.auto_settings), **_rkw)
         print("training:", res)
     elif args.command == "teleport":
         from tasks.teleport import teleport_to
@@ -658,7 +663,9 @@ def main() -> None:
                 return
             return
         allow = (args.arg == "spend") and not args.dry
-        summary = run_roaming_daily(g, log=print, allow_spend=allow)
+        _rc = (cfg.get("daily") or {}).get("stamina_recovery")
+        _rkw = {"recovery": _rc} if _rc and _rc.get("enabled") is True else {}
+        summary = run_roaming_daily(g, log=print, allow_spend=allow, **_rkw)
         print("roaming:", summary.get("claimed"), summary.get("acted"), summary.get("skipped"))
     elif args.command == "fast100":
         from tasks.roaming import run_roaming_fast100
@@ -668,8 +675,10 @@ def main() -> None:
                 return
             return
         t0 = time.time()
+        _rc = (cfg.get("daily") or {}).get("stamina_recovery")
+        _rkw = {"recovery": _rc} if _rc and _rc.get("enabled") is True else {}
         res = run_roaming_fast100(g, log=print, target=100, allow_spend=not args.dry,
-                                  dry=args.dry)
+                                  dry=args.dry, **_rkw)
         print("fast100:", {k: v for k, v in res.items() if k != "tasks"})
         print(f"fast100 wall={time.time() - t0:.1f}s")
     elif args.command == "vine":

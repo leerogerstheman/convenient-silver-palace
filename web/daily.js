@@ -34,6 +34,11 @@
     "列表顺序即优先级；新条目会复制当前展开的条目。": "List order is priority.",
     "添加条目": "Add entry",
     "保留精力": "Reserve stamina",
+    "恢复体力道具": "Stamina recovery item",
+    "精力不足时自动使用稳定剂": "Use Stabilizer automatically when stamina is short",
+    "每次任务最多使用": "Max uses per task",
+    "每日最多使用": "Max uses per day",
+    "恢复道具默认关闭；开启后仅补固定次数目标的缺口（1个稳定剂=60精力，上限240），按精力自动/自动最高不加轮次。库存不足、读不到、溢出风险或确认异常即停。": "Off by default. When enabled, only a fixed-run target shortfall may use Stabilizer (1 item = 60 stamina, cap 240); Auto / Auto max gains no runs. Stops on low stock, unreadable values, overflow risk, or an unconfirmed use.",
     "精力不足时": "When stamina is short",
     "停止整个计划": "Stop the whole plan",
     "跳过该条目": "Skip this entry",
@@ -568,7 +573,8 @@
     chkCoffee: ['auto_sub', 'coffee'], chkGift: ['gift'], chkReward: ['reward'], chkEstate: ['reward_sub', 'estate'],
     chkRoaming: ['reward_sub', 'roaming'], chkHotel: ['hotel'], chkHotelCap: ['hotel_cfg', 'cap_stop'],
     chkHotelSupport: ['hotel_cfg', 'support_skills'], chkEnd: ['end'], chkCloseGame: ['end_sub', 'close_game'],
-    chkCloseScript: ['end_sub', 'close_script'], chkEnsure: ['stamina', 'ensure_settings']
+    chkCloseScript: ['end_sub', 'close_script'], chkEnsure: ['stamina', 'ensure_settings'],
+    chkRecovery: ['stamina_recovery', 'enabled']
   };
   function getPath(obj, path) { let cur = obj; for (const k of path) cur = cur[k]; return cur; }
   function setPath(obj, path, value) { let cur = obj; for (let i = 0; i < path.length - 1; i++) cur = cur[path[i]]; cur[path[path.length - 1]] = value; }
@@ -587,6 +593,8 @@
     setValue('selOnShort', p.stamina_plan.on_short);
     setValue('selOnFail', p.stamina_plan.on_fail);
     setValue('numReserve', p.stamina_plan.reserve);
+    setValue('numRecoveryTask', p.stamina_recovery.max_per_task);
+    setValue('numRecoveryDay', p.stamina_recovery.max_per_day);
     setValue('selHotelDiff', String(p.hotel_cfg.difficulty));
     const tiers = p.hotel_cfg.tiers || [];
     setChecked('chkTier1', tiers.indexOf(1) >= 0);
@@ -1006,6 +1014,8 @@
     for (let i = 0; i < roomBtns.length; i++) roomBtns[i].disabled = roomsOff;
     const add = $('btnEntryAdd');
     if (add) add.disabled = locked || !p.auto || p.stamina_plan.entries.length >= state.meta.limits.entries_max;
+    const recOff = locked || !p.auto || !p.auto_sub.stamina;
+    ['chkRecovery', 'numRecoveryTask', 'numRecoveryDay'].forEach(function (id) { const n = $(id); if (n) n.disabled = recOff; });
   }
 
   /* ------------------------------------------------------------------ rendering: command deck */
@@ -1428,6 +1438,8 @@
     const p = state.plan;
     switch (id) {
       case 'numReserve': return p.stamina_plan.reserve;
+      case 'numRecoveryTask': return p.stamina_recovery.max_per_task;
+      case 'numRecoveryDay': return p.stamina_recovery.max_per_day;
       case 'numVineClaims': return p.vine.claims;
       case 'numCoffeeRuns': return p.coffee.runs;
       case 'numCoffeeClaims': return p.coffee.claims;
@@ -1442,6 +1454,12 @@
     switch (id) {
       case 'numReserve':
         if (p.stamina_plan.reserve !== value) { p.stamina_plan.reserve = value; changed = true; }
+        break;
+      case 'numRecoveryTask':
+        if (p.stamina_recovery.max_per_task !== value) { p.stamina_recovery.max_per_task = value; changed = true; }
+        break;
+      case 'numRecoveryDay':
+        if (p.stamina_recovery.max_per_day !== value) { p.stamina_recovery.max_per_day = value; changed = true; }
         break;
       case 'numVineClaims':
         if (p.vine.claims !== value) { p.vine.claims = value; changed = true; }
@@ -1482,7 +1500,7 @@
   function handleNumberChange(ev) {
     const input = ev.target;
     if (!input || !input.id) return;
-    if (['numReserve', 'numVineClaims', 'numCoffeeRuns', 'numCoffeeClaims', 'numHotelRooms', 'numHotelRuns'].indexOf(input.id) < 0) return;
+    if (['numReserve', 'numRecoveryTask', 'numRecoveryDay', 'numVineClaims', 'numCoffeeRuns', 'numCoffeeClaims', 'numHotelRooms', 'numHotelRuns'].indexOf(input.id) < 0) return;
     if (isLocked()) { syncStaticControlsFromPlan(); return; }
     const min = Number(input.min); const max = Number(input.max);
     if (input.value === '') { input.value = String(currentNumericValue(input.id)); return; }
@@ -1826,7 +1844,7 @@
       if (isLocked()) { syncStaticControlsFromPlan(); return; }
       state.plan.hotel_cfg.difficulty = parseInt(diff.value, 10) || 0; requestSave();
     });
-    ['numReserve', 'numVineClaims', 'numCoffeeRuns', 'numCoffeeClaims', 'numHotelRooms', 'numHotelRuns'].forEach(function (id) {
+    ['numReserve', 'numRecoveryTask', 'numRecoveryDay', 'numVineClaims', 'numCoffeeRuns', 'numCoffeeClaims', 'numHotelRooms', 'numHotelRuns'].forEach(function (id) {
       const n = $(id); if (n) n.addEventListener('change', handleNumberChange);
     });
     const clock = $('inpSchedTime'); if (clock) clock.addEventListener('change', commitScheduleTime);

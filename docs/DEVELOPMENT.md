@@ -2,6 +2,14 @@
 
 面向想从源码运行、修改或构建 CSP 的用户。普通使用者请看 [README](../README.md) 和 [USER_GUIDE](USER_GUIDE.md)。
 
+## 2026-12-31 晚：稳定剂恢复精力（默认关闭，可选接入耗精力自动任务）
+
+- **范围审计：** 真正消耗精力的自动路径是历练领奖（每日 `auto.stamina` 与独立任务共用 `DailyRunner→Trainer`；旧 CLI `training/roaming/daily` 也可显式传入恢复策略）。红藤/咖啡扣空闲行程、旅馆不进入「住宿激励」兑换且普通结算只核对每周积分、F2 漫游只领已完成奖励、送礼/地产/邮件不耗精力，均不接道具。详见 [STAMINA_RECOVERY_20261231.md](STAMINA_RECOVERY_20261231.md)；[RESEARCH_STAMINA.md](RESEARCH_STAMINA.md) 顶部已标注旧「不使用道具」结论被取代。
+- **实现：** 新增 `tasks/stamina_recovery.py` 纯策略/账本/地图与背包驱动；`daily.stamina_recovery={enabled:false,max_per_task:1,max_per_day:1}`，原生 Qt 与可选 Web 每日页暴露开关和0–10上限，中英目录补齐；`sc/config` 缺省/旧配置自动关闭。只补固定次数明确目标缺口，逐行冻结 auto/auto60 原预算，保护 reserve，拒绝240溢出；只认稳定剂名称/描述恢复60与库存，两段地图确认；确认前原子占每日账额，异常/未证实不重试且计额。默认关闭不调用驱动、不加文案/账务形状。
+- **账务：** `stamina_cost.reconcile(..., recovery_credit=)`；`verified_recovery_credit` 仅接受库存恰-1且实测+60/61的确认事件（信用仅60），调整扣费口径后仍走原OCR权威、x60双倍折算、少扣/多扣/自然恢复容差守卫。Runner实际与报告JSON增加恢复前后/扣费换算，结构化报告随任务保存。
+- **测试：** 新 `tools/test_stamina_recovery_offline.py` 11组PASS（默认回归、缺口/上限/多目标、auto/auto60冻结、240/reserve、库存/地图/背包读失败、未证实/伪造证据不授信、两段确认+奖励卡回放、原生Qt临时配置、Web DTO）；核心/咖啡/红藤/旅馆/GUI/P0/主题回归通过。`test_i18n_offline`仍只有既有gather_route缺词；Web UI测试因环境缺QtWebChannel未跑，JS `node --check`过。
+- **真机（授权总净消耗1）：** `tools/elev_run`+锁 `SP_ACTOR=stamina`，临时计划不改正式 `config.json`（SHA-256前后同）。只读/前两次尝试证实必须点两层确认；前两次库存仍19、净耗0，归档 `attempt1_no_consumption`/`attempt2_no_consumption`。第三次库存19→18恰-1，实收提示「已获得60」，Runner清理后读86（开跑26，+60），后来自行恢复87；但该次运行未加载奖励卡自动关闭，如实报unverified/fail。最终补丁仅离线回放奖励卡空点一次关闭，未再次真机消耗。随后恢复保持开、读已用账本只靠自然精力：一次网络重连领奖无扣费读数被诚实判mismatch；重试1轮x60 finished+claimed，OCR四「双倍」+底价30折算60，Runner ok「88→29，自然+1，结算60；恢复道具未使用无缺口」，后测库存仍18、地图29。未用道具信用抵扣的同跑真机credit路径未完成，已记录边界。未打包/发布。
+
 ## 2026-12-31 夜间：实机验收、每日邮件与真实边界修复（待发布）
 
 完整证据与通过/未通过口径见 [`VALIDATION_20261231.md`](VALIDATION_20261231.md)，状态回写 [`VERIFICATION_MATRIX.md`](VERIFICATION_MATRIX.md)。游戏 1.0.1.21，全部输入经 `tools/elev_run.py` 与实机锁；收尾锁为空闲、角色回世界，未构建/部署安装版。

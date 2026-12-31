@@ -728,7 +728,7 @@ def collect_gacha(a: Actions, dry: bool) -> None:
     ensure_menu(a, dry)
 
 
-def run_roaming_auto(a: Actions, dry: bool) -> None:
+def run_roaming_auto(a: Actions, dry: bool, recovery=None) -> None:
     """【P0 快速冲 100】城中漫游自动做任务：优先房产证券/绝技，达到 100 立刻停。
 
     旧行为（先按列表顺序刷 150 精力，约 20+ 分钟）已换成 run_roaming_fast100：
@@ -739,7 +739,8 @@ def run_roaming_auto(a: Actions, dry: bool) -> None:
     from tasks.roaming import run_roaming_fast100
 
     a.log("== 城中漫游 快速冲 100（优先房产证券/送礼/绝技，达 100 即停）==")
-    summary = run_roaming_fast100(a.g, log=a.log, target=100, allow_spend=not dry, dry=dry)
+    summary = run_roaming_fast100(a.g, log=a.log, target=100, allow_spend=not dry, dry=dry,
+                                  recovery=recovery)
     if dry:
         a.log(f"快速100 干跑：当前活跃 {summary.get('points_before')}，"
               f"方案 {summary.get('plan')}")
@@ -751,7 +752,7 @@ def run_roaming_auto(a: Actions, dry: bool) -> None:
     ensure_menu(a, dry)
 
 
-def run_daily(g, dry: bool = False, enabled: set[str] | None = None) -> None:
+def run_daily(g, dry: bool = False, enabled: set[str] | None = None, recovery=None) -> None:
     a = Actions(g)
     t0 = time.time()
     if enabled is None:
@@ -774,7 +775,7 @@ def run_daily(g, dry: bool = False, enabled: set[str] | None = None) -> None:
         ("gift", give_gift),
         ("store", claim_store),
         ("roaming", do_roaming_tasks),
-        ("roaming_auto", run_roaming_auto),
+        ("roaming_auto", lambda a, dry: run_roaming_auto(a, dry, recovery=recovery)),
         ("estate", claim_estate),
         ("detective", claim_detective_order),
         ("gacha", collect_gacha),
