@@ -201,7 +201,7 @@ GUI 启动时只读一次配置到 `self.cfg`，之后保存会用内存里的�
 | `ui.preview` | 默认 `true`，当前原生实现只读 `ui.preview_ms`，没有用该布尔值关闭预览 | 无需改；没有“隐藏预览”保证。 |
 | `gucia_dir` | 空字符串；供离线选点/路线脚本按需读 Gucia Library，本机目录由用户另行提供，项目不附带数据；不是首次必需路径 | 无视。不要为此下载未知数据包。 |
 | `ui.theme` | **原生与可选 HTML 共用的外观主题**：`dark` = 夜间（默认月夜银厅），`light` = 日间（浅色 Daylight）。原生启动按它应用整套 QSS/调色板；界面入口为标题栏右侧常驻按钮及设置页顶部卡片，点击立即切换并只写这一个键。缺失或非法值按 `dark` 处理，启动时不会自动回写修复文件 | 平时用界面切换即可；要恢复默认夜间可点「夜间」，或关闭 CSP 后把该键改为 `dark`。 |
-| `ui.background_image`、`ui.background_opacity`、`ui.panel_opacity`、`ui.scrim_opacity`、`ui.background_fit`、`ui.background_position` | 属于可选本地 HTML 前端预览的自定义背景/透明度；默认原生界面不读取这些来换肤 | 保持默认即可；不是原生界面故障开关。 |
+| `ui.background_image`、`ui.background_opacity`、`ui.panel_opacity`、`ui.scrim_opacity`、`ui.background_fit`、`ui.background_position` | **原生六页与可选 HTML 前端共用的自定义背景/透明度**。原生设置 → 界面外观可浏览/粘贴本机图片并预览、保存；`background_image` 为空的默认值不启用任何用户图，原生仍是月夜银厅/日间原主题。可选值：不透明度三键为 0–1；`background_fit` 为 `cover`/`contain`；`background_position` 为 `center`/`top`/`bottom`/`left`/`right`。仅在本地解码、不复制原图、不写日志/不上传；修改需重启或保存后生效 | 平时用原生「设置 → 界面外观」调整即可；换机/移动图片后原绝对路径失效会安全回退默认主题，在设置页重选或清除并保存。不是任务/游戏故障开关。 |
 | `daily.hotel_cfg.team_mode/team`、`routes` 自定义手改、`extra_args` 复杂参数 | 隐藏/高级或实验性，输入错误可能不生效甚至失败 | 新手不手改；需要时先备份并一次只改一项。 |
 
 ### 6.1 可选 HTML 前端预览（不是当前新手必做）

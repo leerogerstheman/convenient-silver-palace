@@ -34,6 +34,8 @@ from tasks.gacha import BANNERS as GACHA_POOLS  # noqa: E402
 from tasks.vine import ROLE_ORDER as VINE_ROLES  # noqa: E402
 from gui.qt_i18n import localize_widget_tree  # noqa: E402
 from gui import qt_theme  # noqa: E402
+from gui.native_backdrop import NativeBackdropService, target_rect  # noqa: E402
+from gui.native_appearance import NativeAppearancePanel  # noqa: E402
 from gui.qt_value_dropdown import (NumericDropdown, TimeSelect,  # noqa: E402
                                    coerce_bounded_int)
 from gui.web_theme import normalize_theme as _normalize_theme, theme_controller_for  # noqa: E402
@@ -594,6 +596,11 @@ class BrandIcon(QWidget):
 class TitleBar(QWidget):
     def __init__(self, win: "MainWindow"):
         super().__init__(win)
+        self.setObjectName("NativeTitleBar")
+        # Needed so the active-backdrop window stylesheet can give the chrome
+        # a readable translucent surface over a user picture.  With no
+        # picture no QSS rule targets it, so the default look is unchanged.
+        self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
         self.win = win
         self._drag = None
         self._fitting = False
@@ -875,6 +882,10 @@ class MainWindow(QMainWindow):
         self._maxed = False
         self._last_run = "—"
         self._bg = QPixmap(os.path.join(ASSETS, "bg.png"))
+        self._native_backdrop_style_on = False
+        # Native picture backdrop: same six ui.background_* keys as the
+        # optional HTML pages, loaded off-thread from the user's local file.
+        self.native_backdrop = NativeBackdropService(self, parent=self)
         self._last_sched = ""
         self._plan_loading = False
         self._status_order: list[str] = []
@@ -923,6 +934,11 @@ class MainWindow(QMainWindow):
             self._theme_controller.changed.connect(self._on_theme_controller_changed)
         except Exception:
             pass
+        try:
+            self.native_backdrop.changed.connect(self._on_native_backdrop_changed)
+        except Exception:
+            pass
+        self._on_native_backdrop_changed()
         self._make_tray()
         localize_widget_tree(self)
         self._update_plan_summary()
@@ -1085,6 +1101,7 @@ class MainWindow(QMainWindow):
         if app is not None:
             qt_theme.apply_app_palette(app, theme)
         qt_theme.apply_window_theme(self, theme)
+        self._native_backdrop_style_on = False
         for card in self.findChildren(StatCard):
             card.set_theme(theme)
         for panel in self.findChildren(StatusPanel):
@@ -1096,6 +1113,7 @@ class MainWindow(QMainWindow):
         if not initial and getattr(self, "_gacha_ready", False):
             self.refresh_gacha(_retheme=True)
         self._refresh_native_chrome()
+        self._sync_native_backdrop_style()
         try:
             self._native_titlebar = qt_theme.apply_titlebar_theme(self, theme)
         except Exception:  # noqa: BLE001 - DWM is best effort; custom title bar is QSS themed
@@ -1109,6 +1127,15 @@ class MainWindow(QMainWindow):
         except Exception:  # noqa: BLE001
             pass
         self._schedule_titlebar_reapply()
+
+    def closeEvent(self, event):  # noqa: N802 - Qt API
+        svc = getattr(self, "native_backdrop", None)
+        if svc is not None:
+            try:
+                svc.shutdown()
+            except Exception:
+                pass
+        super().closeEvent(event)
 
     # ------------------------------------------------------------ native resize
     def nativeEvent(self, eventType, message):  # noqa: N802 - Qt API
@@ -1135,6 +1162,36 @@ class MainWindow(QMainWindow):
                 pass
         return super().nativeEvent(eventType, message)
 
+    # ------------------------------------------------------------ native backdrop
+    def _on_native_backdrop_changed(self):
+        """Service signal (GUI thread): sync active window QSS and repaint."""
+        self._sync_native_backdrop_style()
+        self.update()
+
+    def _sync_native_backdrop_style(self):
+        """Use the themed translucent surface QSS only while a picture shows.
+
+        Inactive/empty/invalid paths keep the untouched base theme stylesheet
+        (and therefore every existing native-theme pixel/QSS regression).
+        Opacity of the picture/scrim alone needs only a repaint; the stylesheet
+        is changed only on activation/deactivation or panel_opacity changes.
+        """
+        svc = getattr(self, "native_backdrop", None)
+        if svc is None:
+            return
+        theme = getattr(self, "_native_theme", qt_theme.THEME_DARK)
+        if svc.is_active():
+            panel = float(svc.visible_settings().get("panel_opacity", 0.9))
+            wanted = qt_theme.qss_for_native_backdrop(theme, panel)
+            if wanted != self.styleSheet():
+                self.setStyleSheet(wanted)
+            self._native_backdrop_style_on = True
+        elif getattr(self, "_native_backdrop_style_on", False):
+            base = qt_theme.qss_for(theme)
+            if base != self.styleSheet():
+                self.setStyleSheet(base)
+            self._native_backdrop_style_on = False
+
     # ------------------------------------------------------------ paint
     def paintEvent(self, e):
         theme = getattr(self, "_native_theme", qt_theme.THEME_DARK)
@@ -1144,16 +1201,49 @@ class MainWindow(QMainWindow):
         path = QPainterPath()
         path.addRoundedRect(0, 0, self.width(), self.height(), 16, 16)
         p.setClipPath(path)
-        if theme != qt_theme.THEME_LIGHT and not self._bg.isNull():
-            scaled = self._bg.scaled(self.size(), Qt.KeepAspectRatioByExpanding,
-                                     Qt.SmoothTransformation)
-            x = (self.width() - scaled.width()) // 2
-            y = (self.height() - scaled.height()) // 2
-            p.drawPixmap(x, y, scaled)
-        g = QLinearGradient(0, 0, 0, self.height())
-        g.setColorAt(0, QColor(*surface["top"]))
-        g.setColorAt(1, QColor(*surface["bottom"]))
-        p.fillPath(path, g)
+        svc = getattr(self, "native_backdrop", None)
+        pic = svc.visible_image() if svc is not None else None
+        if pic is not None and not pic.isNull():
+            # User picture path: themed canvas -> picture (alpha = background
+            # opacity) -> theme scrim (dark veil / light veil).  Child panels
+            # then draw on top with the active window QSS surface alpha.
+            settings = svc.visible_settings()
+            tok = qt_theme.BACKDROP_THEME.get(theme, qt_theme.BACKDROP_THEME[qt_theme.THEME_DARK])
+            p.fillPath(path, QColor(*tok["canvas"]))
+            rect = target_rect(pic.width(), pic.height(), self.width(), self.height(),
+                               fit=settings.get("background_fit", "cover"),
+                               position=settings.get("background_position", "center"))
+            if rect[2] > 0 and rect[3] > 0:
+                p.save()
+                try:
+                    p.setRenderHint(QPainter.SmoothPixmapTransform, True)
+                    try:
+                        op = max(0.0, min(1.0, float(settings.get("background_opacity", 0.9))))
+                    except (TypeError, ValueError):
+                        op = 0.9
+                    p.setOpacity(op)
+                    p.drawImage(QRectF(*rect), pic)
+                finally:
+                    p.restore()
+            try:
+                sc = max(0.0, min(1.0, float(settings.get("scrim_opacity", 0.45))))
+            except (TypeError, ValueError):
+                sc = 0.45
+            if sc > 0.0:
+                p.fillPath(path, QColor(tok["scrim"][0], tok["scrim"][1], tok["scrim"][2],
+                                        int(round(sc * 255))))
+        else:
+            # Untouched default Moonlit Salon / Daylight painting.
+            if theme != qt_theme.THEME_LIGHT and not self._bg.isNull():
+                scaled = self._bg.scaled(self.size(), Qt.KeepAspectRatioByExpanding,
+                                         Qt.SmoothTransformation)
+                x = (self.width() - scaled.width()) // 2
+                y = (self.height() - scaled.height()) // 2
+                p.drawPixmap(x, y, scaled)
+            g = QLinearGradient(0, 0, 0, self.height())
+            g.setColorAt(0, QColor(*surface["top"]))
+            g.setColorAt(1, QColor(*surface["bottom"]))
+            p.fillPath(path, g)
         p.setPen(QColor(*surface["border"]))
         p.drawRoundedRect(self.rect().adjusted(0, 0, -1, -1), 16, 16)
 
@@ -1183,6 +1273,7 @@ class MainWindow(QMainWindow):
         self.stack.addWidget(self._page_settings())      # 5
         self.status = QLabel("就绪")
         self.status.setObjectName("Muted")
+        self.status.setProperty("nativeBackdropFooter", "true")
         self.status.setContentsMargins(24, 2, 0, 0)
         self.status.setWordWrap(True)
         footer = QHBoxLayout()
@@ -3263,6 +3354,11 @@ class MainWindow(QMainWindow):
         self.settings_theme_switch = ThemeSwitch(self._theme_controller, with_caption=False)
         cl.addWidget(self.settings_theme_switch, 0, Qt.AlignLeft)
         v.addWidget(card)
+
+        appearance_card, appearance_lay = self._card()
+        self.native_appearance_panel = NativeAppearancePanel(self, self.native_backdrop)
+        appearance_lay.addWidget(self.native_appearance_panel)
+        v.addWidget(appearance_card)
 
         card, cl = self._card("常规")
         row_lang = QHBoxLayout()

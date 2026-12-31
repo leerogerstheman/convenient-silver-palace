@@ -117,7 +117,8 @@ datas = [
 ]
 datas += _release_vendor_datas(DATAS_ROOT)
 binaries = []
-hiddenimports = ["psutil", "PIL.Image", "gui.web_bridge"]
+hiddenimports = ["psutil", "PIL.Image", "gui.web_bridge",
+                   "gui.native_backdrop", "gui.native_appearance"]
 # Optional Qt WebEngine local HTML front end (pyinstaller hooks collect
 # QtWebEngineProcess, Qt6WebEngineCore/Widgets, WebChannel, resources and locales).
 # Every page module is imported lazily from gui/web_pages.py, so list them here.

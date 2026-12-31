@@ -24,7 +24,8 @@ import re
 import stat
 import warnings
 from collections import OrderedDict
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+from typing import Callable
 from pathlib import Path
 from typing import Any
 
@@ -294,6 +295,26 @@ class PreparedImage:
     source_format: str
 
 
+@dataclass(frozen=True)
+class PreparedRaster:
+    """A bounded, safely decoded RGBA raster for in-process native drawing.
+
+    ``rgba`` is raw 8-bit RGBA in top-left row order.  It deliberately has no
+    ``repr`` so an accidental log call can never dump picture bytes.
+    """
+    rgba: bytes = field(repr=False)
+    width: int
+    height: int
+    source_width: int
+    source_height: int
+    source_bytes: int
+    filename: str
+    source_format: str
+
+
+NATIVE_MAX_EDGE = 4096
+
+
 def sniff_format(head: bytes) -> str | None:
     """Recognise only the supported safe raster signatures by content."""
     if head.startswith(b"\x89PNG\r\n\x1a\n"):
@@ -375,11 +396,14 @@ def _encode_webp(image: "Image.Image", quality: int) -> tuple[bytes, str]:
     return buf.getvalue(), "jpeg"
 
 
-def prepare_image(path: str) -> PreparedImage:
-    """Read, validate and decode one local image; return a bounded data URL.
+def _load_working(path: str):
+    """Validate, bound, decode and normalise one local raster.
 
-    Raises :class:`BackdropError` with a safe localized-ready code for every
-    expected failure.  No exception message from Pillow/OS is propagated.
+    Returns ``(working_pil_image, safe_basename, actual_format, source_bytes)``.
+    The caller owns ``working`` and must close it.  All failures are mapped to
+    :class:`BackdropError` with a safe basename only.  This is the single
+    decode gate shared by the HTML data-URL path and the native RGBA path, so
+    both obey exactly the same allowlist, byte/pixel limits and fallbacks.
     """
     local = _validate_local_text(path)
     if not local:
@@ -435,48 +459,16 @@ def prepare_image(path: str) -> PreparedImage:
                             # raster profiles; treat them as non-portable input.
                             raise BackdropError("unsupported_format", filename=name)
                         src_w, src_h = int(working.width), int(working.height)
-                        longest = max(src_w, src_h)
-                        target_edge = min(MAX_OUTPUT_EDGE, longest)
-                        encoded = b""
-                        mime = "webp"
-                        out_w, out_h = src_w, src_h
-                        quality_steps = (WEBP_QUALITY, 72, 62)
-                        # Shrink only when needed to satisfy the data-URL cap.
-                        for edge in (target_edge, 2048, 1600, MIN_OUTPUT_EDGE):
-                            if edge > target_edge:
-                                continue
-                            candidate = working.copy()
-                            if longest > edge:
-                                ratio = edge / float(longest)
-                                size = (max(1, int(round(src_w * ratio))),
-                                        max(1, int(round(src_h * ratio))))
-                                candidate = candidate.resize(size, Image.Resampling.LANCZOS)
-                            for quality in quality_steps:
-                                encoded, mime = _encode_webp(candidate, quality)
-                                out_w, out_h = int(candidate.width), int(candidate.height)
-                                if len(encoded) * 4 // 3 + 32 <= MAX_DATA_URL_BYTES:
-                                    break
-                            candidate.close()
-                            if encoded and len(encoded) * 4 // 3 + 32 <= MAX_DATA_URL_BYTES:
-                                break
-                        else:
-                            raise BackdropError("too_large_output", filename=name)
-                        payload = base64.b64encode(encoded).decode("ascii")
-                        data_url = f"data:image/{mime};base64,{payload}"
-                        if len(data_url) > MAX_DATA_URL_BYTES:
-                            raise BackdropError("too_large_output", filename=name)
-                        return PreparedImage(
-                            data_url=data_url, mime=mime, width=out_w, height=out_h,
-                            source_width=src_w, source_height=src_h,
-                            encoded_bytes=len(encoded), source_bytes=len(raw),
-                            filename=name, source_format=actual,
-                        )
-                    finally:
+                        if src_w <= 0 or src_h <= 0:
+                            raise BackdropError("decode_failed", filename=name)
+                    except BaseException:
                         if working is not None:
                             try:
                                 working.close()
                             except Exception:
                                 pass
+                        raise
+                return working, name, actual, len(raw)
             except BackdropError:
                 raise
             except (Image.DecompressionBombError, Image.DecompressionBombWarning):
@@ -485,6 +477,104 @@ def prepare_image(path: str) -> PreparedImage:
                 raise BackdropError("decode_failed", filename=name) from None
     finally:
         ImageFile.LOAD_TRUNCATED_IMAGES = previous_truncated
+
+
+def prepare_image(path: str) -> PreparedImage:
+    """Read, validate and decode one local image; return a bounded data URL.
+
+    Raises :class:`BackdropError` with a safe localized-ready code for every
+    expected failure.  No exception message from Pillow/OS is propagated.
+    """
+    working, name, actual, source_bytes = _load_working(path)
+    try:
+        src_w, src_h = int(working.width), int(working.height)
+        longest = max(src_w, src_h)
+        target_edge = min(MAX_OUTPUT_EDGE, longest)
+        encoded = b""
+        mime = "webp"
+        out_w, out_h = src_w, src_h
+        quality_steps = (WEBP_QUALITY, 72, 62)
+        # Shrink only when needed to satisfy the data-URL cap.
+        for edge in (target_edge, 2048, 1600, MIN_OUTPUT_EDGE):
+            if edge > target_edge:
+                continue
+            candidate = working.copy()
+            if longest > edge:
+                ratio = edge / float(longest)
+                size = (max(1, int(round(src_w * ratio))),
+                        max(1, int(round(src_h * ratio))))
+                candidate = candidate.resize(size, Image.Resampling.LANCZOS)
+            for quality in quality_steps:
+                encoded, mime = _encode_webp(candidate, quality)
+                out_w, out_h = int(candidate.width), int(candidate.height)
+                if len(encoded) * 4 // 3 + 32 <= MAX_DATA_URL_BYTES:
+                    break
+            candidate.close()
+            if encoded and len(encoded) * 4 // 3 + 32 <= MAX_DATA_URL_BYTES:
+                break
+        else:
+            raise BackdropError("too_large_output", filename=name)
+        payload = base64.b64encode(encoded).decode("ascii")
+        data_url = f"data:image/{mime};base64,{payload}"
+        if len(data_url) > MAX_DATA_URL_BYTES:
+            raise BackdropError("too_large_output", filename=name)
+        return PreparedImage(
+            data_url=data_url, mime=mime, width=out_w, height=out_h,
+            source_width=src_w, source_height=src_h,
+            encoded_bytes=len(encoded), source_bytes=source_bytes,
+            filename=name, source_format=actual,
+        )
+    finally:
+        try:
+            working.close()
+        except Exception:
+            pass
+
+
+def prepare_raster(path: str, *, max_edge: int = NATIVE_MAX_EDGE) -> PreparedRaster:
+    """Decode one local raster through the same gate as the HTML frontend.
+
+    Returns bounded raw RGBA for a native Qt painter instead of a browser data
+    URL.  Downscale-only (never upscales the source), LANCZOS, EXIF orientation
+    applied by the shared gate.  The source pixel cap and byte cap are those
+    already enforced by :func:`_load_working`.
+    """
+    try:
+        edge_limit = max(1, min(int(max_edge), NATIVE_MAX_EDGE))
+    except (TypeError, ValueError):
+        edge_limit = NATIVE_MAX_EDGE
+    working, name, actual, source_bytes = _load_working(path)
+    try:
+        src_w, src_h = int(working.width), int(working.height)
+        longest = max(src_w, src_h)
+        candidate = working
+        if longest > edge_limit:
+            ratio = edge_limit / float(longest)
+            size = (max(1, int(round(src_w * ratio))),
+                    max(1, int(round(src_h * ratio))))
+            candidate = working.resize(size, Image.Resampling.LANCZOS)
+        try:
+            rgba = candidate.convert("RGBA")
+            try:
+                out_w, out_h = int(rgba.width), int(rgba.height)
+                payload = rgba.tobytes("raw", "RGBA")
+            finally:
+                rgba.close()
+        finally:
+            if candidate is not working:
+                candidate.close()
+        if not payload or len(payload) != out_w * out_h * 4:
+            raise BackdropError("decode_failed", filename=name)
+        return PreparedRaster(
+            rgba=payload, width=out_w, height=out_h,
+            source_width=src_w, source_height=src_h,
+            source_bytes=source_bytes, filename=name, source_format=actual,
+        )
+    finally:
+        try:
+            working.close()
+        except Exception:
+            pass
 
 
 # --------------------------------------------------------------------------- #
@@ -569,6 +659,62 @@ class BackdropCache:
             self._drop(key)
 
 
+def source_key(path: str) -> tuple[str, int, int]:
+    """Return the stable cache identity (normcase realpath, mtime_ns, size).
+
+    Raises the same safe :class:`BackdropError` codes as the reader.  No path
+    is included in any error text; callers keep the tuple private.
+    """
+    local = _validate_local_text(path)
+    if not local:
+        raise BackdropError("invalid_path")
+    name = _safe_basename(local)
+    try:
+        st = os.stat(local)
+    except FileNotFoundError:
+        raise BackdropError("not_found", filename=name) from None
+    except PermissionError:
+        raise BackdropError("unreadable", filename=name) from None
+    except OSError:
+        raise BackdropError("unreadable", filename=name) from None
+    if not stat.S_ISREG(st.st_mode):
+        raise BackdropError("not_file", filename=name)
+    normalized = os.path.normcase(os.path.realpath(local))
+    return normalized, int(st.st_mtime_ns), int(st.st_size)
+
+
+def commit_ui_settings(cfg: Any, values: dict[str, Any], save: Callable[[Any], Any]) -> None:
+    """Persist exactly the six validated appearance keys, rolling back on error.
+
+    Shared by the optional HTML settings bridge and the native appearance
+    service.  ``save(cfg)`` may raise; on failure the in-memory ``ui`` mapping
+    is restored key-by-key (keys that did not exist are removed again) and the
+    original exception is re-raised to the caller's own error boundary.
+    """
+    if not isinstance(cfg, dict):
+        raise TypeError("config is not a mapping")
+    for key in BACKDROP_FIELDS:
+        if key not in values:
+            raise BackdropValidationError(key, "missing")
+    ui = cfg.get("ui")
+    if not isinstance(ui, dict):
+        ui = {}
+        cfg["ui"] = ui
+    missing = object()
+    old = {key: ui.get(key, missing) for key in BACKDROP_FIELDS}
+    try:
+        for key in BACKDROP_FIELDS:
+            ui[key] = values[key]
+        save(cfg)
+    except Exception:
+        for key, previous in old.items():
+            if previous is missing:
+                ui.pop(key, None)
+            else:
+                ui[key] = previous
+        raise
+
+
 # --------------------------------------------------------------------------- #
 # DTO helpers; no Qt imports here
 # --------------------------------------------------------------------------- #
@@ -618,8 +764,10 @@ __all__ = [
     "BACKDROP_DEFAULTS", "BACKDROP_FIELDS", "ALLOWED_FITS", "ALLOWED_POSITIONS",
     "ALLOWED_EXTENSIONS", "MAX_PATH_CHARS", "MAX_FILE_BYTES", "MAX_SOURCE_PIXELS",
     "MAX_SOURCE_SIDE", "MAX_OUTPUT_EDGE", "MAX_DATA_URL_BYTES", "MAX_CACHE_ENTRIES",
-    "MAX_CACHE_BYTES", "BackdropError", "BackdropValidationError", "PreparedImage",
+    "MAX_CACHE_BYTES", "NATIVE_MAX_EDGE", "BackdropError", "BackdropValidationError",
+    "PreparedImage", "PreparedRaster",
     "BackdropCache", "normalize_loaded", "validate_patch", "strip_quotes",
-    "sniff_format", "prepare_image", "runtime_from_settings", "inactive_runtime",
+    "sniff_format", "prepare_image", "prepare_raster", "source_key",
+    "commit_ui_settings", "runtime_from_settings", "inactive_runtime",
     "error_message",
 ]

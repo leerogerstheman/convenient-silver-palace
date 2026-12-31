@@ -887,30 +887,26 @@ class MainWindowSettingsController:
     def commit_appearance(self, values: dict[str, Any]) -> None:
         """Persist the six ui.* appearance keys, rollback on failure and notify.
 
-        No path or image bytes are logged. Only a neutral audit line is emitted.
+        The key-by-key rollback lives in the shared pure helper so the native
+        settings panel and this optional HTML bridge cannot drift.  No path or
+        image bytes are logged; only a neutral audit line is emitted.  After a
+        successful save, already-created HTML pages refresh through the Web
+        service and the native backdrop (if any) reloads the saved picture.
         """
         cfg = getattr(self._host, "cfg", None)
-        if not isinstance(cfg, dict):
-            raise SettingsOperationError("persist_failed")
-        ui = cfg.get("ui")
-        if not isinstance(ui, dict):
-            ui = {}
-            cfg["ui"] = ui
-        missing = object()
-        old = {key: ui.get(key, missing) for key in ub.BACKDROP_FIELDS}
         try:
-            for key in ub.BACKDROP_FIELDS:
-                ui[key] = values[key]
-            self._config.save(cfg)
+            ub.commit_ui_settings(cfg, values, self._config.save)
         except Exception:
-            for key, previous in old.items():
-                if previous is missing:
-                    ui.pop(key, None)
-                else:
-                    ui[key] = previous
             raise SettingsOperationError("persist_failed") from None
         service = backdrop_service_for(self._host)
         service.broadcast()
+        native = getattr(self._host, "native_backdrop", None)
+        reload_native = getattr(native, "reload_saved", None)
+        if callable(reload_native):
+            try:
+                reload_native()
+            except Exception:
+                pass
         self._log("界面外观设置已保存并应用。", "ok")
 
     def choose_background(self, initial_path: str) -> str | None:

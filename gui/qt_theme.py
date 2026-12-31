@@ -488,6 +488,94 @@ def qss_for(theme):
     return LIGHT_QSS if normalize_theme(theme) == THEME_LIGHT else DARK_QSS
 
 
+# --------------------------------------------------------------------------- #
+# Native custom picture backdrop (opt-in: only when ui.background_image is
+# active and decoded).  The base DARK_QSS/LIGHT_QSS above stay byte-identical
+# for every no-picture user; these overrides are appended to a window-scoped
+# stylesheet only while a valid picture is visible.
+# --------------------------------------------------------------------------- #
+
+#: RGB surfaces used by the active-backdrop stylesheet and the window painter.
+#: Chrome (title bar / footer status) gets a readability floor independent of
+#: the user's panel slider; cards and the sidebar follow panel_opacity directly.
+BACKDROP_THEME = {
+    THEME_DARK: {
+        "canvas": (8, 10, 14),
+        "scrim": (4, 8, 16),
+        "sidebar": (12, 15, 20),
+        "card": (22, 27, 34),
+        "titlebar": (12, 15, 20),
+        "footer": (12, 15, 20),
+    },
+    THEME_LIGHT: {
+        "canvas": (244, 241, 233),
+        "scrim": (250, 246, 238),
+        "sidebar": (255, 255, 255),
+        "card": (255, 253, 248),
+        "titlebar": (255, 252, 245),
+        "footer": (255, 252, 245),
+    },
+}
+BACKDROP_CHROME_FLOOR = {THEME_DARK: 0.78, THEME_LIGHT: 0.84}
+#: Perceptual curve for panel/card surface alpha.  The stored/Web key stays
+#: the familiar 0..1 number (default 0.9); native cards/sidebar square-ish it
+#: so the default reads as glass over a photo instead of ~90% paint hiding it.
+#: Endpoints are exact (0 -> fully transparent, 1 -> fully opaque).
+NATIVE_PANEL_GAMMA = 2.2
+
+
+def native_panel_alpha(panel_opacity):
+    """Map the shared 0..1 panel key to the native surface alpha."""
+    try:
+        po = float(panel_opacity)
+    except (TypeError, ValueError):
+        po = 0.9
+    if po != po:  # NaN
+        po = 0.9
+    po = max(0.0, min(1.0, po))
+    return po ** NATIVE_PANEL_GAMMA
+
+
+def _rgba(rgb, alpha):
+    a = max(0.0, min(1.0, float(alpha)))
+    return "rgba(%d, %d, %d, %.4f)" % (int(rgb[0]), int(rgb[1]), int(rgb[2]), a)
+
+
+def qss_for_native_backdrop(theme, panel_opacity):
+    """Return the window stylesheet for an active native picture backdrop.
+
+    Only card/sidebar surface alpha changes with ``panel_opacity`` (0..1).
+    The title bar and footer status get a fixed theme-appropriate translucent
+    surface with a floor so titles/status stay legible even over a white or
+    highly detailed photo; all text/role colours remain the untouched theme
+    palette.  No blur/filter is attempted here (Qt widgets have no cheap
+    backdrop-filter); the existing Web frosted CSS is unrelated.
+    """
+    theme = normalize_theme(theme)
+    try:
+        po = float(panel_opacity)
+    except (TypeError, ValueError):
+        po = 0.9
+    if po != po:  # NaN
+        po = 0.9
+    po = max(0.0, min(1.0, po))
+    tok = BACKDROP_THEME[theme]
+    floor = BACKDROP_CHROME_FLOOR[theme]
+    chrome = max(po, floor)
+    surface = native_panel_alpha(po)
+    return qss_for(theme) + f"""
+/* ---- native custom picture backdrop (active only) ---- */
+QFrame#Sidebar {{ background: {_rgba(tok["sidebar"], surface)}; }}
+QFrame#Card {{ background: {_rgba(tok["card"], surface)}; }}
+QWidget#NativeTitleBar {{ background: {_rgba(tok["titlebar"], chrome)}; border-radius: 12px; }}
+QLabel[nativeBackdropFooter="true"] {{
+    background: {_rgba(tok["footer"], chrome)};
+    border-radius: 8px;
+    padding: 4px 10px;
+}}
+"""
+
+
 def _light_palette(base=None):
     from PySide6.QtGui import QColor, QPalette
     pal = QPalette(base) if base is not None else QPalette()
@@ -710,6 +798,8 @@ def apply_titlebar_theme(window, theme):
 __all__ = [
     "GOLD", "GREEN", "RED", "AMBER", "TEXT", "MUTED", "ROLE_COLORS", "WINDOW_SURFACE",
     "TITLEBAR_COLORS", "TITLEBAR_REAPPLY_DELAYS_MS",
-    "DARK_QSS", "LIGHT_QSS", "QSS", "qss_for", "color", "role_for", "normalize_theme",
+    "DARK_QSS", "LIGHT_QSS", "QSS", "qss_for", "qss_for_native_backdrop",
+    "BACKDROP_THEME", "BACKDROP_CHROME_FLOOR", "NATIVE_PANEL_GAMMA",
+    "native_panel_alpha", "color", "role_for", "normalize_theme",
     "apply_app_palette", "apply_window_theme", "apply_app_theme", "apply_titlebar_theme",
 ]
