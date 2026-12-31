@@ -181,6 +181,7 @@ def _window_meta(win, hwnd: int) -> dict:
         "iconic": bool(u.IsIconic(wt.HWND(hwnd))), "style": hex(style), "exstyle": hex(exstyle),
         "ws_caption": bool(style & 0x00C00000), "ws_sysmenu": bool(style & 0x00080000),
         "ws_thickframe": bool(style & 0x00040000),
+        "ws_maximizebox": bool(style & 0x00010000),
         "window_rect_physical": r, "dwm_extended_bounds": _dwm_extended_bounds(hwnd),
         "dwm_attr_20_readback": _dwm_get(hwnd, 20), "dwm_attr_19_readback": _dwm_get(hwnd, 19),
         "qt_size_logical": [win.width(), win.height()], "qt_dpr": win.devicePixelRatioF(),
@@ -530,8 +531,12 @@ def run_parent(outdir: Path, temp_cfg_dir: Path) -> int:
         # ---- DARK initial
         meta0 = _window_meta(win, hwnd)
         checks.require(meta0["visible"] and not meta0["iconic"], "own top-level MainWindow is visible and not minimized")
-        checks.require(not meta0["ws_caption"] and not meta0["ws_sysmenu"] and not meta0["ws_thickframe"],
-                       "MainWindow is frameless (no native WS_CAPTION/SYSMENU/THICKFRAME; no system non-client caption)",
+        # The visible chrome stays custom Qt (no native CAPTION/SYSMENU).  On
+        # real Windows the HWND now opts into WS_THICKFRAME/WS_MAXIMIZEBOX so
+        # Windows itself runs caption drags/Snap (see win_native_frame).
+        checks.require(not meta0["ws_caption"] and not meta0["ws_sysmenu"] and
+                       meta0["ws_thickframe"] and meta0["ws_maximizebox"],
+                       "MainWindow keeps no native CAPTION/SYSMENU but exposes WS_THICKFRAME/WS_MAXIMIZEBOX for native Snap",
                        {"style": meta0["style"], "exstyle": meta0["exstyle"]})
         checks.require(meta0["dwm_extended_bounds"].get("width") == meta0["window_rect_physical"]["width"] and
                        meta0["dwm_extended_bounds"].get("height") == meta0["window_rect_physical"]["height"],

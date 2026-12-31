@@ -15,7 +15,7 @@ from collections import deque
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 
-from PySide6.QtCore import QObject, QRect, QRectF, QSize, QTime, QTimer, Qt, Signal  # noqa: E402
+from PySide6.QtCore import QEvent, QObject, QPoint, QRect, QRectF, QSize, QTime, QTimer, Qt, Signal  # noqa: E402
 from PySide6.QtGui import (QBrush, QColor, QCursor, QFont, QIcon, QImage,  # noqa: E402
                            QLinearGradient, QPainter, QPainterPath, QPen, QPixmap)
 from PySide6.QtWidgets import (QAbstractItemView, QApplication, QCheckBox, QComboBox,  # noqa: E402
@@ -36,6 +36,7 @@ from gui.qt_i18n import localize_widget_tree  # noqa: E402
 from gui import qt_theme  # noqa: E402
 from gui.native_backdrop import NativeBackdropService, target_rect  # noqa: E402
 from gui.native_appearance import NativeAppearancePanel  # noqa: E402
+from gui import win_native_frame  # noqa: E402
 from gui.qt_value_dropdown import (NumericDropdown, TimeSelect,  # noqa: E402
                                    coerce_bounded_int)
 from gui.web_theme import normalize_theme as _normalize_theme, theme_controller_for  # noqa: E402
@@ -98,9 +99,12 @@ def bgr_to_qimage(frame) -> QImage:
     return QImage(rgb.data, w, h, 3 * w, QImage.Format_RGB888).copy()
 
 
-# Frameless windows have no native sizing frame; these are the standard Win32
-# HT* hit-test results returned for the thin invisible resize border.
+# Frameless windows keep their custom Qt chrome, but on real Windows the shell
+# also participates in native non-client hit testing so Windows itself owns
+# caption drags (Aero Snap, the top Snap layouts bar) and maximizer hover.
 RESIZE_BORDER = 6
+_HT_CAPTION = win_native_frame.HTCAPTION
+_HT_MAXBUTTON = win_native_frame.HTMAXBUTTON
 _HT_LEFT, _HT_RIGHT, _HT_TOP, _HT_TOPLEFT, _HT_TOP_RIGHT = 10, 11, 12, 13, 14
 _HT_BOTTOM, _HT_BOTTOMLEFT, _HT_BOTTOMRIGHT = 15, 16, 17
 
@@ -632,6 +636,9 @@ class TitleBar(QWidget):
             b.clicked.connect(fn)
             lay.addWidget(b)
             self.window_buttons.append(b)
+        # Native WM_NCHITTEST maps this custom glyph to HTMAXBUTTON so Windows
+        # shows Snap layouts on hover; clicks are forwarded from NC messages.
+        self.maximize_button = self.window_buttons[1]
         self._fitting = False
 
     def _schedule_fit(self):
@@ -680,8 +687,32 @@ class TitleBar(QWidget):
         finally:
             self._fitting = False
 
+    def draggable_at(self, pos: QPoint) -> bool:
+        """Whether a TitleBar-local point is real caption surface.
+
+        Blank title-bar area and the purely decorative brand/dot/title widgets
+        pass through to the native caption.  Interactive children (theme pill,
+        its buttons, and the three window buttons) stay client-area controls.
+        """
+        if not self.rect().contains(pos):
+            return False
+        child = self.childAt(pos)
+        pass_through = (self.brand_icon, self.dot, self.title)
+        while child is not None and child is not self:
+            if child not in pass_through:
+                return False
+            child = child.parentWidget()
+        return True
+
     def mousePressEvent(self, e):
         if e.button() == Qt.LeftButton:
+            # On the real Windows QPA, WM_NCHITTEST returns HTCAPTION for this
+            # region: Windows runs the native move loop (and its Snap UI), so
+            # no Qt mouse-move emulation may also run.  The delta fallback is
+            # kept for offscreen tests and non-Windows platforms.
+            if win_native_frame.native_windows_qpa(self.win):
+                self._drag = None
+                return
             self._drag = e.globalPosition().toPoint() - self.win.frameGeometry().topLeft()
 
     def mouseMoveEvent(self, e):
@@ -861,6 +892,7 @@ class MainWindow(QMainWindow):
         self._theme_controller = theme_controller_for(self, owner=self)
         self._native_theme = _normalize_theme(self._theme_controller.current())
         self._native_titlebar: dict | None = None
+        self._native_frame: dict | None = None
         self._titlebar: TitleBar | None = None
         self._sidebar_frame: QFrame | None = None
         self._status_role: str | None = None
@@ -1080,11 +1112,20 @@ class MainWindow(QMainWindow):
         except Exception:
             pass
 
+    def _ensure_native_snap_frame(self) -> dict | None:
+        """Re-assert real Win32 caption/snap style bits after Qt's style sync."""
+        try:
+            self._native_frame = win_native_frame.enable_native_snap_frame(self)
+        except Exception as exc:  # noqa: BLE001 - best effort; never break the shell
+            self._native_frame = {"applied": False, "error": type(exc).__name__}
+        return self._native_frame
+
     def _reapply_titlebar(self) -> None:
         """Re-assert DWM attributes after Qt QPA's deferred style sync."""
         try:
             if not self.isVisible():
                 return
+            self._ensure_native_snap_frame()
             self._native_titlebar = qt_theme.apply_titlebar_theme(self, self._native_theme)
         except Exception:  # noqa: BLE001 - best effort; never break the Qt shell
             pass
@@ -1122,6 +1163,7 @@ class MainWindow(QMainWindow):
 
     def showEvent(self, event):  # noqa: N802
         super().showEvent(event)
+        self._ensure_native_snap_frame()
         try:
             self._native_titlebar = qt_theme.apply_titlebar_theme(self, self._native_theme)
         except Exception:  # noqa: BLE001
@@ -1137,27 +1179,97 @@ class MainWindow(QMainWindow):
                 pass
         super().closeEvent(event)
 
-    # ------------------------------------------------------------ native resize
-    def nativeEvent(self, eventType, message):  # noqa: N802 - Qt API
-        """Give the frameless window invisible resize borders on Windows.
+    def changeEvent(self, event):  # noqa: N802
+        super().changeEvent(event)
+        if event.type() == QEvent.Type.WindowStateChange:
+            # Native caption drag/Win+Arrow/Snap can maximize or restore without
+            # going through toggle_max; keep the Qt button state in sync.
+            self._maxed = bool(self.isMaximized())
+            if sys.platform == "win32" and self.isVisible():
+                QTimer.singleShot(0, self._ensure_native_snap_frame)
 
-        Qt.Windows with FramelessWindowHint|WA_TranslucentBackground have
-        WS_THICKFRAME cleared (DWM sees an exact-border window), so Windows
-        never starts a resize drag on its own.  Answering WM_NCHITTEST with
-        HTLEFT/HTRIGHT/HTTOP/HTBOTTOM and the four corners restores ordinary
-        edge dragging in both axes without adding a native title bar.
+    # ------------------------------------------------------------ native frame
+    def _native_hit_code(self, global_pos: QPoint) -> int:
+        """Map a screen point to our native non-client hit code (0 = client).
+
+        Edges/corners keep the existing invisible resize border.  The caption
+        band of our custom TitleBar (only blank/decorative areas, never its
+        buttons or theme switch) and the footer status text are real caption
+        surface.  The custom maximize glyph is HTMAXBUTTON, which opts into
+        Windows 11's Snap layouts hover without drawing native buttons.
+        """
+        pos = self.mapFromGlobal(global_pos)
+        if not self.rect().contains(pos):
+            return 0
+        if not self.isMaximized() and not self.isFullScreen():
+            code = resize_hit_code(self.width(), self.height(), pos.x(), pos.y())
+            if code:
+                return code
+        tb = self._titlebar
+        if tb is not None and tb.isVisible():
+            if not self.isFullScreen():
+                max_button = getattr(tb, "maximize_button", None)
+                if (max_button is not None and max_button.isVisible()
+                        and max_button.isEnabled()):
+                    max_rect = QRect(max_button.mapTo(self, QPoint(0, 0)),
+                                     max_button.size())
+                    if max_rect.contains(pos):
+                        return _HT_MAXBUTTON
+            local = tb.mapFrom(self, pos)
+            if tb.rect().contains(local) and tb.draggable_at(local):
+                return _HT_CAPTION
+        status = getattr(self, "status", None)
+        if status is not None and status.isVisible():
+            status_rect = QRect(status.mapTo(self, QPoint(0, 0)), status.size())
+            if status_rect.contains(pos):
+                return _HT_CAPTION
+        return 0
+
+    def _handle_max_button_nc(self, message: int) -> bool:
+        """Forward non-client max-button mouse messages to the Qt button."""
+        tb = self._titlebar
+        button = getattr(tb, "maximize_button", None) if tb is not None else None
+        if button is None or not button.isEnabled():
+            return False
+        if message in (win_native_frame.WM_NCLBUTTONDOWN,
+                       win_native_frame.WM_NCLBUTTONDBLCLK):
+            button.setDown(True)
+            return True
+        if message == win_native_frame.WM_NCLBUTTONUP:
+            was_down = button.isDown()
+            button.setDown(False)
+            if was_down and self._native_hit_code(QCursor.pos()) == _HT_MAXBUTTON:
+                button.click()
+            return True
+        return False
+
+    def nativeEvent(self, eventType, message):  # noqa: N802 - Qt API
+        """Real Windows caption hit-testing for the frameless Qt shell.
+
+        Qt's FramelessWindowHint normally clears the caption/thick-frame bits,
+        leaving mouse input as pure client events.  We add WS_THICKFRAME and
+        WS_MAXIMIZEBOX after show (see win_native_frame) and classify points in
+        WM_NCHITTEST: resize edges as before, draggable TitleBar/status regions
+        as HTCAPTION, and the custom maximize glyph as HTMAXBUTTON.  Returning
+        HTCAPTION lets USER32/DefWindowProc run the authentic caption drag loop,
+        so Windows -- not Qt mouseMove -- decides to show its top Snap layouts
+        bar, edge snapping, and maximize/restore gestures.
         """
         if sys.platform == "win32" and eventType in (b"windows_generic_MSG",
                                                      b"windows_dispatcher_MSG"):
             try:
-                import ctypes
                 from ctypes import wintypes
                 msg = wintypes.MSG.from_address(int(message))
-                if msg.message == 0x0084 and not self.isMaximized() and not self.isFullScreen():
-                    pos = self.mapFromGlobal(QCursor.pos())
-                    code = resize_hit_code(self.width(), self.height(), pos.x(), pos.y())
+                if msg.message == win_native_frame.WM_NCHITTEST:
+                    code = self._native_hit_code(QCursor.pos())
                     if code:
                         return True, code
+                elif int(msg.wParam) == _HT_MAXBUTTON and msg.message in (
+                        win_native_frame.WM_NCLBUTTONDOWN,
+                        win_native_frame.WM_NCLBUTTONUP,
+                        win_native_frame.WM_NCLBUTTONDBLCLK):
+                    if self._handle_max_button_nc(int(msg.message)):
+                        return True, 0
             except Exception:  # noqa: BLE001 - never break normal widget messages
                 pass
         return super().nativeEvent(eventType, message)
@@ -4193,11 +4305,13 @@ class MainWindow(QMainWindow):
         config.save(self.cfg)
 
     def toggle_max(self):
-        if self._maxed:
+        # Native Snap/maximize gestures update the real Qt state and _maxed is
+        # synchronized in changeEvent; never consult a stale private flag here.
+        if self.isMaximized():
             self.showNormal()
         else:
             self.showMaximized()
-        self._maxed = not self._maxed
+        self._maxed = bool(self.isMaximized())
 
     def keyPressEvent(self, e):
         if e.key() == Qt.Key_F5:
