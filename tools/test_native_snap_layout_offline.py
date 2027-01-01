@@ -91,7 +91,7 @@ class NativeSnapHitContractTests(unittest.TestCase):
 
     def test_native_frame_style_includes_taskbar_minimize_box(self):
         add_bits = win_native_frame.native_frame_style
-        # Actual v1.5.1-baseline real-HWND observations: Qt's frameless style and the
+        # Actual v1.5.2-baseline real-HWND observations: Qt's frameless style and the
         # old two-bit Snap style.  Both must gain WS_MINIMIZEBOX; dropping it
         # makes Explorer ignore an active taskbar-button click completely.
         self.assertEqual(add_bits(0x96000000), 0x96070000)

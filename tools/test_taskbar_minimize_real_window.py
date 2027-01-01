@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """Real Windows QPA regression for the taskbar minimize / restore toggle.
 
-v1.5.1 regressed the standard taskbar button contract introduced with the
+v1.5.2 regressed the standard taskbar button contract introduced with the
 frameless Qt shell: ``win_native_frame`` added only WS_THICKFRAME and
 WS_MAXIMIZEBOX, while Qt's FramelessWindowHint also clears WS_MINIMIZEBOX.
 With that bit absent Explorer *does* restore a minimized CSP window from the

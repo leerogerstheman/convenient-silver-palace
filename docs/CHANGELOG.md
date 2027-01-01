@@ -1,6 +1,6 @@
 # 更新日志
 
-## 未发布（2027-01-01）：修复点击 Windows 任务栏应用按钮无法最小化已激活主窗口
+## v1.5.2 — 2027-01-01：修复点击 Windows 任务栏应用按钮无法最小化
 
 - **用户可见现象与根因：** 点击底部 Windows 任务栏里的 CSP 应用按钮，窗口只能被带到最前，已在前台时再点也不能最小化。真实隔离 Windows 11 / Qt 6.12.1 QPA 实测确认：问题在 **Win32 样式位缺 `WS_MINIMIZEBOX (0x00020000)`**。`MainWindow` 是 `FramelessWindowHint | Qt.Window` 自绘无边框窗口，Qt 会清掉三个按钮/边框位；v1.5.0 原生 Snap 只补了 `WS_THICKFRAME | WS_MAXIMIZEBOX`（真实 HWND `0x96050000`），漏了最小化框。Explorer 对已激活应用的任务栏按钮只有在目标 HWND 声明最小化框时才投递 `WM_SYSCOMMAND / SC_MINIMIZE`；缺位时真实点击连一个窗口消息都不发（证据基线 `appended_bytes=0`、仍 normal/visible）。最小化后的任务栏恢复走另一条不需要该位的路径（实测收到 `SC_RESTORE` 可恢复），所以出现“能恢复/点到前面、不能最小化”的不对称。自绘 `—` 按钮走 Qt 客户端 `showMinimized()`，基线一直可用，不是同一路径。
 - **修复：** `gui/win_native_frame.py` 新增 `WS_MINIMIZEBOX`、`NATIVE_FRAME_STYLE_BITS` 与纯函数 `native_frame_style()`；`enable_native_snap_frame()` 现在幂等补齐 `WS_THICKFRAME | WS_MAXIMIZEBOX | WS_MINIMIZEBOX`，继续由现有 `showEvent`/`WindowStateChange`/延迟重放重确认，不添加 `WS_CAPTION/WS_SYSMENU`、不绘原生标题栏/按钮、不重建 HWND、不调用 `hide()`。`gui/qt_app.py` 仅更新对应注释/诊断说明。修复后实测真实 HWND `0x96070000`；自绘 `—` 仍经 `WM_LBUTTONDOWN/UP → showMinimized → WM_SIZE SIZE_MINIMIZED` 最小化；最小化后仍 `IsWindowVisible=true`/Qt `isVisible=true`，任务栏按钮保留。原生 Snap hit-test/caption/`HTMAXBUTTON`/边缘缩放、自绘最小化/最大化/关闭、主题、自动最小化 `showMinimized()`、`restore_window()` 与托盘逻辑均未改；系统托盘通知区图标仍是“显示窗口”语义，不等同于任务栏应用按钮，本轮不把托盘单击/双击改为最小化。
