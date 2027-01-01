@@ -562,7 +562,7 @@ def test_native_gui_auto60_visible_persisted_and_i18n():
                 idx = w.tr_mode.findData("auto60")
                 assert idx >= 0, [w.tr_mode.itemData(i) for i in range(w.tr_mode.count())]
                 labels = [w.tr_mode.itemText(i) for i in range(w.tr_mode.count())]
-                assert labels == ["固定次数", "按精力自动", "自动最高（60精力/轮）"], labels
+                assert labels == ["固定次数", "按精力自动", "自动最高次数（60精力/轮，不改阶位）"], labels
                 assert "60" in w.tr_mode.toolTip() and "实际领奖" in w.tr_mode.toolTip()
 
                 # Select the new visible option through the real combo box.
@@ -571,7 +571,7 @@ def test_native_gui_auto60_visible_persisted_and_i18n():
                 assert (e["mode"], e["cost"], e["runs"]) == ("auto60", 30, 1), e
                 assert not w.tr_runs.isEnabled(), "auto60 must ignore the manual Runs input"
                 assert "60" in w.tr_runs.toolTip() and "不使用「轮数」" in w.tr_runs.toolTip(), w.tr_runs.toolTip()
-                assert w.tr_table.item(0, 5).text() == "自动最高(60/轮)"
+                assert w.tr_table.item(0, 5).text() == "自动最高次数(60/轮)"
                 assert w.tr_table.item(0, 6).text() == "≤120"       # 4 budgeted runs x actual 30
                 s = w.tr_plan_summary.text()
                 assert "共 1 条" in s and "固定 0 条 / 自动 1 条" in s, s
@@ -599,7 +599,7 @@ def test_native_gui_auto60_visible_persisted_and_i18n():
                 assert not w2.tr_runs.isEnabled()
                 e = w2._collect_daily_plan()["stamina_plan"]["entries"][0]
                 assert (e["mode"], e["cost"], e["runs"]) == ("auto60", 60, 1), e
-                assert w2.tr_table.item(0, 5).text() == "自动最高(60/轮)"
+                assert w2.tr_table.item(0, 5).text() == "自动最高次数(60/轮)"
                 assert w2.tr_table.item(0, 6).text() == "≤240"
                 assert "自动最高 1 条" in w2.tr_plan_summary.text()
                 assert w2.tr_reserve.value() == 60
@@ -646,12 +646,12 @@ def test_native_gui_auto60_visible_persisted_and_i18n():
                     assert not w3.tr_runs.isEnabled()
                     texts = [w3.tr_mode.itemText(i) for i in range(w3.tr_mode.count())]
                     assert texts == ["Fixed runs", "Auto by stamina",
-                                     "Auto max (60 stamina/run)"], texts
-                    assert w3.tr_mode.currentText() == "Auto max (60 stamina/run)"
+                                     "Auto-max runs (60 stamina/run; stage unchanged)"], texts
+                    assert w3.tr_mode.currentText() == "Auto-max runs (60 stamina/run; stage unchanged)"
                     assert not _has_cjk(w3.tr_mode.toolTip()), w3.tr_mode.toolTip()
                     assert not _has_cjk(w3.tr_runs.toolTip()), w3.tr_runs.toolTip()
                     assert "ignores Runs" in w3.tr_runs.toolTip(), w3.tr_runs.toolTip()
-                    assert w3.tr_table.item(0, 5).text() == "Auto max (60/run)"
+                    assert w3.tr_table.item(0, 5).text() == "Auto-max runs (60/run)"
                     assert w3.tr_table.item(0, 6).text() == "≤240"
                     s = w3.tr_plan_summary.text()
                     assert "auto-max" in s and "60 stamina/run budget" in s, s

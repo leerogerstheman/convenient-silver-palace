@@ -224,19 +224,21 @@ def stamina_expected(plan: dict) -> str:
         return "精力计划：没有启用的条目"
     one = entries[0]
     if len(entries) == 1 and one["mode"] == "fixed" and not p["reserve"]:
-        return (f"{one['category']}·{one['kind']}·{one['stage']} ×{one['runs']}："
+        return (f"{one['category']}·{one['kind']}·{sp.stage_label(one['stage'])} ×{one['runs']}："
                 f"完成 {one['runs']} 轮并领奖，精力 -{one['runs'] * one['cost']}")
 
     def desc(e):
-        base = f"{e['category']}·{e['kind']}·{e['stage']}"
+        # 阶位与次数是两个独立维度。旧文案把“六阶”和“自动最高”并排，容易被读成
+        # 自动选阶；这里始终把阶位和次数模式分开标注，并明确次数模式不改阶位。
+        base = f"{e['category']}·{e['kind']}；阶位={sp.stage_label(e['stage'])}"
         if e["mode"] == "fixed":
-            return f"{base} ×{e['runs']}（-{e['runs'] * e['cost']}）"
+            return f"{base}；次数模式=固定 {e['runs']} 轮（-{e['runs'] * e['cost']}）"
         if e["mode"] == "auto60":
             # Planning basis is 60 stamina/round; the actual claim tier (cost)
             # still decides what is really deducted.
-            return (f"{base} 自动最高（按60精力/轮预算，实际每轮 -{e['cost']}，"
-                    "不设轮数上限）")
-        return f"{base} 自动≤{e['runs']} 轮（每轮 -{e['cost']}）"
+            return (f"{base}；次数模式=自动最高（按60精力/轮预算算最高轮次，实际每轮 -{e['cost']}，"
+                    "不设轮数上限；只决定轮数，不改变阶位）")
+        return f"{base}；次数模式=按精力自动≤{e['runs']} 轮（每轮 -{e['cost']}；只决定轮数，不改变阶位）"
 
     parts = f"精力计划（共 {len(entries)} 条）：" + "；".join(desc(e) for e in entries)
     extra = []
@@ -656,6 +658,34 @@ class DailyRunner:
             self._result("auto.stamina", "fail",
                          f"{abort_code}：历练本局中止（已完成 {fin} 轮）；{tail}",
                          res.get("error") or res.get("stop_reason") or abort_code)
+            return
+        # 阶位未解锁是进入前的配置门卫，不是“打了 0 轮/精力没扣”的扣费异常。
+        # 只在所有启用条目都因 stage_locked 被拦截、且实际未开战/未领奖时走这条
+        # 可读说明；其它失败仍沿用下面的通用核对，避免掩盖真实的部分执行。
+        entries = res.get("entries") or []
+        blocked = [(i, e) for i, e in enumerate(entries)
+                   if isinstance(e, dict) and e.get("status") == "failed"
+                   and e.get("reason") == "stage_locked"]
+        active = [(i, e) for i, e in enumerate(entries)
+                  if isinstance(e, dict) and e.get("status") != "disabled"]
+        if blocked and fin == 0 and claims == 0 and len(blocked) == len(active) and not abort_code:
+            bits = []
+            for i, e in blocked:
+                req = sp.stage_label(e.get("stage", ""))
+                detail = e.get("reason_detail") if isinstance(e.get("reason_detail"), dict) else {}
+                unlocked = [str(x) for x in (detail.get("unlocked") or []) if str(x).strip()]
+                msg = f"条目{i + 1} {e.get('kind', '')}：所选阶位「{req}」未解锁"
+                if unlocked:
+                    msg += f"（本次画面检测到的已解锁阶位：{'、'.join(unlocked)}）"
+                msg += "，安全中止；未点选上锁阶位、未进入战斗、未领奖、未消耗精力"
+                bits.append(msg)
+            actual = ("未执行：" + "；".join(bits) + "。请把该条目的「阶数」改为"
+                      f"「{sp.AUTO_STAGE_LABEL}」或该副本已解锁的阶位；"
+                      "「次数模式：自动最高（60精力/轮）」只决定轮数，不会更改阶位。"
+                      "若并非有意指定高阶，可能是鼠标滚轮滑过界面下拉框时误改了选项并自动保存："
+                      "请点击「阶数」重新选择，并顺便核对同一条目的分类、副本、次数模式、轮数和领奖档后再运行")
+            self._result("auto.stamina", "warn", actual,
+                         "stage_locked（配置指定了未解锁的阶位；进入前拦截，未消耗精力）")
             return
         after = None
         try:

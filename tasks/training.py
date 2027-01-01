@@ -1012,18 +1012,25 @@ class Trainer:
         错误码：'stage_locked'（用户选的阶未解锁）、'no_stage'（检测不到已解锁行/选后确认不了）、
         'no_panel'。只点击左侧阶位行，不盲点进入。调用方负责在失败时按 ESC。
         """
+        self.last_stage_error = None
         unlocked = self._detect_unlocked_stages()
         self._log(f"选阶面板已解锁阶位：{unlocked}")
         if not unlocked:
+            self.last_stage_error = {"code": "no_stage", "requested": str(stage), "unlocked": []}
             return None, "no_stage"
-        if stage in ("auto", "自动", "最高", "自动（最高已解锁）"):
+        # stage 才是阶位；次数模式（auto/auto60/fixed）从不参与这里的判断。
+        # 显式阶位只接受画面亮行识别为已解锁的档；auto 才映射到 unlocked[-1]。
+        if stage in sp.AUTO_STAGE_VALUES:
             chosen = unlocked[-1]
         elif stage in STAGES:
             if stage not in unlocked:
+                self.last_stage_error = {"code": "stage_locked", "requested": stage,
+                                         "unlocked": list(unlocked)}
                 self._log(f"所选「{stage}」在面板里是上锁的（已解锁：{unlocked}）→ 中止")
                 return None, "stage_locked"
             chosen = stage
         else:
+            self.last_stage_error = {"code": "no_stage", "requested": str(stage), "unlocked": list(unlocked)}
             return None, "no_stage"
         sname = f"{kind}·{chosen}"
         # 固定行坐标点击（选中行高亮时 OCR 可能读不到左侧文字，所以不依赖 OCR 点阶位）
@@ -1154,6 +1161,12 @@ class Trainer:
         chosen, err = self.choose_stage(kind, stage)
         if err:
             self._log(f"历练：阶位选择失败（{err}，请求 {stage}）→ 中止，不使用默认档")
+            if err == "stage_locked":
+                self._log("阶位校验拦截：所选阶位未解锁，未点选任何阶位、未进入战斗、未领奖；"
+                          "请改选该副本已解锁阶位，或把「阶数」改为"
+                          f"「{sp.AUTO_STAGE_LABEL}」。次数模式只决定轮数，不会改阶位。"
+                          "若并非有意指定高阶，可能是鼠标滚轮滑过界面下拉框时误改了选项并自动保存；"
+                          "请点击相关下拉框并核对整条计划后再运行")
             self.L.press("esc")
             time.sleep(0.9)
             return err
@@ -1364,6 +1377,7 @@ class Trainer:
         self._again_fallbacks = 0
         self._again_uncertain = 0
         self.last_claim_transition = None
+        self.last_stage_error = None
         self._last_recovery = None
         t0 = time.time()
         mode_checked = None
@@ -1504,7 +1518,7 @@ class Trainer:
                 reason = info.get("reason") or "insufficient"
                 er["status"] = "skipped"
                 er["reason"] = reason
-                self._log(f"条目 {ei + 1} {e['category']}·{e['kind']}·{e['stage']} 跳过：{reason}")
+                self._log(f"条目 {ei + 1} {e['category']}·{e['kind']}·{sp.stage_label(e['stage'])} 跳过：{reason}")
                 if plan["on_short"] == "skip":
                     continue
                 stop_reason = reason
@@ -1534,13 +1548,15 @@ class Trainer:
                 stop_reason = "insufficient"
                 break
             if e["mode"] == "auto60":
-                rule_txt = f"自动最高（按 {unit} 精力/轮预算，实际领奖每轮扣 {e['cost']}）"
+                rule_txt = (f"次数模式=自动最高（按 {unit} 精力/轮预算，实际领奖每轮扣 {e['cost']}；"
+                            "只决定计划轮数，不改变所选阶位）")
             elif e["mode"] == "auto":
-                rule_txt = "自动"
+                rule_txt = "次数模式=按精力自动（只决定计划轮数，不改变所选阶位）"
             else:
-                rule_txt = "固定"
-            self._log(f"条目 {ei + 1}/{len(enabled_idx)}：{e['category']}·{e['kind']}·{e['stage']} "
-                      f"{rule_txt} {planned} 轮")
+                rule_txt = "次数模式=固定次数（只决定计划轮数，不改变所选阶位）"
+            # 阶位与次数分开打印：旧式“六阶 自动最高”会让次数规则看起来像阶位。
+            self._log(f"条目 {ei + 1}/{len(enabled_idx)}：{e['category']}·{e['kind']}；"
+                      f"阶位={sp.stage_label(e['stage'])}；{rule_txt}；计划 {planned} 轮")
             entry_short = False
             entry_failed = False
             entry_reason = ""
@@ -1573,6 +1589,10 @@ class Trainer:
                                           category=e["category"],
                                           reuse_in_place=can_reuse_in_place)
                     self._log(f"条目 {ei + 1} 第 {i + 1}/{planned} 轮进入结果：{r}")
+                    if r == "stage_locked":
+                        detail = getattr(self, "last_stage_error", None)
+                        if isinstance(detail, dict) and detail.get("code") == "stage_locked":
+                            er["reason_detail"] = dict(detail, unlocked=list(detail.get("unlocked") or []))
                     if r != "battle":
                         results.append(r)
                         if r == "no_stamina":

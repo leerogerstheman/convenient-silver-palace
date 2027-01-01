@@ -54,6 +54,17 @@ DEFAULT_CATEGORY = "日常筹备"
 DEFAULT_KIND = "实战锻炼"
 DEFAULT_STAGE = "一阶"
 
+# 阶位（难度）与次数规则是两个独立维度。auto/auto60 是“次数模式”，只决定
+# 规划几轮；绝不代表“自动选最高已解锁阶位”。只有 stage="auto" 才是后者。
+AUTO_STAGE_LABEL = "自动阶位（最高已解锁）"
+AUTO_STAGE_VALUES = ("auto", "自动", "最高", "自动（最高已解锁）", AUTO_STAGE_LABEL)
+
+
+def stage_label(stage) -> str:
+    """Human-readable stage name; never expose the raw ``auto`` sentinel."""
+    raw = str(stage or DEFAULT_STAGE).strip()
+    return AUTO_STAGE_LABEL if raw in AUTO_STAGE_VALUES else raw
+
 
 def _clamp_int(value, default, lo, hi):
     try:
@@ -72,10 +83,10 @@ def normalize_cost(value) -> int:
 
 def normalize_entry(raw) -> dict:
     raw = raw if isinstance(raw, dict) else {}
-    stage = str(raw.get("stage") or DEFAULT_STAGE)
-    if stage not in STAGES and stage not in ("auto", "自动", "最高", "自动（最高已解锁）"):
+    stage = str(raw.get("stage") or DEFAULT_STAGE).strip()
+    if stage not in STAGES and stage not in AUTO_STAGE_VALUES:
         stage = DEFAULT_STAGE
-    if stage in ("自动", "最高", "自动（最高已解锁）"):
+    if stage != "auto" and stage in AUTO_STAGE_VALUES:
         stage = "auto"
     mode_raw = str(raw.get("mode") or "fixed").strip().lower()
     if mode_raw in ("auto", "自动", "auto_runs"):

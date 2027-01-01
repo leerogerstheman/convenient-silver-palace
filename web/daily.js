@@ -153,7 +153,7 @@
     "精力计划 · {n} 条": "Stamina plan · {n} entries",
     "精力计划：没有启用的条目。": "Stamina plan: no enabled entries.",
     "共 {n} 条：固定 {f} 条 / 自动 {a} 条；固定预计消耗 {c} 精力（自动条目运行时按当前精力计算）。": "{n} entries: {f} fixed / {a} auto; fixed entries will spend {c} stamina (auto entries are calculated at run time from current stamina).",
-    "其中自动最高 {m} 条：按 60 精力/轮预算取最高轮次（忽略「轮数」），实际领奖仍按所选 30/60 档扣精力，余数保留。": "Among them {m} auto-max: highest runs at a 60 stamina/run budget (Runs ignored); actual claims are still charged at the selected 30/60 tier and the remainder is kept.",
+    "其中自动最高 {m} 条（次数模式，不改阶位）：按 60 精力/轮预算取最高轮次（忽略「轮数」），实际领奖仍按所选 30/60 档扣精力，余数保留。": "Among them {m} auto-max (run mode only; stage unchanged): highest runs at a 60 stamina/run budget (Runs ignored); actual claims are still charged at the selected 30/60 tier and the remainder is kept.",
     "保留 {r} 精力。": "Reserve {r} stamina.",
 
     /* ---------- plan entry editor ---------- */
@@ -166,7 +166,7 @@
     "已停用": "Disabled",
     "固定 {runs} 轮 · −{spend} 精力": "Fixed {runs} runs · −{spend} stamina",
     "自动 ≤{runs} 轮 · ≤{spend} 精力": "Auto ≤{runs} runs · ≤{spend} stamina",
-    "自动最高（60/轮） · 实际每轮 −{cost} 精力": "Auto max (60/run) · actual −{cost} stamina per run",
+    "次数·自动最高（60/轮） · 实际每轮 −{cost} 精力": "Runs: auto-max (60/run) · actual −{cost} stamina per run",
     "分类": "Category",
     "副本": "Dungeon",
     "阶数": "Stage",
@@ -174,7 +174,7 @@
     "模式": "Mode",
     "轮数": "Runs",
     "一阶（已实测）": "Stage I (verified)",
-    "自动（最高已解锁）": "Auto (highest unlocked)",
+    "自动阶位（最高已解锁）": "Auto stage (highest unlocked)",
     "{stage}（未实机验证）": "{stage} (not live-verified)",
     "自动": "Auto",
     "一阶": "Stage I",
@@ -187,9 +187,9 @@
     "双倍 · 扣 60 精力": "Double · 60 stamina",
     "固定次数": "Fixed runs",
     "按精力自动": "Auto by stamina",
-    "自动最高（60精力/轮）": "Auto max (60 stamina/run)",
+    "自动最高次数（60精力/轮，不改阶位）": "Auto-max runs (60 stamina/run; stage unchanged)",
     "轮数（自动最高忽略）": "Runs (ignored by Auto max)",
-    "自动最高模式不使用「轮数」：按可用精力 ÷ 60 计算最高轮次": "Auto max ignores Runs: the highest count is available stamina ÷ 60",
+    "自动最高次数模式不使用「轮数」：按可用精力 ÷ 60 计算最高轮次；只决定次数，不改变阶位": "Auto-max runs ignores Runs: the highest count is available stamina ÷ 60; it only decides the run count and never changes the stage",
     "删除此条目": "Delete this entry",
     "修改即时保存；上移 / 下移可调整执行顺序。": "Changes save instantly; use Up / Down to change execution order.",
     "减少条目 {n} 的轮数": "Decrease runs for entry {n}",
@@ -668,7 +668,7 @@
   }
   function entryCalcText(e) {
     let base;
-    if (e.mode === 'auto60') base = t('自动最高（60/轮） · 实际每轮 −{cost} 精力', { cost: e.cost });
+    if (e.mode === 'auto60') base = t('次数·自动最高（60/轮） · 实际每轮 −{cost} 精力', { cost: e.cost });
     else if (e.mode === 'auto') base = t('自动 ≤{runs} 轮 · ≤{spend} 精力', { runs: e.runs, spend: e.runs * e.cost });
     else base = t('固定 {runs} 轮 · −{spend} 精力', { runs: e.runs, spend: e.runs * e.cost });
     return e.enabled ? base : t('已停用') + ' · ' + base;
@@ -716,7 +716,7 @@
     const stageOptions = [];
     if (stages.length) {
       stageOptions.push({ value: stages[0], label: t('一阶（已实测）') });
-      stageOptions.push({ value: 'auto', label: t('自动（最高已解锁）') });
+      stageOptions.push({ value: 'auto', label: t('自动阶位（最高已解锁）') });
       for (let k = 1; k < stages.length; k++) stageOptions.push({ value: stages[k], label: t('{stage}（未实机验证）', { stage: t(stages[k]) }) });
     }
     grid.appendChild(makeEditorField(t('阶数'), 'entry-' + i + '-stage',
@@ -724,7 +724,7 @@
     const costOptions = [{ value: 30, label: t('单倍 · 扣 30 精力') }, { value: 60, label: t('双倍 · 扣 60 精力') }];
     grid.appendChild(makeEditorField(t('领奖'), 'entry-' + i + '-cost',
       makeEntrySelect('entry-' + i + '-cost', costOptions, e.cost, 'cost', i)));
-    const modeOptions = [{ value: 'fixed', label: t('固定次数') }, { value: 'auto', label: t('按精力自动') }, { value: 'auto60', label: t('自动最高（60精力/轮）') }];
+    const modeOptions = [{ value: 'fixed', label: t('固定次数') }, { value: 'auto', label: t('按精力自动') }, { value: 'auto60', label: t('自动最高次数（60精力/轮，不改阶位）') }];
     grid.appendChild(makeEditorField(t('模式'), 'entry-' + i + '-mode',
       makeEntrySelect('entry-' + i + '-mode', modeOptions, e.mode, 'mode', i)));
     const stepper = el('div', 'stepper');
@@ -747,7 +747,7 @@
     plus.setAttribute('aria-label', t('增加条目 {n} 的轮数', { n: i + 1 }));
     plus.title = t('增加');
     const autoMax = e.mode === 'auto60';
-    if (autoMax) runs.title = t('自动最高模式不使用「轮数」：按可用精力 ÷ 60 计算最高轮次');
+    if (autoMax) runs.title = t('自动最高次数模式不使用「轮数」：按可用精力 ÷ 60 计算最高轮次；只决定次数，不改变阶位');
     minus.disabled = autoMax || e.runs <= limits.runs_min;
     runs.disabled = autoMax;
     plus.disabled = autoMax || e.runs >= limits.runs_max;
@@ -889,7 +889,7 @@
       if (!st.enabled) summary.textContent = t('精力计划：没有启用的条目。');
       else {
         let text = t('共 {n} 条：固定 {f} 条 / 自动 {a} 条；固定预计消耗 {c} 精力（自动条目运行时按当前精力计算）。', { n: st.total, f: st.fixed, a: st.auto + (st.auto60 || 0), c: st.fixed_cost });
-        if (st.auto60) text += ' ' + t('其中自动最高 {m} 条：按 60 精力/轮预算取最高轮次（忽略「轮数」），实际领奖仍按所选 30/60 档扣精力，余数保留。', { m: st.auto60 });
+        if (st.auto60) text += ' ' + t('其中自动最高 {m} 条（次数模式，不改阶位）：按 60 精力/轮预算取最高轮次（忽略「轮数」），实际领奖仍按所选 30/60 档扣精力，余数保留。', { m: st.auto60 });
         if (st.reserve) text += ' ' + t('保留 {r} 精力。', { r: st.reserve });
         summary.textContent = text;
       }
