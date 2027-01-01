@@ -2,6 +2,12 @@
 
 面向想从源码运行、修改或构建 CSP 的用户。普通使用者请看 [README](../README.md) 和 [USER_GUIDE](USER_GUIDE.md)。
 
+## 2027-01-01：v1.5.2 发布构建与本机安装版
+
+- **修复/主线：** `432b57b` 补回 `WS_MINIMIZEBOX` 并修任务栏最小化；`c7ea9b6` 将可见/应用版本与文档更新为 v1.5.2。真实隔离 Windows QPA 任务栏物理点击（启用前无消息；修复后两轮 `SC_MINIMIZE`↔`SC_RESTORE`）与真实窗口回归 3 项通过；Snap 离线 10 项、主题/入口/标题/布局回归通过。该真实窗口回归在一次整合运行中 `test_03` 曾受临时 `state.tmp→state.json` WinError5 影响，独立重跑 3/3 通过；属测试临时文件竞争风险，未改生产逻辑。
+- **构建：** 从干净 `main@c7ea9b6` 以 `D:\csp-build-20270101` 构建 one-folder，约 122.8 秒成功。冻结候选与部署后 `--selftest` 均退出 0，报告首行 `CSP Convenient Silver Palace v1.5.2`、`frozen=True`、OCR ok，无 FAIL/MISS。exe SHA-256 `a452ad3691f53d08425498590774119c7fe5bbbd90e551346933f6c279a902f4`。发布包 `CSP-v1.5.2-win64.zip` **622 文件 / 241,564,865 字节**、SHA-256 `033faa050136111d57cc91b87beb85ff32a1b5e69b975e91e0527ad5b2a035a5`；zip 完整性无坏项，已移除候选自检日志，敏感文件检查为空。
+- **本机替换：** `deploy_update.py` 经 `elev_run` 管理员执行：旧 idle helper PID 38404（v1.5.1 exe `85918786…FFA7`）正常退出，原树完整留在 `F:\bsp\_research\release-v1.5.2-20270101\rollback\live_before_swap` 并另留 pristine backup。新 GUI PID 38116 启动，窗口 style **`0x96070000`**（包含 `WS_THICKFRAME|WS_MAXIMIZEBOX|WS_MINIMIZEBOX`）、exstyle `0x80100`，存活响应。用户配置（`f2bd414a…a674`，mtime 18:46:21）与抽卡历史（`6b2449e6…ce48c`）前后一致；真实默认稳定剂账本未创建；日志基线42仅 `exe_selftest.txt` 更新，截图27张逐文件哈希一致。构建/部署证据见 `F:\bsp\_research\release-v1.5.2-20270101\deploy_result.json`。
+
 ## 2027-01-01：v1.5.1 发布构建与本机安装版
 
 - **功能/主线：** v1.5.1 包含阶位/次数文案与未解锁诊断（`810a6c4`）、原生控件滚轮防护（`465e47c`）、稳定剂补齐显式固定目标与按有效到账记账（`57b45e3`）、应用版本与发布说明（`de5692d`）、当前第三行候选格的稳定剂库存定位与缓存（`845a749` / `3cad745` / `7a4ddd7`）、奖励关闭后首层补充弹窗的到账判定及封顶 B 原始信用规则（`7ca3148` / `105dc8a`），以及受控真实记录与文档收尾（`f997a83`）。候选真实尝试消耗 1 枚并 +60 的独立证据与边界见下方稳定剂章节；修复后的到账判定用真实帧离线回放，没有再消耗第二枚。
