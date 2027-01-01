@@ -534,9 +534,34 @@ def parse_dialog_state(items) -> dict:
     confirm = next((t for t in toks if t["text"] == "确认" and t["box"][1] > 450), None)
     cancel = next((t for t in toks if t["text"] == "取消" and t["box"][1] > 450), None)
     st = parse_map_state(items).get("stamina")
+    # First-layer「选择精力补充方式」ONLY: the stabilizer card's quantity is the
+    # pure-digit token at the observed fixed position (1538x870 baseline: x~700,
+    # y~410, above「消耗1稳定剂补充60精力」); the currency card count is at x~803.
+    # The second final-confirm frame has phrase=False, so it never contributes here.
+    offer_quantity = None
+    if phrase and title:
+        offers = []
+        for t in toks:
+            if not re.fullmatch(r"\d{1,4}", t["text"]):
+                continue
+            x, y, w, h = t["box"]
+            if 640 <= x <= 760 and 380 <= y <= 450 and 10 <= w <= 80 and 10 <= h <= 45:
+                offers.append((abs(x - 700.0) + abs(y - 410.0), int(t["text"])))
+        if offers:
+            offer_quantity = min(offers)[1]
     return {"present": bool(title or phrase), "phrase": phrase, "title": title,
             "ready": bool(phrase and title and confirm is not None and cancel is not None),
-            "confirm": confirm, "cancel": cancel, "stamina": st}
+            "confirm": confirm, "cancel": cancel, "stamina": st,
+            "offer_quantity": offer_quantity}
+
+
+def _refill_menu_decrement_verified(after_offer_quantity, before_offer_quantity) -> bool:
+    """After the final confirmation, the reopened first-layer refill menu must show
+    the stabilizer card quantity decreased by exactly one versus the pre-confirm menu.
+    Unknown/missing/mismatched quantities are never treated as arrival proof."""
+    if not _is_plain_int(after_offer_quantity) or not _is_plain_int(before_offer_quantity):
+        return False
+    return after_offer_quantity >= 0 and after_offer_quantity == before_offer_quantity - 1
 
 
 def _world_markers(text: str) -> bool:
@@ -778,7 +803,9 @@ class MapStaminaRecoveryUI:
         """只点一次确认；实机核对精力变化后回世界，再只读重开背包核对库存。"""
         out = {"dispatched": False, "before_stock": before_stock, "before_stamina": before_stamina,
                "after_stamina": None, "after_stock": None, "reason": "", "history": [],
-               "evidence_before": "", "evidence_after": "", "world": False}
+               "evidence_before": "", "evidence_after": "", "world": False,
+               "before_offer_quantity": None, "after_offer_quantity": None,
+               "accepted_via_refill_menu": False}
         items = self._observe()
         ds = parse_dialog_state(items)
         if not ds.get("ready"):
@@ -786,6 +813,8 @@ class MapStaminaRecoveryUI:
             return out
         if ds.get("stamina") is not None:
             out["before_stamina"] = int(ds["stamina"])
+        if ds.get("offer_quantity") is not None:
+            out["before_offer_quantity"] = int(ds["offer_quantity"])
         out["evidence_before"] = self._snapshot("recovery_before_confirm", items) or ""
         c = ds["confirm"]["box"]
         # 唯一一次确认点击。此后任何超时、读不到、不一致都只记录并停止。
@@ -816,12 +845,15 @@ class MapStaminaRecoveryUI:
             st_now = ms.get("stamina")
             if st_now is not None:
                 out["after_stamina"] = int(st_now)
+            if ds2.get("offer_quantity") is not None:
+                out["after_offer_quantity"] = int(ds2["offer_quantity"])
             visible = [str(t[0]) for t in items if "UID" not in str(t[0]).upper()]
             excerpt = " | ".join(visible)
             flat_now = _norm("".join(visible))
             phase = "after_final_confirm" if second_clicked_at else "awaiting_first_response"
             rec = {"t": round(time.time(), 2), "stamina": st_now, "phase": phase,
                    "dialog_present": bool(ds2["present"]), "dialog_phrase": bool(ds2["phrase"]),
+                   "offer_quantity": ds2.get("offer_quantity"),
                    "confirm_clicks": int(out["confirm_clicks"]), "text_excerpt": excerpt[:180]}
             final_prompt = bool(ds2["present"] and ds2.get("confirm") and not ds2["phrase"]
                                 and ("兑换次数" in flat_now
@@ -857,15 +889,26 @@ class MapStaminaRecoveryUI:
                 self._snapshot(f"confirm_observe_{poll_i:02d}", items)
             poll_i += 1
             increased = (st_now is not None and int(st_now) >= int(out["before_stamina"]) + RESTORE_PER_USE)
-            if not ds2["present"] and st_now is not None:
-                if increased:
-                    stable_clear += 1
-                    if stable_clear >= 2:
-                        accepted_hud = True
-                        dialog_gone = True
-                        break
-                else:
-                    stable_clear = 0
+            # Real 2027-01-01 controlled sequence: after the reward card is dismissed,
+            # the game returns to the FIRST-LAYER「选择精力补充方式」dialog (not bare map
+            # HUD). Arrival is accepted there only when all of these hold simultaneously:
+            # final confirm was clicked, reward「已获得60」was seen and dismissed, map
+            # HUD stamina rose by at least +60, the first-layer offer dialog is fully
+            # ready, and its stabilizer-card quantity is exactly before-1 (19->18 live).
+            refill_menu_settled = bool(
+                second_clicked_at and reward_dismissed and increased
+                and ds2.get("present") and ds2.get("phrase") and ds2.get("title")
+                and ds2.get("ready") and ds2.get("confirm") is not None and ds2.get("cancel") is not None
+                and _refill_menu_decrement_verified(ds2.get("offer_quantity"),
+                                                     out.get("before_offer_quantity")))
+            bare_map_settled = bool((not ds2["present"]) and st_now is not None and increased)
+            if bare_map_settled or refill_menu_settled:
+                stable_clear += 1
+                if stable_clear >= 2:
+                    accepted_hud = True
+                    dialog_gone = bool(not ds2["present"])
+                    out["accepted_via_refill_menu"] = refill_menu_settled
+                    break
             else:
                 stable_clear = 0
         out["accepted_hud"] = bool(accepted_hud)
