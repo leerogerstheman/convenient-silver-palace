@@ -12,11 +12,12 @@ import os
 from typing import Any
 
 from PySide6.QtCore import Qt, QTimer
-from PySide6.QtWidgets import (QComboBox, QFileDialog, QHBoxLayout, QLabel,
-                               QLineEdit, QPushButton, QSlider, QVBoxLayout, QWidget)
+from PySide6.QtWidgets import (QFileDialog, QHBoxLayout, QLabel, QLineEdit,
+                               QPushButton, QVBoxLayout, QWidget)
 
 from sc import ui_backdrop as ub
 from sc.i18n import tr as T
+from gui.qt_wheel_guard import WheelSafeComboBox, WheelSafeSlider
 
 __all__ = ["NativeAppearancePanel", "IMAGE_FILE_FILTER"]
 
@@ -104,7 +105,7 @@ class NativeAppearancePanel(QWidget):
         row_layout.setSpacing(8)
         lbl_fit = QLabel(T("铺放方式"))
         row_layout.addWidget(lbl_fit)
-        self.combo_fit = QComboBox()
+        self.combo_fit = WheelSafeComboBox()
         self.combo_fit.addItem(T("铺满窗口（cover）"), "cover")
         self.combo_fit.addItem(T("完整显示（contain）"), "contain")
         self.combo_fit.setAccessibleName(T("图片铺放方式"))
@@ -114,7 +115,7 @@ class NativeAppearancePanel(QWidget):
         row_layout.addSpacing(12)
         lbl_pos = QLabel(T("对齐位置"))
         row_layout.addWidget(lbl_pos)
-        self.combo_position = QComboBox()
+        self.combo_position = WheelSafeComboBox()
         for label, value in (("居中", "center"), ("顶部", "top"), ("底部", "bottom"),
                              ("左侧", "left"), ("右侧", "right")):
             self.combo_position.addItem(T(label), value)
@@ -190,13 +191,13 @@ class NativeAppearancePanel(QWidget):
         self.combo_position.currentIndexChanged.connect(self._on_combo_changed)
 
     def _add_slider(self, parent_layout: QVBoxLayout, key: str, label: str,
-                    tooltip: str, accessible: str) -> QSlider:
+                    tooltip: str, accessible: str) -> WheelSafeSlider:
         row = QHBoxLayout()
         row.setSpacing(8)
         lbl = QLabel(label)
         lbl.setMinimumWidth(150)
         row.addWidget(lbl)
-        slider = QSlider(Qt.Orientation.Horizontal)
+        slider = WheelSafeSlider(Qt.Orientation.Horizontal)
         slider.setRange(0, 100)
         slider.setSingleStep(1)
         slider.setPageStep(5)

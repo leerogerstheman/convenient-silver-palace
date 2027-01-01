@@ -18,12 +18,12 @@ sys.path.insert(0, ROOT)
 from PySide6.QtCore import QEvent, QObject, QPoint, QRect, QRectF, QSize, QTime, QTimer, Qt, Signal  # noqa: E402
 from PySide6.QtGui import (QBrush, QColor, QCursor, QFont, QIcon, QImage,  # noqa: E402
                            QLinearGradient, QPainter, QPainterPath, QPen, QPixmap)
-from PySide6.QtWidgets import (QAbstractItemView, QApplication, QCheckBox, QComboBox,  # noqa: E402
+from PySide6.QtWidgets import (QAbstractItemView, QApplication, QCheckBox,  # noqa: E402
                                QFileDialog, QFrame, QHBoxLayout, QHeaderView, QLabel,
                                QLayout, QLineEdit, QMainWindow, QMenu, QPlainTextEdit,
                                QProgressBar, QPushButton, QScrollArea, QSizeGrip,
-                               QSizePolicy, QSpinBox, QStackedWidget, QSystemTrayIcon,
-                               QTableWidget, QTableWidgetItem, QTimeEdit, QVBoxLayout,
+                               QSizePolicy, QStackedWidget, QSystemTrayIcon,
+                               QTableWidget, QTableWidgetItem, QVBoxLayout,
                                QWidget)
 
 from sc import config, i18n, logbus, w32  # noqa: E402
@@ -39,6 +39,7 @@ from gui.native_appearance import NativeAppearancePanel  # noqa: E402
 from gui import win_native_frame  # noqa: E402
 from gui.qt_value_dropdown import (NumericDropdown, TimeSelect,  # noqa: E402
                                    coerce_bounded_int)
+from gui.qt_wheel_guard import WheelSafeComboBox  # noqa: E402
 from gui.web_theme import normalize_theme as _normalize_theme, theme_controller_for  # noqa: E402
 
 ASSETS = os.path.join(ROOT, "gui", "assets")
@@ -1787,7 +1788,7 @@ class MainWindow(QMainWindow):
         self.ck_stamina = QCheckBox("刷取体力")
         row.addWidget(self.ck_stamina)
         row.addWidget(QLabel("分类"))
-        self.tr_category = QComboBox()
+        self.tr_category = WheelSafeComboBox()
         self.tr_category.setMinimumContentsLength(7)
         try:
             from tasks.training import CATEGORIES
@@ -1798,11 +1799,11 @@ class MainWindow(QMainWindow):
                 self.tr_category.addItem(T(_cat), _cat)
         row.addWidget(self.tr_category)
         row.addWidget(QLabel("副本"))
-        self.tr_kind = QComboBox()
+        self.tr_kind = WheelSafeComboBox()
         self.tr_kind.setMinimumContentsLength(12)
         row.addWidget(self.tr_kind)
         row.addWidget(QLabel("阶数"))
-        self.tr_stage = QComboBox()
+        self.tr_stage = WheelSafeComboBox()
         self.tr_stage.addItem(T("一阶（已实测）"), "一阶")
         self.tr_stage.addItem(T("自动阶位（最高已解锁）"), "auto")
         for _st in ("二阶", "三阶", "四阶", "五阶", "六阶"):
@@ -1810,7 +1811,7 @@ class MainWindow(QMainWindow):
         self.tr_stage.setToolTip(T("阶数决定进入哪一个阶位；只有选「自动阶位（最高已解锁）」才会在运行时按画面解锁情况选择最高可用阶位。"))
         row.addWidget(self.tr_stage)
         row.addWidget(QLabel("次数"))
-        self.tr_mode = QComboBox()
+        self.tr_mode = WheelSafeComboBox()
         self.tr_mode.addItem(T("固定次数"), "fixed")
         self.tr_mode.addItem(T("按精力自动"), "auto")
         self.tr_mode.addItem(T("自动最高次数（60精力/轮，不改阶位）"), "auto60")
@@ -1820,7 +1821,7 @@ class MainWindow(QMainWindow):
         self.tr_runs = NumericDropdown(1, 8, 1)   # complete 1–8 choices
         row.addWidget(self.tr_runs)
         row.addWidget(QLabel("领奖"))
-        self.tr_reward = QComboBox()
+        self.tr_reward = WheelSafeComboBox()
         self.tr_reward.addItem("单倍 · 扣 30 精力", 30)
         self.tr_reward.addItem("双倍 · 扣 60 精力", 60)
         row.addWidget(self.tr_reward)
@@ -1842,12 +1843,12 @@ class MainWindow(QMainWindow):
         self.tr_reserve.setToolTip(T("不参与分配/守卫的精力；自动次数会先扣除它，固定条目也不能把它花掉"))
         brow.addWidget(self.tr_reserve)
         brow.addWidget(QLabel("精力不足时"))
-        self.tr_on_short = QComboBox()
+        self.tr_on_short = WheelSafeComboBox()
         self.tr_on_short.addItem(T("停止整个计划"), "stop")
         self.tr_on_short.addItem(T("跳过该条目"), "skip")
         brow.addWidget(self.tr_on_short)
         brow.addWidget(QLabel("条目失败时"))
-        self.tr_on_fail = QComboBox()
+        self.tr_on_fail = WheelSafeComboBox()
         self.tr_on_fail.addItem(T("停止整个计划"), "stop")
         self.tr_on_fail.addItem(T("跳过该条目"), "skip")
         brow.addWidget(self.tr_on_fail)
@@ -1908,7 +1909,7 @@ class MainWindow(QMainWindow):
         self.ck_vine = QCheckBox("红藤秘弈")
         row.addWidget(self.ck_vine)
         row.addWidget(QLabel("角色"))
-        self.cb_vine_role = QComboBox()
+        self.cb_vine_role = WheelSafeComboBox()
         for _rn in VINE_ROLES:
             self.cb_vine_role.addItem(_rn, _rn)
         self.cb_vine_role.setToolTip("自动在大厅切换到所选角色，并按角色机制调整出牌与商店策略")
@@ -1946,7 +1947,7 @@ class MainWindow(QMainWindow):
         self.ck_gift = QCheckBox("送礼")
         row.addWidget(self.ck_gift)
         row.addWidget(QLabel("礼物"))
-        self.cb_gift_mode = QComboBox()
+        self.cb_gift_mode = WheelSafeComboBox()
         self.cb_gift_mode.addItem("最低默契（默认 ≤400）", "lowest")
         self.cb_gift_mode.addItem("优先指定礼物（找不到→最低默契）", "prefer")
         self.cb_gift_mode.addItem("只送指定礼物（找不到→跳过不送）", "only")
@@ -1996,7 +1997,7 @@ class MainWindow(QMainWindow):
         lay.addLayout(row)
         row = FlowLayout(hspacing=6, vspacing=6)
         row.addWidget(QLabel("难度"))
-        self.cb_hotel_diff = QComboBox()
+        self.cb_hotel_diff = WheelSafeComboBox()
         self.cb_hotel_diff.addItem("自动（最高可用）", 0)
         for i in range(1, 5):
             self.cb_hotel_diff.addItem(("难度 I", "难度 II", "难度 III", "难度 IV")[i - 1], i)
@@ -2588,7 +2589,7 @@ class MainWindow(QMainWindow):
             self.g_pool_btns[_p] = b
         self.g_pool_btns["all"].setChecked(True)
         tabs.addWidget(QLabel(T("时间")))
-        self.g_range = QComboBox()
+        self.g_range = WheelSafeComboBox()
         self.g_range.addItem(T("近 180 天"), "180")
         self.g_range.addItem(T("至今"), "all")
         self.g_range.setCurrentIndex(self.g_range.findData("180"))
@@ -3392,7 +3393,7 @@ class MainWindow(QMainWindow):
         card, cl = self._card("运行日志")
         head = FlowLayout(hspacing=8, vspacing=6)
         head.addWidget(QLabel("级别"))
-        self.cb_log_level = QComboBox()
+        self.cb_log_level = WheelSafeComboBox()
         for name, key in (("全部", "all"), ("信息", "info"), ("成功", "ok"),
                           ("警告", "warn"), ("错误", "err")):
             self.cb_log_level.addItem(T(name), key)
@@ -3482,7 +3483,7 @@ class MainWindow(QMainWindow):
         row_lang = QHBoxLayout()
         row_lang.setSpacing(8)
         row_lang.addWidget(QLabel("界面语言（重启后生效）"))
-        self.cb_language = QComboBox()
+        self.cb_language = WheelSafeComboBox()
         self.cb_language.addItem("跟随系统", "auto")
         self.cb_language.addItem("简体中文", "zh")
         self.cb_language.addItem("English", "en")

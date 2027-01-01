@@ -23,10 +23,12 @@ Compatibility is deliberately kept close to the widgets they replace:
   schema: numeric out-of-range values clamp exactly like a spin box; invalid
   types/text fall back to the field's documented default.
 
-Interaction safety: closed numeric dropdowns ignore mouse-wheel events (the
-event is ignored so the surrounding ``QScrollArea`` keeps scrolling instead of
-silently changing a saved value).  Clicks, F4/Alt+Down, arrow keys, type-to-
-select and Enter/Escape retain normal ``QComboBox`` behaviour.
+Interaction safety: like every native form control, numeric dropdowns ignore
+mouse-wheel events on the closed box (the event propagates so the surrounding
+``QScrollArea`` keeps scrolling instead of silently changing a saved value).
+Clicks, F4/Alt+Down, arrow keys, type-to-select and Enter/Escape retain normal
+``QComboBox`` behaviour; an open popup can still be wheel-scrolled for viewing
+without committing a different value.
 """
 from __future__ import annotations
 
@@ -38,6 +40,7 @@ from PySide6.QtWidgets import (QComboBox, QHBoxLayout, QLabel, QSizePolicy,
                                QWidget)
 
 from sc.i18n import tr as T
+from gui.qt_wheel_guard import WheelSafeComboBox
 
 __all__ = [
     "DEFAULT_SCHEDULE_TIME",
@@ -117,7 +120,7 @@ def coerce_clock_time(raw: Any, default: QTime | None = None) -> QTime:
         return QTime(hour, minute)
     return fallback
 
-class NumericDropdown(QComboBox):
+class NumericDropdown(WheelSafeComboBox):
     """A non-editable, wheel-safe dropdown over a finite integer range.
 
     ``minimum``/``maximum`` are inclusive.  With the default ``step=1`` every
@@ -254,11 +257,6 @@ class NumericDropdown(QComboBox):
             self.valueChanged.emit(int(data))
         except (TypeError, ValueError):
             return
-
-    def wheelEvent(self, event) -> None:  # noqa: N802 - Qt override
-        # Ignored events propagate to the enclosing QScrollArea: scrolling a
-        # page past a closed dropdown must never alter a persisted value.
-        event.ignore()
 
 class TimeSelect(QWidget):
     """Hour + minute dropdown pair representing a 24-hour ``HH:mm`` time.
