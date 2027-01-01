@@ -2,6 +2,13 @@
 
 面向想从源码运行、修改或构建 CSP 的用户。普通使用者请看 [README](../README.md) 和 [USER_GUIDE](USER_GUIDE.md)。
 
+## 2027-01-01：v1.5.1 发布构建与本机安装版
+
+- **功能/主线：** v1.5.1 包含阶位/次数文案与未解锁诊断（`810a6c4`）、原生控件滚轮防护（`465e47c`）、稳定剂补齐显式固定目标与按有效到账记账（`57b45e3`）、应用版本与发布说明（`de5692d`）、当前第三行候选格的稳定剂库存定位与缓存（`845a749` / `3cad745` / `7a4ddd7`）、奖励关闭后首层补充弹窗的到账判定及封顶 B 原始信用规则（`7ca3148` / `105dc8a`），以及受控真实记录与文档收尾（`f997a83`）。候选真实尝试消耗 1 枚并 +60 的独立证据与边界见下方稳定剂章节；修复后的到账判定用真实帧离线回放，没有再消耗第二枚。
+- **离线验证：** 稳定剂补齐 12 组、既有恢复 11 组、库存定位/缓存 6 组、到账首层弹窗与原始信用规则 4 组 PASS；滚轮真实 MainWindow 回归 5 组/12 条 PASS；阶位诊断、计划/成本/续战/Runner/日常轮次、GUI i18n/数值下拉/操作、Web 每日/抽卡/独立/总览桥接、P0 及 `node --check web/daily.js` 在整合后的 `main` 复跑通过。已知与本改动无关的 `test_i18n_offline.py` 既有 `tasks/gather_route.py:387` 缺词条仍不计通过；可选 WebEngine UI 自动化受本机开发环境缺 QtWebChannel 限制。
+- **构建：** 从干净 `main@f997a83` 用 `D:\csp-build-20270101`（PySide6 6.12.1 完整 Addons/WebEngine、PyInstaller 6.22.3）构建；约 167 秒成功。冻结候选与部署后的安装版 `--selftest` 均退出 0（约 4.89s / 5.04s），报告首行 `CSP Convenient Silver Palace v1.5.1`、`frozen=True`、`ocr engine ok`、无 FAIL/MISS。exe SHA-256 `85918786d2df92f8fe259580807be6e0dd041d858b249eaf9fe6854bf764ffa7`。发布压缩包 `CSP-v1.5.1-win64.zip` **622 个文件 / 241,562,513 字节**、SHA-256 `66e1cfe11392f3ec00f4003b79ec34fe22ad09496e6d8452400757f7b4dceadf`，zip 完整性无坏项，打包前移除候选目录的 selftest 日志，敏感文件检查为空。
+- **本机替换：** 由 `tools/elev_run.py` 调度 `deploy_update.py`，旧 idle helper PID 27008（exe `EDCC3C94…736D`）正常退出并完整移入 `rollback\live_before_swap`，另留 `rollback\ConvenientSilverPalace_before`；新安装版 PID 38404 启动并存活，窗口标题可见、Snap 样式保留。部署前后用户 `_internal/config.json`（外部 18:46 保存后的 `f2bd414ad68ce886d7ca72309124506ece4c90116b808bd5cc5310d518f3a674`，2709 字节、mtime 18:46:21）与 `data/gacha_history.json`（`6b2449e60b4d79b98edb039e7f6c88c4fc0382589426f81599e4ea97286ce48c`）一致；真实默认稳定剂账本未创建。基线 42 份日志/30 张截图：`exe_selftest.txt` 因必需自检更新，应用启动按其正常 `keep_days=2` 策略清理 3 张 2026-12-30 旧结算截图并写 `shots_cleanup.log`（剩余27）；其余日志与原截图均保持，全部原文件保留在回滚树。构建/部署证据见 `F:\bsp\_research\release-v1.5.1-20270101\deploy_result.json`。
+
 ## 2027-01-01：v1.5.1 修复（滚轮防护、阶位诊断、稳定剂补齐目标与到账驱动）
 
 - **背景：** 安装版 v1.5.0 最新任务日志（2027-01-01 17:33:56–17:35:12）中固定 4 轮×60、起始 OCR 精力 2、恢复开启上限 4/4，却报 `budget_insufficient` 且 confirmed/used 0。根因是旧 `recovery_units_for_progress` 的 `fits=(240-2)//60=3` 只试 k=1..3，而 fixed 条目补到 240 才完整；属策略边界，不是额度真的不足，文案误导。
