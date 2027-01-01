@@ -93,6 +93,13 @@ def _driver(fake, evidence_dir=""):
 
 def test_current_layout_selects_783_first(tmp):
     assert sr.STOCK_CELL_XY == (783, 421) and sr.LEGACY_STOCK_CELL_XY == (668, 421)
+    # Exact observed current row-3 enumeration: eight occupied item cells only;
+    # no row-4/unobserved/blank/right-panel coordinates (1013 belongs to rows 1/2).
+    assert sr.STOCK_CELL_CANDIDATES == ((783, 421), (668, 421), (898, 421), (553, 421),
+                                        (438, 421), (323, 421), (208, 421), (93, 421))
+    assert len(sr.STOCK_CELL_CANDIDATES) == 8 and len(set(sr.STOCK_CELL_CANDIDATES)) == 8
+    assert all(y == 421 for _x, y in sr.STOCK_CELL_CANDIDATES)
+    assert (1013, 421) not in sr.STOCK_CELL_CANDIDATES
     fake = InventoryFakeLive({"贵重物": {(783, 421): STABLE, (668, 421): GIFT}})
     drv = _driver(fake)
     out = drv.read_inventory()
@@ -168,6 +175,57 @@ def test_identity_seen_but_stock_unreadable_stops_on_that_cell(tmp):
     print("PASS identity confirmed but stock unreadable -> item_stock_unreadable, stops on that cell, closes world")
 
 
+def test_verified_cell_cache_reused_and_stale_cache_recovers(tmp):
+    # First call in a fresh driver falls back to right neighbour (898) and caches it.
+    fake = InventoryFakeLive({"贵重物": {(783, 421): GIFT, (668, 421): WRONG_ITEM, (898, 421): STABLE}})
+    drv = _driver(fake)
+    out1 = drv.read_inventory()
+    assert out1["ok"] is True and out1["matched_cell"] == [898, 421], out1
+    assert out1["cell_cache_used"] is False
+    assert fake.clicks == [(783, 421), (668, 421), (898, 421)], fake.clicks
+    assert drv._verified_stock_cell == (898, 421)
+    # Second call in the same driver reuses the cached verified cell first; it is
+    # still selected and re-verified by OCR identity, giving one click only.
+    fake.clicks.clear(); fake.keys.clear()
+    out2 = drv.read_inventory()
+    assert out2["ok"] is True and out2["stock"] == 19 and out2["matched_cell"] == [898, 421]
+    assert out2["cell_cache_used"] is True and drv._verified_stock_cell == (898, 421)
+    assert out2["cell_attempts"] == [{"cell": [898, 421], "identity_ok": True, "stock_known": True}]
+    assert fake.clicks == [(898, 421)], fake.clicks
+    assert fake.keys == ["b", "e", "e", "e", "e", "e", "b"] and fake.screen == "world"
+    # Layout changes again mid-session: cached 898 is now a gift box, stableizer
+    # moved to 553. Stale cache must fail strict identity, be dropped, and the
+    # full enumeration resumes from the top until the real stableizer is found.
+    fake.items["贵重物"] = {(898, 421): GIFT, (783, 421): WRONG_ITEM, (668, 421): WRONG_ITEM,
+                            (553, 421): STABLE}
+    fake.clicks.clear(); fake.keys.clear()
+    out3 = drv.read_inventory()
+    assert out3["ok"] is True and out3["matched_cell"] == [553, 421], out3
+    assert out3["cell_cache_used"] is True
+    assert fake.clicks == [(898, 421), (783, 421), (668, 421), (553, 421)], fake.clicks
+    assert out3["cell_attempts"][0] == {"cell": [898, 421], "identity_ok": False, "stock_known": True}
+    assert all(a["identity_ok"] is False for a in out3["cell_attempts"][:-1])
+    assert out3["cell_attempts"][-1] == {"cell": [553, 421], "identity_ok": True, "stock_known": True}
+    assert drv._verified_stock_cell == (553, 421)
+    # New verified cell now cached in turn.
+    fake.clicks.clear()
+    out4 = drv.read_inventory()
+    assert out4["ok"] is True and out4["cell_cache_used"] is True and out4["matched_cell"] == [553, 421]
+    assert fake.clicks == [(553, 421)] and fake.screen == "world"
+    # Nothing matches: stale cache and full row are exhausted, cache cleared, no
+    # use/confirm/right-panel click ever sent.
+    fake.items["贵重物"] = {(553, 421): GIFT, (783, 421): WRONG_ITEM}
+    fake.clicks.clear()
+    out5 = drv.read_inventory()
+    assert out5["ok"] is False and out5["reason"] == "item_identity_unverified"
+    assert out5["matched_cell"] is None and drv._verified_stock_cell is None
+    assert fake.clicks == [(553, 421), (783, 421), (668, 421), (898, 421),
+                           (438, 421), (323, 421), (208, 421), (93, 421)], fake.clicks
+    assert (1312, 784) not in fake.clicks and all(y == 421 for _x, y in fake.clicks)
+    assert fake.screen == "world" and fake.keys[-1] == "b"
+    print("PASS verified-cell cache reused with re-verification; stale cache invalidated; exhaustive miss never clicks use")
+
+
 def test_inherited_target_category_and_redacted_evidence(tmp):
     # If the backpack is already remembering 贵重物, no E press is needed.
     fake = InventoryFakeLive({"贵重物": {(783, 421): STABLE}}, open_category="贵重物")
@@ -202,6 +260,7 @@ def main():
         for fn in (test_current_layout_selects_783_first, test_legacy_and_right_neighbour_fallback,
                    test_wrong_items_never_accepted_and_no_use_click,
                    test_identity_seen_but_stock_unreadable_stops_on_that_cell,
+                   test_verified_cell_cache_reused_and_stale_cache_recovers,
                    test_inherited_target_category_and_redacted_evidence):
             sub = root / fn.__name__
             sub.mkdir()

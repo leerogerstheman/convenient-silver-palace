@@ -36,18 +36,19 @@ TARGET_CATEGORY = "贵重物"
 INVENTORY_CATEGORIES = ("动机", "养成材料", "消耗品", "其他材料", "委托", "贵重物")
 # 1538x870 基准帧实测：E 从默认「动机」循环到「贵重物」共 5 次；保留一轮余量。
 INVENTORY_MAX_NEXT = 10
-# 2027-01-01 18:50–18:53 只读逐格核实：贵重物第三行图标整体右移一列（步距约115px），
-# 稳定剂从 2026-12-31 的 (668,421) 移到 (783,421)；现在 (668,421) 是「历练的秘藏箱」
-# （礼包 x8，带“使用”按钮）。点击只做选中，绝不点使用/确认；每格都必须重新通过
-# 稳定剂标题+“使用后可恢复60点精力”描述核对。候选按当前已核实位置→旧实测位置→
-# 同行相邻格顺序尝试；全部不符则保守返回 item_identity_unverified，绝不放宽为错物品。
+# 2027-01-01 18:50–18:53 只读逐格核实 + 脱敏截图复核：当前「贵重物」网格3行，前两行
+# 各9格、第三行8格；整行图标右移一列（步距约115px），稳定剂从 2026-12-31 的
+# (668,421) 移到 (783,421)；现在 (668,421) 是「历练的秘藏箱」（礼包 x8，带“使用”
+# 按钮）。候选只枚举已观察到的当前第三行8个物品格中心，不含行外/空白/右侧按钮。
+# 点击只做选中，绝不点使用/确认；每格都必须重新通过稳定剂标题+“使用后可恢复60点
+# 精力”描述核对。运行期缓存本实例上次真正通过身份核对的格位优先复用；缓存若变旧
+# 同样先重新核对失败再回退全行枚举。全部不符则保守返回 item_identity_unverified。
 STOCK_CELL_XY = (783, 421)          # 当前已核实：稳定剂（标题/描述/库存 x19）
 LEGACY_STOCK_CELL_XY = (668, 421)   # 2026-12-31 已核实：当时是稳定剂；2027-01-01 为礼包
 STOCK_CELL_CANDIDATES = (
     STOCK_CELL_XY,
     LEGACY_STOCK_CELL_XY,
     (898, 421),
-    (1013, 421),
     (553, 421),
     (438, 421),
     (323, 421),
@@ -553,6 +554,21 @@ class MapStaminaRecoveryUI:
         self.sleep = sleep
         self._last_items = []
         self._last_frame = None
+        # Last cell that actually passed the exact title+description identity
+        # check in this driver instance. Additive speed hint only: it is still
+        # re-verified on every read and never accepted by position alone.
+        self._verified_stock_cell = None
+
+    def _stock_cell_candidates(self):
+        """Cached verified cell first (if it is a known grid cell), then the full row-3 enumeration."""
+        cached = self._verified_stock_cell
+        ordered = []
+        if cached in STOCK_CELL_CANDIDATES:
+            ordered.append(cached)
+        for cell in STOCK_CELL_CANDIDATES:
+            if cell not in ordered:
+                ordered.append(cell)
+        return tuple(ordered)
 
     def _observe(self):
         f = self.L.frame()
@@ -618,7 +634,7 @@ class MapStaminaRecoveryUI:
         库存读不到也不转点其他物品。结束时 B 关闭回世界。
         """
         out = {"ok": False, "stock": None, "reason": "", "evidence": "",
-               "matched_cell": None, "cell_attempts": []}
+               "matched_cell": None, "cell_attempts": [], "cell_cache_used": False}
         try:
             its = self._observe()
             if not parse_inventory_state(its)["is_inventory"]:
@@ -649,7 +665,10 @@ class MapStaminaRecoveryUI:
             its = self._last_items
             matched_cell = None
             attempts = []
-            for cell in STOCK_CELL_CANDIDATES:
+            cached_cell = self._verified_stock_cell
+            order = self._stock_cell_candidates()
+            out["cell_cache_used"] = bool(order and order[0] == cached_cell)
+            for cell in order:
                 self.L.click(*cell)
                 self.sleep(1.1)
                 identity_seen = False
@@ -666,10 +685,16 @@ class MapStaminaRecoveryUI:
                                  "stock_known": st.get("stock") is not None})
                 if identity_seen:
                     matched_cell = (int(cell[0]), int(cell[1]))
+                    self._verified_stock_cell = matched_cell
                     break
+                if cell == cached_cell:
+                    # The previously verified cell no longer shows the exact item:
+                    # invalidate the stale hint and continue with the full enumeration.
+                    self._verified_stock_cell = None
             out["cell_attempts"] = attempts
             out["matched_cell"] = list(matched_cell) if matched_cell is not None else None
             if matched_cell is None:
+                self._verified_stock_cell = None
                 out["reason"] = "item_identity_unverified"
                 return out
             if st.get("stock") is None:
