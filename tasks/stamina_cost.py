@@ -421,9 +421,13 @@ def reconcile_stamina_cost(exp_cost, claimed_costs, delta, evidence=None,
     """Cross-check settlement readings against the planned and measured cost.
 
     ``delta`` stays the raw opening-minus-closing net drop.  ``recovery_credit``
-    is the amount of stamina *proven* to have come from recovery items used
-    inside this same accounting window (inventory -1 AND observed +60/+61 per
-    use, verified by ``stamina_recovery.verified_recovery_credit``).  Only then
+    is the effective stamina *proven* to have come from recovery items used
+    inside this same accounting window (inventory -1 AND a verifiable raw
+    observation, independently recomputed by
+    ``stamina_recovery.verified_recovery_credit``): 60 per use for a normal or
+    overflow gain of 60 (or 61 with a simultaneous natural tick, which is never
+    credited to the item), or the actual capped increment 1..59 when the item
+    lands on the 240 cap (e.g. 182->240 credits 58, not 60).  Only then
     is the charge-basis drop ``delta + recovery_credit``; natural recovery
     tolerance, legal-tier OCR authority and over/undercharge guards below are
     all unchanged and still run against that adjusted value.  In particular a

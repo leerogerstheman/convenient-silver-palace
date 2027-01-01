@@ -67,6 +67,7 @@ __pycache__/
 !/tools/test_daily_round_auto_offline.py
 !/tools/test_stamina_cost_offline.py
 !/tools/test_stamina_recovery_offline.py
+!/tools/test_stamina_recovery_fill_20270101_offline.py
 !/tools/test_trainer_inplace_reentry_offline.py
 !/tools/test_trainer_again_after_claim_offline.py
 !/tools/test_combined_stamina_again_offline.py

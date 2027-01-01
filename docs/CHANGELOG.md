@@ -1,6 +1,6 @@
 # 更新日志
 
-## 未发布 — 2027-01-01：原生控件滚轮防护、阶位/次数防混淆与 stage_locked 明确回报（仅源码）
+## 未发布 — 2027-01-01：滚轮防护、阶位诊断与稳定剂补齐目标修复（仅源码）
 
 ### 阶位/次数防混淆与 stage_locked 回报
 
@@ -17,7 +17,14 @@
 - **既有回归实跑（隔离 worktree，均退出 0）：** `test_gui_value_dropdowns_offline`（既有数值滚轮守卫、点击/键盘、证据）、`test_gui_actions_offline`、`test_gui_i18n_offline`、`test_gui_layout_offline`、`test_gui_responsive_offline`、`test_native_backdrop_ui_offline`、`test_native_backdrop_hidpi_offline`、`test_native_backdrop_core_offline`、`test_native_theme_offline` 全部通过（新增回归约 150 秒，其余按各自日志）。
 - **真实 Windows QPA 冒烟：** 非离屏 `QT_QPA_PLATFORM=windows` 新进程、仅展示自己临时配置窗口：31 个下拉均为安全类、3 个滑块安全；阶位 `auto` 在未聚焦/聚焦下 ±120/±15 均不改值而外层滚动条实际移动；闭框数值下拉(45)与遮罩滑块(50)聚焦滚轮不改值且页面移动；打开阶位/数值弹窗后真实窗口滚轮保持 `auto`/7 与高亮不变、临时配置字节不变，数值弹窗内部滚动条移动。冒烟在独立证据目录留档，未注入系统键鼠、未动游戏/安装版/真实配置。
 - **范围边界：** 默认原生纯 Qt 六页与原生外观面板已覆盖。可选 `SP_WEB_UI` HTML 页本次仅静态查看：`daily.html` 有原生 `select/number/time`，`settings.html` 有原生 `select/range`，仍依赖 Chromium 默认行为，本次未改也未做真实 WebEngine 验证（本机 `D:\Python312` 无 `QtWebEngine`/`QtWebChannel`）；真实触控板仅 `pixelDelta` 的系统级连续滚动未在实体设备上测，离屏合成像素事件已验证不改值、细粒度角度滚轮已验证页面继续滚动。本次修复不替用户恢复或改动任何真实配置；若实际配置仍停在受影响的未解锁阶位，需要在界面显式选择「自动阶位（最高已解锁）」或已解锁的 ≤四阶并确认保存。
+### 稳定剂“补齐目标优先”修复（2027-01-01）
 
+- **问题与只读事实：** 安装版 v1.5.0 的最新任务日志（2027-01-01 17:33:56–17:35:12）里，固定 4 轮×60=240 精力、起始 OCR 精力 2、恢复 enabled、每次/每日上限 4、reserve 0，却在读库存/开弹窗前就报 `budget_insufficient`，confirmed/used 均为 0。原因是旧纯策略用 `fits=(240-2)//60=3` 只试 k=1..3，而 fixed 条目只有补到 240 才 planned，于是永远“不足”；这是“严格完整 + 名义 +60 不许越过 240”的策略边界，不是使用额度真的不够。
+- **补齐目标优先：** 固定显式目标仍优先且仍是唯一使用理由；候选 k 只到剩余额度，把每枚名义 +60 投影到封顶后的有效值 `min(240, raw + k*60)`，取最小 k 使某个启用的 fixed 行 planned 相比 base 增加/完成。固定 4×60：raw2/mx4→4、raw2/mx3→0、raw181/182/239/mx1→1、raw180/mx1→1、raw59/mx3→0、raw59/mx4→4、raw0/mx4→4、raw60/mx3→3、raw120/mx2→2、raw240/242→no_gap；固定 2×60：raw0/mx1→0（不烧半途无效）、mx2→2。auto/auto60 仍不因道具加轮次，reserve 仍保护，多固定条目继续走 `allocate` 原优先级语义。不新增“浪费阈值”；raw239 最后一枚只增 1 也按用户选择补齐并透明记账。
+- **原因拆分：** 新增/区分 `capacity_insufficient`（即使投影到容量上限 240、扣 reserve 后仍无法完成任何启用固定目标；含已封顶但目标仍不可达）与 `budget_insufficient`（剩余额度内凑不出进展），并与 `stamina_unknown` / `no_fixed_target` / `no_gap` 分开；`overflow_risk` 状态、原因及“溢出风险不使用”文案从核心/GUI/i18n/Web 移除。`report_text`/`config_summary`/GUI 摘要与 tooltip/中英目录/可选 Web 提示同步新口径。
+- **按有效到账授信（A/B/C 安全兼容）：** `_make_event` 仍要求确认 dispatched 且库存恰好 -1。未封顶/溢出 A：实测增益 60（或同时自然 +1 的 61）记道具有效信用 60，自然 1 不入账。封顶 B：after 恰为 240 且 before<240，实增即有效信用 `gap=240-before`（1..59），例如 182→240 实增/入账 58、封顶少入账 2，239→240 实增/入账 1、少入账 59；before179→240 的 61 只记道具 60 + 自然 1。C/到账不足/库存没减或多减/读不到/类型不对：确认失败、该事件信用 0、只发过的一次不重试、Runner 不进入后续训练领奖，账本已预留名额保留。每事件 `restored` 改为可计入账务的有效信用而非固定名义 60，并加性记录 `nominal`（恒 60）、`cap_loss`、`natural_gain`；`verified_recovery_credit` 只从原始 before/after 库存与精力重算并校验每笔 `restored`、汇总 `credit==restored_total`、`uses==confirmed_uses`，篡改/自相矛盾整体信用 0。`report_text` 逐笔展示库存/精力前后、实增 observed_gain、名义、有效入账与封顶少入账，未证实只显示观测变化并标“未计入信用”，伪造摘要不再以“已使用并确认”开头。Runner/stamina_cost 扣费口径仍为 `观测净减少 + 已证实的有效信用`，原 OCR/双倍/自然容差/少扣多扣守卫不变；raw2 四次 B 到 240 的离线全链路：信用 60+60+60+58=238，四次领奖 4×60=240，期末 0、期初 2、观测净减 2，调整 2+238=240 判 ok，虚记名义 240 会得 242 并失败。
+- **只读实机核实与未验证边界：** 2027-01-01 18:19–18:21 走 `tools/elev_run.py` + `SP_ACTOR=stamina` 的只读探针仅调用 `read_inventory/open_dialog/cancel_dialog` 与只读 OCR/脱敏快照：地图读数为 **10/240（≤180）**，补充弹窗仍呈标准可确认态（精力补充/选择精力补充方式/消耗1稳定剂补充60精力/取消/确认），随后只点取消并回到世界。按约定 ≤180 不等待自然恢复、不消耗/购买、不反复试，故**高精力 >180 时游戏最终是 A 溢出到 >240、B 封顶到 240 还是 C 拒绝，仍无实机证据**；探针前后 `read_inventory` 均返回 `item_identity_unverified`，库存模块未独立读成，仅弹窗 OCR 看到数量 19。全程未调用 confirm/use、未点确认、未改真实 config/ledger/game。代码仅以离线模拟覆盖 A/B/C；高精力真机行为仍待用户另行授权验证。
+- **验证（纯离线/临时文件/fake driver）：** 新增 `tools/test_stamina_recovery_fill_20270101_offline.py`（12 组全 PASS，含上述矩阵、A/B/C、自然+1、封顶 credit 重算与伪造报告、文案/源码 i18n、真实 Trainer.run+DailyRunner._run_stamina raw2 四次到 240 信用 238 的 Runner ok）；更新并实跑 `tools/test_stamina_recovery_offline.py` 11 组 PASS；`test_stamina_plan_offline.py`、`test_stamina_cost_offline.py`、`test_combined_stamina_again_offline.py`、`test_runner_offline.py`、`test_daily_round_auto_offline.py`、`test_gui_i18n_offline.py`、`test_gui_value_dropdowns_offline.py`、`test_gui_actions_offline.py`、`test_web_daily_offline.py`、`test_daily_mail_offline.py`、`test_p0_offline.py`、`node --check web/daily.js` 实跑通过；`test_i18n_offline.py` 仍仅既有基线 `tasks/gather_route.py:387` 缺词条，本轮未改。未 push、未部署/重启 CSP、未改真实配置或账本、未用真实稳定剂做确认实验。
 ## v1.5.0 — 2027-01-01：原生图片背景、稳定剂恢复与 Windows 原生 Snap
 
 - **原生自定义图片背景：** 默认纯 Qt 六页可在原生设置选择本地图片、实时预览/保存/回滚，支持透明度和铺放等六项外观控制；空路径维持原主题。详见下方「原生自定义图片背景」全部记录。

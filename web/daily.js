@@ -38,7 +38,7 @@
     "精力不足时自动使用稳定剂": "Use Stabilizer automatically when stamina is short",
     "每次任务最多使用": "Max uses per task",
     "每日最多使用": "Max uses per day",
-    "恢复道具默认关闭；开启后仅补固定次数目标的缺口（1个稳定剂=60精力，上限240），按精力自动/自动最高不加轮次。库存不足、读不到、溢出风险或确认异常即停。": "Off by default. When enabled, only a fixed-run target shortfall may use Stabilizer (1 item = 60 stamina, cap 240); Auto / Auto max gains no runs. Stops on low stock, unreadable values, overflow risk, or an unconfirmed use.",
+    "恢复道具默认关闭；开启后仅补固定次数目标的缺口（每枚名义60精力，上限240），按精力自动/自动最高不加轮次。目标优先：最后一枚可补齐显式固定目标，规划按封顶后的有效值估算；实际有效入账以库存-1与实测到账为准，封顶时只记实际增量（如182→240记58），自然恢复不计入道具信用。库存不足、读不到、额度或容量不足或确认异常即停。": "Off by default. When enabled, only a fixed-run target shortfall may use Stabilizer (nominal 60 stamina per item, cap 240); Auto / Auto max gains no runs. Target first: the last item may complete an explicit fixed target, and planning projects the capped effective value. Actual effective credit is verified from stock -1 and the observed arrival; a capped gain credits only the actual increment (e.g. 182 -> 240 credits 58), and natural recovery is not credited to the item. Stops on low stock, unreadable values, insufficient quota or capacity, or an unconfirmed use.",
     "精力不足时": "When stamina is short",
     "停止整个计划": "Stop the whole plan",
     "跳过该条目": "Skip this entry",

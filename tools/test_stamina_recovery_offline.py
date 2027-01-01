@@ -2,7 +2,7 @@
 
 No game input, no real config, no real ledger: every driver is a deterministic
 fake; config/ledger paths are temporary files.  Covers default-off regression,
-gap-only policy, caps, all plan modes, 240 overflow/reserve, read/confirm
+fixed-target-only policy, caps, all plan modes, target-priority projection at the cap, reserve, read/confirm
 failures, daily ledger fail-closed rules, OCR parsing from observed token
 shapes, redacted reports, reconciliation and runner/Trainer integration.
 """
@@ -144,13 +144,21 @@ def test_pure_policy(tmp):
     p2 = _plan(_e(cost=60, runs=2))
     assert sr.recovery_units_for_progress(p2, 0, 1) == {"units": 0, "reason": "budget_insufficient"}
     assert sr.recovery_units_for_progress(p2, 0, 2) == {"units": 2, "reason": ""}
-    # 240 overflow is refused rather than wasting a partial refill
-    assert sr.recovery_units_for_progress(_plan(_e(cost=60, runs=4)), 181, 3)["reason"] == "overflow_risk"
-    assert sr.recovery_units_for_progress(_plan(_e(cost=60, runs=4)), 180, 3) == {"units": 1, "reason": ""}
-    assert sr.recovery_units_for_progress(_plan(_e(cost=60, runs=4)), 200, 1)["reason"] == "overflow_risk"
-    # reserve is protected
+    # 目标优先（2027-01-01 未发布修复）：最后一枚把名义 +60 投影到封顶后的有效值；
+    # 181/182/239 都能用 1 枚补齐固定 4×60，不再有 overflow_risk 保守拒绝。
+    p4 = _plan(_e(cost=60, runs=4))
+    assert sr.recovery_units_for_progress(p4, 181, 3) == {"units": 1, "reason": ""}
+    assert sr.recovery_units_for_progress(p4, 180, 1) == {"units": 1, "reason": ""}
+    assert sr.recovery_units_for_progress(p4, 182, 1) == {"units": 1, "reason": ""}
+    assert sr.recovery_units_for_progress(p4, 239, 1) == {"units": 1, "reason": ""}
+    assert sr.recovery_units_for_progress(p4, 200, 1) == {"units": 1, "reason": ""}
+    assert sr.recovery_units_for_progress(p4, 2, 4) == {"units": 4, "reason": ""}
+    assert sr.recovery_units_for_progress(p4, 2, 3) == {"units": 0, "reason": "budget_insufficient"}
+    assert sr.recovery_units_for_progress(p4, 240, 1) == {"units": 0, "reason": "no_gap"}
+    assert sr.recovery_units_for_progress(p4, 242, 1) == {"units": 0, "reason": "no_gap"}
+    # reserve is protected; impossible even at the effective capacity is a distinct reason
     pres = _plan(_e(cost=60, runs=1), reserve=200)
-    assert sr.recovery_units_for_progress(pres, 19, 4)["reason"] == "budget_insufficient"
+    assert sr.recovery_units_for_progress(pres, 19, 4) == {"units": 0, "reason": "capacity_insufficient"}
     assert sr.recovery_units_for_progress(_plan(_e(cost=60), reserve=100), 150, 1)["units"] == 1
     # mixed: recovery unlocks fixed target but never inflates auto/auto60 plans
     for mode in ("auto", "auto60"):
@@ -166,7 +174,7 @@ def test_pure_policy(tmp):
     d = FakeDriver(stamina=30)
     alloc, rep = _ctl(tmp, _cfg(max_per_task=2, max_per_day=2), d).apply(mixed, 30)
     assert rep["status"] == "no_gap" and not d.calls["read"] and alloc["planned_runs"] == 1
-    print("PASS gap-only pure policy / overflow / reserve / auto+auto60 frozen")
+    print("PASS target-priority projection / budget-vs-capacity reasons / reserve / auto+auto60 frozen")
 
 
 def test_single_use_and_accounting(tmp):
@@ -655,7 +663,12 @@ def test_native_gui_controls(tmp):
         app.processEvents()
         saved = scconfig.load()["daily"]["stamina_recovery"]
         assert saved == {"enabled": True, "max_per_task": 2, "max_per_day": 3}, saved
-        assert "恢复道具开启" in w.tr_plan_summary.text()
+        summary = w.tr_plan_summary.text()
+        assert "恢复道具开启" in summary and "目标优先" in summary, summary
+        assert "溢出风险" not in summary and "容量不足" in summary, summary
+        tip = w.ck_stamina_recovery.toolTip()
+        assert "目标优先" in tip and "封顶只记实际增量" in tip and "有效入账" in tip, tip
+        assert "溢出风险" not in tip, tip
         w.close()
         w2 = MainWindow()
         for name in ("t_status", "t_preview", "t_sched", "t_logs"):

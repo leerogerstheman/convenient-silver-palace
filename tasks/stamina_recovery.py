@@ -1,13 +1,18 @@
-"""稳定剂恢复精力：默认关闭、按固定目标缺口取用、可限额、可核对。
+"""稳定剂恢复精力：默认关闭、显式固定目标优先取用、可限额、可核对。
 
 本模块把三件事分开：
   * 纯策略（normalize_config / recovery_units_for_progress / merge_fixed_allocation）
     不读写文件、不输入；固定次数条目才是用户明确目标，auto / auto60 永远不会因为
-    恢复道具而多出轮次。
+    恢复道具而多出轮次。目标优先：每枚名义 +60 先投影到封顶后的有效精力
+    min(240, raw + k*60)，允许最后一枚即使名义越过 240、实际只补 1..59 点也用于补齐
+    显式固定目标；预算判断不再用 floor((240-raw)/60) 把最后一枚挡掉。
   * 实机驱动 MapStaminaRecoveryUI：只读背包核对库存；真正使用只走 M 地图右上角
     精力栏目的「+」→「精力补充 / 消耗1稳定剂补充60精力」→「确认」。背包只读不点使用。
   * 控制器 StaminaRecoveryController：确认前把尝试写入每日账本（失败/未证实也不退还额度），
-    确认只用一次点击；库存恰好 -1 且精力实际增加 60（允许同时自然恢复 1 点）才算确认。
+    确认只用一次点击；库存恰好 -1 且到账可被证明才确认：未封顶/溢出观测增益 60（或同时
+    自然 +1 的 61）记道具有效信用 60；封顶到 240 且 before<240 时只记实际 gap
+    （如 182→240 实增 58、信用 58），不把自然恢复或封顶差额虚记为 +60。到账不足/读不到/
+    库存不符一律不确认、信用 0、单次后停止且不重试。
 """
 from __future__ import annotations
 
@@ -47,6 +52,11 @@ def _clamp(value, default, lo, hi):
     return max(lo, min(hi, n))
 
 
+def _is_plain_int(value) -> bool:
+    """True only for real ints: bool / str / float / None never count as readings."""
+    return isinstance(value, int) and not isinstance(value, bool)
+
+
 def normalize_config(raw) -> dict:
     """只接受显式结构；缺省 / 旧配置 / 非法值一律安全回落为关闭。"""
     raw = raw if isinstance(raw, dict) else {}
@@ -63,7 +73,8 @@ def config_summary(cfg) -> str:
     if not c["enabled"]:
         return "恢复道具默认关闭（不会自动使用）"
     return ("恢复道具已开启：仅补固定次数目标的缺口，" + lmt
-            + "；按精力自动/自动最高不会因道具加轮次，读不到/不足/溢出风险时不使用")
+            + "；按精力自动/自动最高不会因道具加轮次；目标优先，最后一枚可补齐显式固定目标"
+              "（按封顶后的有效值规划，实际有效入账以确认到账为准）；读不到、库存不足或确认异常时停止")
 
 
 # ------------------------------------------------------------------ pure policy
@@ -77,12 +88,31 @@ def _fixed_complete(p, raw) -> bool:
     return bool(rows) and all(r["planned"] >= r["runs"] for r in rows)
 
 
+def _fixed_progressed(p, base_alloc, candidate_alloc) -> bool:
+    """True when some enabled fixed row plans more than in the baseline allocation."""
+    base_fixed = {r["index"]: r["planned"] for r in base_alloc["entries"] if r["mode"] == "fixed"}
+    for r in candidate_alloc["entries"]:
+        if r["mode"] == "fixed" and r["enabled"] and r["planned"] > base_fixed.get(r["index"], 0):
+            return True
+    return False
+
+
 def recovery_units_for_progress(plan, raw_stamina, max_units: int) -> dict:
-    """至少还要确认几个道具，才新增完成一个固定次数条目（不超过 max_units）。
+    """至少还要确认几个道具，才新增/完成一个启用的固定次数条目（不超过 max_units）。
 
     返回 ``{"units": k, "reason": ""|"stamina_unknown"|"no_fixed_target"|
-    "no_gap"|"overflow_risk"|"budget_insufficient"}``。只把能达到下一个明确固定
-    目标的整数个道具算进来；auto / auto60 不构成使用理由。
+    "no_gap"|"budget_insufficient"|"capacity_insufficient"}``。
+
+    目标优先：每枚的名义 +60 先投影到封顶后的有效精力
+    ``min(STAMINA_CAP, raw + k*60)``，再用该有效值调用 ``allocate`` 比较固定行。
+    因此最后一枚即使名义越过 240、游戏里实际只增加 1..59 点，只要能让显式固定目标
+    的 planned 相比 base 增加/完成，也计入所需枚数；auto / auto60 永远不构成理由，
+    也不会因此增加轮次；reserve 仍由 ``allocate`` 保护。
+
+    原因区分：
+      * ``budget_insufficient``：剩余使用额度内还凑不出任何固定目标的进展（或缺额度）；
+      * ``capacity_insufficient``：即使把有效值补到容量上限 240（含扣除 reserve 后），
+        仍无法解锁/完成任何启用的固定目标；已在上限但目标仍不可达也归此类。
     """
     p = sp.normalize_plan(plan)
     if raw_stamina is None or isinstance(raw_stamina, bool):
@@ -95,7 +125,6 @@ def recovery_units_for_progress(plan, raw_stamina, max_units: int) -> dict:
     if not enabled_fixed:
         return {"units": 0, "reason": "no_fixed_target"}
     base = sp.allocate(p, raw)
-    base_fixed = {r["index"]: r["planned"] for r in base["entries"] if r["mode"] == "fixed"}
     if _fixed_complete(p, raw):
         return {"units": 0, "reason": "no_gap"}
     try:
@@ -104,16 +133,15 @@ def recovery_units_for_progress(plan, raw_stamina, max_units: int) -> dict:
         mx = 0
     if mx <= 0:
         return {"units": 0, "reason": "budget_insufficient"}
-    fits = max(0, (STAMINA_CAP - raw) // RESTORE_PER_USE) if raw < STAMINA_CAP else 0
-    for k in range(1, min(mx, fits) + 1):
-        boosted = sp.allocate(p, raw + k * RESTORE_PER_USE)
-        for r in boosted["entries"]:
-            if r["mode"] == "fixed" and r["enabled"] and r["planned"] > base_fixed.get(r["index"], 0):
-                return {"units": k, "reason": ""}
-    if fits <= 0:
-        return {"units": 0, "reason": "overflow_risk"}
-    # 即使把额度全用在能完整入账的补充上，仍不足以完成下一个固定条目
-    # （包括保留精力过高、缺口超过本次额度）。不用半途无效的道具。
+    # 投影到容量上限仍不能带来任何启用固定行的进展：再多的道具也无法补齐
+    # （目标总成本超过可用容量、reserve 把有效值压低、或读数已在上限但目标仍不可达）。
+    if not _fixed_progressed(p, base, sp.allocate(p, STAMINA_CAP)):
+        return {"units": 0, "reason": "capacity_insufficient"}
+    for k in range(1, mx + 1):
+        projected = min(STAMINA_CAP, raw + k * RESTORE_PER_USE)
+        if _fixed_progressed(p, base, sp.allocate(p, projected)):
+            return {"units": k, "reason": ""}
+    # 补到容量上限可以进展，但所需枚数超过剩余额度；不用半途无效的道具。
     return {"units": 0, "reason": "budget_insufficient"}
 
 
@@ -235,32 +263,98 @@ def _refresh_report(report, controller=None, ledger_info=None):
     return report
 
 
-def verified_recovery_credit(report) -> dict:
-    """从 Trainer 报告独立复核可计入扣费口径的恢复额度；任何形状不对都不计入。"""
-    out = {"credit": 0, "uses": 0, "observed_gain": 0, "events": []}
-    if not isinstance(report, dict) or not isinstance(report.get("events"), list):
+def _recovery_credit_from_raw(before_stamina, after_stamina) -> dict:
+    """从原始 before/after 精力重算一枚稳定剂可证明的有效入账；不信任已存 restored。
+
+    调用方必须先核对 dispatched=True 且库存恰好 -1。接受的观测：
+      * 未封顶 / 溢出 A：观测增益 60（名义全额），或 61（同时自然恢复 +1，只记道具 60）。
+        after 可 >240；after<240 的普通未封顶同样适用。自然的 +1 永不入道具信用。
+      * 封顶 B：after 恰为 240 且 before<240，实增 1..59；信用=实增 gap=240-before
+        （例 182→240 信用 58、239→240 信用 1）。before=180 的 60 已属全额；
+        before=179→240 是实增 61，属上一条，只能按 +60 道具 +1 自然信用。
+      * 其余（0/负增益、未封顶 1..59 或 62+、after=240 但 gap>60、读不到/非 int）不确认。
+    """
+    out = {"accepted": False, "credit": 0, "observed_gain": None,
+           "nominal": RESTORE_PER_USE, "cap_loss": None, "natural_gain": None,
+           "reason": ""}
+    if not _is_plain_int(before_stamina) or not _is_plain_int(after_stamina):
+        out["reason"] = "stamina_unreadable"
         return out
+    before, after = int(before_stamina), int(after_stamina)
+    if before < 0 or after < 0:
+        out["reason"] = "stamina_out_of_range"
+        return out
+    gain = after - before
+    out["observed_gain"] = gain
+    natural = 0
+    if gain == RESTORE_PER_USE:
+        credit = RESTORE_PER_USE
+    elif gain == RESTORE_PER_USE + MAX_NATURAL_TICK_DURING_CONFIRM:
+        credit = RESTORE_PER_USE
+        natural = gain - RESTORE_PER_USE
+    elif after == STAMINA_CAP and before < STAMINA_CAP and 1 <= gain <= RESTORE_PER_USE:
+        credit = gain
+    else:
+        out["reason"] = f"stamina_gain_{gain:+d}_not_verified"
+        return out
+    out.update(accepted=True, credit=credit, cap_loss=RESTORE_PER_USE - credit,
+               natural_gain=natural, reason="")
+    return out
+
+
+def _event_proven_credit(ev):
+    """Recompute one event's effective credit from raw evidence only (None if unproven)."""
+    if not isinstance(ev, dict) or ev.get("confirmed") is not True or ev.get("dispatched") is not True:
+        return None
+    bs, as_ = ev.get("before_stock"), ev.get("after_stock")
+    bst, ast = ev.get("before_stamina"), ev.get("after_stamina")
+    if not all(_is_plain_int(v) for v in (bs, as_, bst, ast)):
+        return None
+    if bs < 0 or as_ < 0 or bs - as_ != 1:
+        return None
+    rec = _recovery_credit_from_raw(bst, ast)
+    return rec if rec["accepted"] else None
+
+
+def verified_recovery_credit(report) -> dict:
+    """从 Trainer 报告独立复核可计入扣费口径的有效恢复额度；任何形状不对都不计入。
+
+    逐事件仅信原始 before/after_stock 与 before/after_stamina：要求 confirmed is True、
+    dispatched is True、库存恰好 -1、原始观测按上面规则可证明；并校验事件 restored
+    （以及存在的 nominal/observed_gain/cap_loss/natural_gain 加性字段）与重算值完全一致。
+    汇总必须满足 credit==restored_total、uses==confirmed_uses。restored 不再固定为 60：
+    封顶 B 事件按其实际有效信用（如 58/1）入账；伪造/自相矛盾/未证实的报告整体信用 0。
+    """
+    zero = {"credit": 0, "uses": 0, "observed_gain": 0, "events": []}
+    if not isinstance(report, dict) or not isinstance(report.get("events"), list):
+        return zero
+    out = {"credit": 0, "uses": 0, "observed_gain": 0, "events": []}
     for ev in report["events"]:
-        if not isinstance(ev, dict) or ev.get("confirmed") is not True:
+        if not isinstance(ev, dict):
+            return zero
+        if ev.get("confirmed") is not True:
+            claimed = ev.get("restored", 0)
+            if not _is_plain_int(claimed) or claimed != 0:
+                return zero
             continue
-        try:
-            bs, as_ = int(ev["before_stock"]), int(ev["after_stock"])
-            bst, ast = int(ev["before_stamina"]), int(ev["after_stamina"])
-        except (KeyError, TypeError, ValueError):
-            continue
-        if isinstance(ev.get("before_stock"), bool) or isinstance(ev.get("after_stock"), bool):
-            continue
-        gain = ast - bst
-        if (bs - as_) != 1 or ev.get("restored") != RESTORE_PER_USE:
-            continue
-        if not (RESTORE_PER_USE <= gain <= RESTORE_PER_USE + MAX_NATURAL_TICK_DURING_CONFIRM):
-            continue
-        out["credit"] += RESTORE_PER_USE
+        rec = _event_proven_credit(ev)
+        if rec is None:
+            return zero
+        claimed = ev.get("restored")
+        if not _is_plain_int(claimed) or claimed != rec["credit"]:
+            return zero
+        for key in ("nominal", "observed_gain", "cap_loss", "natural_gain"):
+            if key in ev and (not _is_plain_int(ev[key]) or ev[key] != rec[key]):
+                return zero
+        out["credit"] += rec["credit"]
         out["uses"] += 1
-        out["observed_gain"] += gain
+        out["observed_gain"] += rec["observed_gain"]
         out["events"].append(dict(ev))
-    if out["uses"] != report.get("confirmed_uses") or out["credit"] != report.get("restored_total"):
-        return {"credit": 0, "uses": 0, "observed_gain": 0, "events": []}
+    uses_claim, credit_claim = report.get("confirmed_uses"), report.get("restored_total")
+    if not _is_plain_int(uses_claim) or not _is_plain_int(credit_claim):
+        return zero
+    if out["uses"] != uses_claim or out["credit"] != credit_claim:
+        return zero
     return out
 
 
@@ -271,35 +365,82 @@ _STATUS_TEXT = {
     "stamina_unknown": "未使用（读不到精力）",
     "limit_reached": "未继续使用（已达次数上限）",
     "stock_insufficient": "未使用（稳定剂库存不足）",
-    "overflow_risk": "未使用（再补60会超过240上限，避免溢出浪费）",
-    "budget_insufficient": "未使用（本次额度不足以补到下一个固定目标，未浪费道具）",
+    "budget_insufficient": "未使用（剩余使用额度不足以补齐下一个固定目标；未消耗道具）",
+    "capacity_insufficient": "未使用（即使补到精力容量上限仍不足以完成启用的固定目标；未消耗道具）",
     "used": "已使用并确认",
-    "partial": "已按上限使用，但仍有固定目标缺口",
+    "partial": "已使用并确认，但仍有固定目标缺口",
     "failed": "未使用（操作/读取失败，已保守停止）",
-    "unverified": "已发确认但未证实，停止且不再重试",
+    "unverified": "已发确认但未获有效到账证据，停止且不再重试",
 }
 
 
 def report_text(report) -> str:
-    """面向任务报告的短说明：只含物品/计数/前后值，不含任何账号标识。"""
+    """面向任务报告的短说明：只含物品/计数/前后值，不含任何账号标识。
+
+    已确认事件的新口径文字同时展示：库存前后、地图精力前后、实增 observed_gain、
+    名义每枚 +60、有效入账（=restored/信用）、封顶少入账（60-信用），自然 +1 单独说明
+    且不计道具信用。未确认事件只展示实际观测到的变化并明确“未计入信用”，不再硬编码
+    恢复+60。显示前会从原始字段重算；与 stored restored 不一致的确认记录按未证实显示。
+    """
     if not isinstance(report, dict) or not report:
         return ""
     status = str(report.get("status") or "")
     text = _STATUS_TEXT.get(status, status or "未执行")
     evs = report.get("events") or []
-    if evs:
+    if isinstance(evs, list) and evs:
         bits = []
+        proven_n = 0
+        nominal_total = 0
+        credited_total = 0
+        loss_total = 0
         for e in evs:
-            if e.get("confirmed"):
-                gain = e.get("after_stamina", 0) - e.get("before_stamina", 0)
+            if not isinstance(e, dict):
+                bits.append("事件形状异常，未计入信用")
+                continue
+            rec = _event_proven_credit(e)
+            claimed = e.get("restored")
+            if rec is not None and _is_plain_int(claimed) and claimed == rec["credit"]:
+                proven_n += 1
+                nominal_total += rec["nominal"]
+                credited_total += rec["credit"]
+                loss_total += rec["cap_loss"]
+                nat_txt = (f"（其中自然恢复 +{rec['natural_gain']} 不计道具信用）"
+                           if rec["natural_gain"] else "")
                 bits.append(f"稳定剂 {e.get('before_stock')}→{e.get('after_stock')}（库存-1），"
-                            f"精力 {e.get('before_stamina')}→{e.get('after_stamina')}（+{gain}），"
-                            f"确认恢复 +{e.get('restored')}")
+                            f"确认成功：精力 {e.get('before_stamina')}→{e.get('after_stamina')}，"
+                            f"实增 {rec['observed_gain']:+d}{nat_txt}；名义每枚 +{rec['nominal']}，"
+                            f"有效入账 +{rec['credit']}，封顶少入账 {rec['cap_loss']}")
+                continue
+            if e.get("confirmed") is True:
+                bits.append("确认记录未通过原始库存/精力与入账重算，未计入信用，不盲目重试")
+                continue
+            obs = e.get("observed_gain")
+            bst, ast = e.get("before_stamina"), e.get("after_stamina")
+            if not _is_plain_int(obs) and _is_plain_int(bst) and _is_plain_int(ast):
+                obs = ast - bst
+            if _is_plain_int(obs):
+                bits.append(f"未证实：稳定剂 {e.get('before_stock')}→{e.get('after_stock')}，"
+                            f"精力 {bst}→{ast}（实测变化 {obs:+d}），未计入信用，不盲目重试")
             else:
-                bits.append("确认后未同时证实库存-1与恢复+60（不盲目重试）")
+                bits.append(f"未证实：稳定剂 {e.get('before_stock')}→{e.get('after_stock')}，"
+                            f"精力后测读不到（实测变化未知），未计入信用，不盲目重试")
         text += "；".join(bits)
+        claims_ok = (_is_plain_int(report.get("confirmed_uses"))
+                     and _is_plain_int(report.get("restored_total"))
+                     and proven_n == report.get("confirmed_uses")
+                     and credited_total == report.get("restored_total"))
+        if not claims_ok:
+            # Never headline a tampered summary as confirmed/used when the raw
+            # events do not add up to its own claims.
+            text = "报告状态与原始事件证据不一致，未计入信用；" + "；".join(bits)
+        if proven_n:
+            text += (f"；合计确认 {proven_n} 枚：名义共 +{nominal_total}，"
+                     f"有效入账共 +{credited_total}，封顶少入账共 {loss_total}")
     elif report.get("confirmed_uses"):
-        text += f"；确认 {report.get('confirmed_uses')} 个，共恢复 +{report.get('restored_total')}"
+        # A legitimate controller report always carries the raw per-event list.
+        # A headline claiming confirmed uses without any recomputable event is
+        # never presented as verified success.
+        text = "报告声称有已确认恢复，但缺少可逐笔重算的原始事件，未计入信用"
     if report.get("reason") and status not in ("used", "no_gap", "disabled"):
         text += f"（{report.get('reason')}）"
     return text
@@ -819,7 +960,7 @@ class StaminaRecoveryController:
                 break
             self.attempted += 1
             self._log(f"[恢复道具] 预留第 {self.attempted} 次确认：当前精力 {fresh}，库存 {stock_cache}，"
-                      f"需补至下一固定目标；将只点击一次确认")
+                      f"从当前还需 {decision['units']} 枚补齐固定目标；将只点击一次确认")
             try:
                 outcome = self.driver.confirm_use(before_stock=stock_cache, before_stamina=fresh)
             except Exception as exc:  # noqa: BLE001
@@ -836,7 +977,8 @@ class StaminaRecoveryController:
                 reason = ev.get("reason") or "unverified"
                 break
             self._log(f"[恢复道具] 已确认：库存 {ev['before_stock']}→{ev['after_stock']}，"
-                      f"精力 {ev['before_stamina']}→{ev['after_stamina']}，计入恢复 +{ev['restored']}")
+                      f"精力 {ev['before_stamina']}→{ev['after_stamina']}，实增 {ev['observed_gain']:+d}，"
+                      f"名义 +{ev['nominal']}，有效入账 +{ev['restored']}，封顶少入账 {ev['cap_loss']}")
             raw = int(ev["after_stamina"])
             stock_cache = int(ev["after_stock"]) if ev.get("after_stock") is not None else None
             if stock_cache is None:
@@ -861,8 +1003,8 @@ class StaminaRecoveryController:
                 report["status"] = "no_gap"
             elif reason in ("budget_insufficient", "daily_limit", "task_limit"):
                 report["status"] = "limit_reached" if reason in ("daily_limit", "task_limit") else "budget_insufficient"
-            elif reason == "overflow_risk":
-                report["status"] = "overflow_risk"
+            elif reason == "capacity_insufficient":
+                report["status"] = "capacity_insufficient"
             elif reason == "stock_insufficient":
                 report["status"] = "stock_insufficient"
             else:
@@ -874,6 +1016,12 @@ class StaminaRecoveryController:
 
     @staticmethod
     def _make_event(outcome, index, before_stock, before_stamina) -> dict:
+        """把一次确认结果变成可审计事件；仅原始 before/after 可证明时才 confirmed。
+
+        restored=有效信用（可计入账务的实际贡献，不是固定名义 60）；nominal 恒为每枚
+        名义 60；cap_loss=名义-有效信用（封顶少入账）；natural_gain=观测到的同时自然恢复
+        （gain61 时的 +1，仅说明，不入道具信用）。未确认事件 restored=0、信用 0。
+        """
         outcome = outcome if isinstance(outcome, dict) else {}
         dispatched = outcome.get("dispatched") is True
         bs = outcome.get("before_stock", before_stock)
@@ -882,7 +1030,9 @@ class StaminaRecoveryController:
         as_ = outcome.get("after_stock")
         ev = {"index": index, "dispatched": dispatched, "confirmed": False,
               "before_stock": bs, "before_stamina": bst, "after_stamina": ast, "after_stock": as_,
-              "observed_gain": None, "restored": 0, "reason": str(outcome.get("reason") or ""),
+              "observed_gain": None, "nominal": RESTORE_PER_USE, "restored": 0,
+              "cap_loss": None, "natural_gain": None,
+              "reason": str(outcome.get("reason") or ""),
               "dialog_gone_observed": outcome.get("dialog_gone_observed"),
               "confirm_clicks": outcome.get("confirm_clicks"),
               "secondary_confirmation_seen": outcome.get("secondary_confirmation_seen"),
@@ -895,22 +1045,23 @@ class StaminaRecoveryController:
         if not dispatched:
             ev["reason"] = ev["reason"] or "not_dispatched"
             return ev
-        try:
-            bs_i, as_i = int(bs), int(as_)
-            bst_i, ast_i = int(bst), int(ast)
-            if isinstance(bs, bool) or isinstance(as_, bool):
-                raise TypeError("bool")
-        except (TypeError, ValueError):
+        if not all(_is_plain_int(v) for v in (bs, as_, bst, ast)):
             ev["reason"] = ev["reason"] or "stock_or_stamina_after_unreadable"
             return ev
+        bs_i, as_i, bst_i, ast_i = int(bs), int(as_), int(bst), int(ast)
         drop = bs_i - as_i
-        gain = ast_i - bst_i
-        ev["observed_gain"] = gain
+        credit_info = _recovery_credit_from_raw(bst_i, ast_i)
+        ev["observed_gain"] = credit_info["observed_gain"]
+        if bs_i < 0 or as_i < 0:
+            ev["reason"] = ev["reason"] or "stock_out_of_range"
+            return ev
         if drop != 1:
             ev["reason"] = ev["reason"] or (f"stock_delta_{drop:+d}_not_-1")
             return ev
-        if not (RESTORE_PER_USE <= gain <= RESTORE_PER_USE + MAX_NATURAL_TICK_DURING_CONFIRM):
-            ev["reason"] = ev["reason"] or f"stamina_gain_{gain:+d}_not_60"
+        if not credit_info["accepted"]:
+            ev["reason"] = ev["reason"] or credit_info["reason"] or "stamina_gain_not_verified"
             return ev
-        ev.update(confirmed=True, restored=RESTORE_PER_USE)
+        ev.update(confirmed=True, restored=credit_info["credit"],
+                  nominal=credit_info["nominal"], cap_loss=credit_info["cap_loss"],
+                  natural_gain=credit_info["natural_gain"], reason=ev["reason"])
         return ev

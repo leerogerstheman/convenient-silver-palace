@@ -712,7 +712,8 @@ class DailyRunner:
         if recovery is not None:
             recovery_note = "恢复道具：" + srec.report_text(recovery)
             if recovery_credit:
-                # 只有库存恰好 -1 且实测 +60（或同时自然恢复 +1）的已确认事件才加入。
+                # 只有库存恰好 -1 且原始到账可证明的确认事件才加入；加的是有效信用
+                # （普通/溢出实增60、封顶实增1..59，如182→240记58；自然+1不入道具信用）。
                 delta = observed_delta + recovery_credit
                 recovery_note += (f"；扣费口径：观测净变化 {observed_delta:+d}（期初 {before}、期末 {after}）"
                                   f" + 道具确认补充 {recovery_credit} = 可核对净减少 {delta}")

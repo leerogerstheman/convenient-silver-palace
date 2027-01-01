@@ -1857,7 +1857,7 @@ class MainWindow(QMainWindow):
         # 恢复体力道具：默认关闭；开启才在固定次数目标缺精力时经地图确认使用稳定剂。
         rrow = FlowLayout(hspacing=6, vspacing=6)
         self.ck_stamina_recovery = QCheckBox(T("精力不足时自动使用稳定剂"))
-        self.ck_stamina_recovery.setToolTip(T("默认关闭。开启后仅在固定次数目标缺精力时，经 M 地图补充弹窗确认消耗 1 个稳定剂（+60 精力，上限 240）；按精力自动/自动最高不会因道具增加轮次。库存/读数/确认异常立即停止；背包只用于只读核对库存。"))
+        self.ck_stamina_recovery.setToolTip(T("默认关闭。开启后仅在固定次数目标缺精力时，经 M 地图补充弹窗确认消耗 1 个稳定剂（名义 +60 精力，上限 240）；目标优先：最后一枚可补齐显式固定目标，规划按封顶后的有效值 min(240, 当前精力+60×枚数) 估算，实际以确认到账为准。按精力自动/自动最高不会因道具增加轮次。有效入账按库存恰好-1与实测到账计算：普通/溢出实增60记60、封顶只记实际增量（如182→240记58），自然恢复不计道具信用。库存/读数/确认异常立即停止；背包只用于只读核对库存。"))
         rrow.addWidget(self.ck_stamina_recovery)
         rrow.addWidget(QLabel(T("每次任务最多使用")))
         self.sr_max_task = NumericDropdown(0, 10, 1)
@@ -2263,7 +2263,7 @@ class MainWindow(QMainWindow):
         if st["reserve"]:
             txt += T(" 保留 {r} 精力。", r=st["reserve"])
         if hasattr(self, "ck_stamina_recovery") and self.ck_stamina_recovery.isChecked():
-            txt += " " + T("恢复道具开启：仅固定目标有缺口时自动使用稳定剂（每次任务≤{a}、每日≤{b}；读不到/库存不足/溢出风险/确认异常即停）。",
+            txt += " " + T("恢复道具开启：仅固定目标有缺口时自动使用稳定剂（每次任务≤{a}、每日≤{b}；目标优先，最后一枚可补齐显式固定目标，按封顶后的有效值规划，有效入账以实测到账为准；额度或容量不足/库存不足/读不到/确认异常即停）。",
                            a=int(self.sr_max_task.value()), b=int(self.sr_max_day.value()))
         self.tr_plan_summary.setText(txt)
 
