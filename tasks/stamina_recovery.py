@@ -36,7 +36,24 @@ TARGET_CATEGORY = "贵重物"
 INVENTORY_CATEGORIES = ("动机", "养成材料", "消耗品", "其他材料", "委托", "贵重物")
 # 1538x870 基准帧实测：E 从默认「动机」循环到「贵重物」共 5 次；保留一轮余量。
 INVENTORY_MAX_NEXT = 10
-STOCK_CELL_XY = (668, 421)
+# 2027-01-01 18:50–18:53 只读逐格核实：贵重物第三行图标整体右移一列（步距约115px），
+# 稳定剂从 2026-12-31 的 (668,421) 移到 (783,421)；现在 (668,421) 是「历练的秘藏箱」
+# （礼包 x8，带“使用”按钮）。点击只做选中，绝不点使用/确认；每格都必须重新通过
+# 稳定剂标题+“使用后可恢复60点精力”描述核对。候选按当前已核实位置→旧实测位置→
+# 同行相邻格顺序尝试；全部不符则保守返回 item_identity_unverified，绝不放宽为错物品。
+STOCK_CELL_XY = (783, 421)          # 当前已核实：稳定剂（标题/描述/库存 x19）
+LEGACY_STOCK_CELL_XY = (668, 421)   # 2026-12-31 已核实：当时是稳定剂；2027-01-01 为礼包
+STOCK_CELL_CANDIDATES = (
+    STOCK_CELL_XY,
+    LEGACY_STOCK_CELL_XY,
+    (898, 421),
+    (1013, 421),
+    (553, 421),
+    (438, 421),
+    (323, 421),
+    (208, 421),
+    (93, 421),
+)
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 LEDGER_PATH = os.path.join(ROOT, "logs", "stamina_recovery_ledger.json")
@@ -451,6 +468,17 @@ def _norm(s) -> str:
     return re.sub(r"\s+", "", unicodedata.normalize("NFKC", str(s or "")))
 
 
+# OCR can misread the bottom-left account label as UID/JID or digits; the PNG is
+# already masked by mask_uid(), and the companion JSON must never grow a raw
+# account identifier either. Six-digit runs never occur in the HUD tokens this
+# module needs (item count, x19, 240, percentages, ms), so dropping them is safe.
+_SENSITIVE_EVIDENCE_TEXT_RE = re.compile(r"(?:UID|JID|U[I1L]D|J[I1]D|\d{6,})", re.IGNORECASE)
+
+
+def _sensitive_evidence_text(text) -> bool:
+    return bool(_SENSITIVE_EVIDENCE_TEXT_RE.search(str(text or "")))
+
+
 def _tok_dicts(items):
     out = []
     for it in items or []:
@@ -551,7 +579,7 @@ class MapStaminaRecoveryUI:
             for it in (self._last_items if items is None else items):
                 try:
                     t, s, b = it[0], it[1], it[2]
-                    if "UID" in str(t).upper():
+                    if _sensitive_evidence_text(t):
                         continue
                     safe.append({"text": str(t), "score": float(s), "box": [float(x) for x in b]})
                 except Exception:  # noqa: BLE001
@@ -584,8 +612,13 @@ class MapStaminaRecoveryUI:
         return last, self._last_items
 
     def read_inventory(self, verify_item=True):
-        """打开 B 背包 → E 切到贵重物 → 点选稳定剂只读核对。结束时 B 关闭回世界。"""
-        out = {"ok": False, "stock": None, "reason": "", "evidence": ""}
+        """打开 B 背包 → E 切到贵重物 → 按候选格位只读选中并逐格核对稳定剂。
+
+        每个候选格位都必须重新通过精确标题/描述身份核对；一旦身份成立即停止换格，
+        库存读不到也不转点其他物品。结束时 B 关闭回世界。
+        """
+        out = {"ok": False, "stock": None, "reason": "", "evidence": "",
+               "matched_cell": None, "cell_attempts": []}
         try:
             its = self._observe()
             if not parse_inventory_state(its)["is_inventory"]:
@@ -608,16 +641,35 @@ class MapStaminaRecoveryUI:
             if state.get("category") != TARGET_CATEGORY:
                 out["reason"] = f"inventory_category_not_found:{state.get('category') or 'unknown'}"
                 return out
-            self.L.click(*STOCK_CELL_XY)
-            self.sleep(1.1)
+            # 2027-01-01 布局可能随新物品插入整体平移。候选格位只做“选中”，每次
+            # 都重新要求 parse_inventory_state 同时给出精确标题“稳定剂”和描述
+            # “使用后可恢复60点精力”；一旦身份成立就停在该格（库存没读成也不去
+            # 点别的物品），全部候选都不成立则 item_identity_unverified。
             st = {}
-            for _ in range(4):
-                its = self._observe()
-                st = parse_inventory_state(its)
-                if st.get("title_ok") and st.get("desc_ok") and st.get("stock") is not None:
+            its = self._last_items
+            matched_cell = None
+            attempts = []
+            for cell in STOCK_CELL_CANDIDATES:
+                self.L.click(*cell)
+                self.sleep(1.1)
+                identity_seen = False
+                for _ in range(4):
+                    its = self._observe()
+                    st = parse_inventory_state(its)
+                    if st.get("title_ok") and st.get("desc_ok"):
+                        identity_seen = True
+                        if st.get("stock") is not None:
+                            break
+                    self.sleep(0.35)
+                attempts.append({"cell": [int(cell[0]), int(cell[1])],
+                                 "identity_ok": bool(identity_seen),
+                                 "stock_known": st.get("stock") is not None})
+                if identity_seen:
+                    matched_cell = (int(cell[0]), int(cell[1]))
                     break
-                self.sleep(0.35)
-            if not (st.get("title_ok") and st.get("desc_ok")):
+            out["cell_attempts"] = attempts
+            out["matched_cell"] = list(matched_cell) if matched_cell is not None else None
+            if matched_cell is None:
                 out["reason"] = "item_identity_unverified"
                 return out
             if st.get("stock") is None:

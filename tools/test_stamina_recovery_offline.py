@@ -618,7 +618,10 @@ def test_two_stage_confirmation_driver(tmp):
     assert out["reward_obtained_seen"] is True
     assert clicks[:2] == [("click", 907.0, 615.0), ("click", 907.0, 579.0)], clicks
     assert clicks[2:3] == [("click", 300.0, 300.0)], clicks  # exactly one blank click dismisses the non-interactive reward card
-    assert clicks[3:] == [("click", 668.0, 421.0)], clicks  # stock cell is selected read-only; never the 使用 button
+    assert clicks[3:] == [("click", float(sr.STOCK_CELL_XY[0]), float(sr.STOCK_CELL_XY[1]))], clicks
+    # 2027-01-01: current verified stock cell is (783,421); legacy (668,421) is now a gift box.
+    assert sr.STOCK_CELL_XY == (783, 421) and clicks[3:] == [("click", 783.0, 421.0)], clicks
+    # stock cell is selected read-only; never the 使用 button
     # Ordering: first click, observation/fade, final click, observation, then map close and backpack read.
     i1 = fake.actions.index(clicks[0]); i2 = fake.actions.index(clicks[1]); im = fake.actions.index(("press", "m"))
     assert i1 < i2 < im and not any(a[0] == "press" and a[1] == "esc" for a in fake.actions)
