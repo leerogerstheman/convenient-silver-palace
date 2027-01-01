@@ -1,4 +1,4 @@
-"""Convenient Silver Palace (CSP) - CLI entry point (v1.5.0).
+"""Convenient Silver Palace (CSP) - CLI entry point (v1.5.1).
 
 Usage:
   python main.py selftest          # 环境自检（窗口/截图/OCR/管理员/输入）
@@ -93,7 +93,7 @@ def cmd_selftest(g: Game) -> None:
     from sc.actions import Actions
 
     print("=" * 60)
-    print("Convenient Silver Palace (CSP) 自检 · v1.5.0")
+    print("Convenient Silver Palace (CSP) 自检 · v1.5.1")
     print("=" * 60)
     print(f"管理员: {is_admin()}   (游戏是管理员进程，鼠标注入需要管理员)")
     x, y, w, h = g.client()

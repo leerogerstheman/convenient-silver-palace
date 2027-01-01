@@ -4,7 +4,7 @@
 
 # Convenient Silver Palace
 
-**《白银之城》PC 端每日任务与采集助手 · v1.5.0**
+**《白银之城》PC 端每日任务与采集助手 · v1.5.1**
 
 [![GitHub Release](https://img.shields.io/github/v/release/leerogerstheman/convenient-silver-palace?label=release&style=flat-square)](https://github.com/leerogerstheman/convenient-silver-palace/releases/latest)
 [![Downloads](https://img.shields.io/github/downloads/leerogerstheman/convenient-silver-palace/total?label=downloads&style=flat-square)](https://github.com/leerogerstheman/convenient-silver-palace/releases)
@@ -24,7 +24,9 @@
 > [!NOTE]
 > **v1.4.2 历史更新：** 日间/夜间主题切换不再重设整个应用的样式表，改为只刷新主窗口；同机隔离实测核心样式刷新从约 1.4–2.7 秒降到约 0.4 秒，整次切换约 0.6 秒。主题颜色、配置保存/失败回滚和全部任务功能不变；v1.4.1 的断线恢复、抽卡提前停止翻页与动机缩略图全部保留。
 
-> **v1.5.0 更新（2027-01-01）：** 默认原生 Qt 六页已支持本机图片背景（原生设置 →「界面外观」）；历练固定目标缺精力时可选自动使用稳定剂（默认关闭、可设每次/每日上限）；CSP 标题栏与底部状态栏拖向屏幕顶部可触发 Windows 原生 Snap 布局，自绘最大化按钮也支持悬停布局。版本号显示 **v1.5.0**。详见 `docs/CHANGELOG.md`、`docs/USER_GUIDE.md` 与 `docs/THEMES.md`。
+> **v1.5.1 更新（2027-01-01）：** 修复原生界面普通下拉框/外观滑块被鼠标滚轮误改的问题——现在滚轮只滚外层页面，点击、键盘和弹窗内浏览仍正常；稳定剂恢复改为“补齐显式固定目标优先”，固定 4 轮×60 精力、起始 2 精力且额度 4 时可正确算出并尝试补满 4 枚，不再被旧算术挡在第 3 枚；封顶到 240 时按实际有效到账入账（如末枚 182→240 记 +58），未证实仍不授信、不重试。日志与界面也分清阶位、次数模式与未解锁拦截。版本号显示 **v1.5.1**。
+>
+> **v1.5.0 历史更新（2027-01-01）：** 默认原生 Qt 六页已支持本机图片背景（原生设置 →「界面外观」）；历练固定目标缺精力时可选自动使用稳定剂（默认关闭、可设每次/每日上限）；CSP 标题栏与底部状态栏拖向屏幕顶部可触发 Windows 原生 Snap 布局，自绘最大化按钮也支持悬停布局。版本号显示 **v1.5.0**。详见 `docs/CHANGELOG.md`、`docs/USER_GUIDE.md` 与 `docs/THEMES.md`。
 
 > **此前源码进展（已包含在 2027-01-01 安装版）：** 每日任务加入可选「领取邮件」，不再安排签到/十四日；一轮真机验收发现并修复咖啡「跳过并退出」、红藤未领奖结算退出与诊断DPI问题。验收结果、未通过项及地图/采集研究见 [`docs/VALIDATION_20261231.md`](./docs/VALIDATION_20261231.md)、[`docs/RESEARCH_MAP_TELEPORT_GATHER.md`](./docs/RESEARCH_MAP_TELEPORT_GATHER.md)。
 
@@ -32,7 +34,7 @@
 
 ## 立即下载
 
-从 **[GitHub Releases](https://github.com/leerogerstheman/convenient-silver-palace/releases/latest)** 下载 **`CSP-v1.5.0-win64.zip`** 和同名 `.sha256`，核对后解压到不含中文的路径（例如 `D:\CSP`）。升级时请解压到新的空目录，再把旧运行目录的 `_internal\config.json` 与 `_internal\data\gacha_history.json` 手动备份过去。
+从 **[GitHub Releases](https://github.com/leerogerstheman/convenient-silver-palace/releases/latest)** 下载 **`CSP-v1.5.1-win64.zip`** 和同名 `.sha256`，核对后解压到不含中文的路径（例如 `D:\CSP`）。升级时请解压到新的空目录，再把旧运行目录的 `_internal\config.json` 与 `_internal\data\gacha_history.json` 手动备份过去。
 
 | 项目 | 说明 |
 |---|---|
@@ -54,10 +56,18 @@
 
 ---
 
-## v1.5.0 更新要点
+## v1.5.1 更新要点
+
+- **原生控件滚轮不再改值：** 默认纯 Qt 界面 31 个下拉框（含阶位、次数、领奖档、分类/副本、外观铺放/位置、数值档）和 3 个外观不透明度滑块全部改为滚轮安全类型。滚轮滑过或聚焦在控件上只滚动外层页面，不再改选项/数值/触发保存；点击、键盘、拖滑块与显式浏览下拉列表保持正常。可选 HTML 页未改，真实触控板连续像素滚动未硬测。
+- **稳定剂补齐目标优先：** 规划时先把每枚名义 +60 投影到封顶后的有效精力 `min(240, 当前 + 60×枚数)`，只为能完成显式固定次数目标而用，不再用“严格不超 240”把最后必需的一枚拒之门外。例如固定 4×60、起始 2、额度 4，旧版在第 3 枚后判定不足；v1.5.1 会算到第 4 枚并实际按单次确认尝试，目标完成后立即停。auto/auto60 不会因此增加轮次，保留精力仍受保护；额度不足与容量不足分开提示。
+- **按真实有效到账记账：** 每次仍须库存恰好 -1、单次确认且可透明核对。普通/溢出实增 60（或同时自然恢复 1 的 61）记道具信用 60；若游戏封顶到 240，则只记实际有效增量（182→240 记 58、239→240 记 1），报告同时显示观察增益、名义 60、有效入账与封顶少入账。拒绝、到账不足、库存不符或读不到一律未证实、信用 0、不重试、不继续领奖；账本已预留的尝试仍保留。高精力时游戏可能允许溢出、封顶到 240 或直接拒绝的哪一种尚未实机验证，代码离线兼容三者；本次只读实测为低精力 10/240，无法验证最后一枚。
+- **阶位/次数文案与提醒：** 界面明确区分「自动阶位（最高已解锁）」与「自动最高次数（60精力/轮，不改阶位）」；计划/日志分行显示。进入前发现所选阶位未解锁会直接说明请求档位、识别到的已解锁档、未开战/未领奖/未消耗，并提醒复核整条计划，而不是误报扣费差异。
+- **验证范围：** 离线回归覆盖新增滚轮集成、稳定剂补齐/封顶/账务、阶位上锁诊断及既有任务/GUI/主题相关回归；冻结安装版构建与真实运行验证见[开发与验证记录](docs/DEVELOPMENT.md)及 GitHub Release。高精力多枚稳定剂最终到账、可选 WebEngine 与真实触控板连续滚动不在本次已验证范围。
+
+## v1.5.0 历史更新要点
 
 - **原生自定义图片背景：** 默认纯 Qt Widgets 六页无需启用 HTML 前端即可选本机图片作背景。原生「设置 → 界面外观」支持本机 PNG/JPG/JPEG/WebP/BMP、草稿实时预览、保存、清除、还原、默认值，以及背景不透明度、面板/卡片不透明度、主题遮罩强度、cover/contain、五个锚点和日间/夜间遮罩；空路径保持原主题。不内置图片，不上传、不写图片路径日志，不引入新依赖。
-- **稳定剂恢复精力（默认关闭）：** 每日任务「刷取体力」可选开启「精力不足时自动使用稳定剂」，每次任务/每日各设 0–10 上限。只在固定次数目标的明确缺口时，经 M 地图右上角精力补充的两段确认使用，实测 1 个稳定剂 +60 精力；保留原有精力、240 上限及结算 OCR/少扣多扣守卫。auto/auto60 不因道具增加轮次；红藤、咖啡消耗的是空闲行程，不接入稳定剂。未发布修复（2027-01-01）把稳定剂改为“补齐显式固定目标优先”：最后一枚可按封顶后的有效值补齐（固定 4×60 从 2 起额度 4 可补满），普通/溢出实增 +60 记 60、封顶只记实际增量（如 182→240 记 58），未证实不授信；高精力时游戏采用溢出、封顶还是拒绝仍待实机验证。
+- **稳定剂恢复精力（默认关闭）：** 每日任务「刷取体力」可选开启「精力不足时自动使用稳定剂」，每次任务/每日各设 0–10 上限。只在固定次数目标的明确缺口时，经 M 地图右上角精力补充的两段确认使用，实测 1 个稳定剂 +60 精力；保留原有精力、240 上限及结算 OCR/少扣多扣守卫。auto/auto60 不因道具增加轮次；红藤、咖啡消耗的是空闲行程，不接入稳定剂。v1.5.1 的目标优先规则与实际到账口径见上方更新说明。
 - **CSP 接入 Windows 原生 Snap：** 窗口保持自绘无边框外观，但标题栏空白/装饰区和底部状态栏由 Windows 原生 caption 拖动处理；拖向屏幕顶部时出现 Windows 11 Snap 布局栏，可吸附半屏；悬停自绘最大化按钮也出现贴靠布局。最小化、还原、四边/角缩放、主题与自动最小化保持可用。
 - **验证范围：** 新增/回归测试覆盖背景安全解码与状态、真实 MainWindow/HiDPI、稳定剂策略/账本/弹窗回放/原生控件、原生 Snap 命中测试/GUI 布局；在隔离窗口实测了真实鼠标拖顶、Snap 栏、半屏吸附、最小/最大化、缩放与背景激活态。稳定剂真实使用一次后，奖励卡自动关闭与“道具信用抵扣同跑成功”仅做离线回放；多屏/亮色 Snap 长稳、真实 WebEngine 大流程未新增实机覆盖，详见 [更新日志](docs/CHANGELOG.md) 与 [使用手册](docs/USER_GUIDE.md)。
 
@@ -174,14 +184,14 @@
 
 | 现象或限制 | 说明与处理 |
 |---|---|
-| 点了开始后助手/游戏窗口来回切换 | 当前任务设计会把游戏切到前台；助手会最小化，并在结束后恢复。后台输入只有调研，**v1.5.0 仍未实现**。请等待当前步骤结束按 F8，再操作电脑 |
+| 点了开始后助手/游戏窗口来回切换 | 当前任务设计会把游戏切到前台；助手会最小化，并在结束后恢复。后台输入只有调研，**v1.5.1 仍未实现**。请等待当前步骤结束按 F8，再操作电脑 |
 | 提示需要管理员 / 模拟输入无效 | 从资源管理器右键「以管理员身份运行」，确认 UAC 点「是」；不要只把 exe 拖进其它低权限终端启动 |
 | 找不到按钮、识别失败或结果标红 | 先核对游戏为 16:9、不低于 1538×870、语言与设置；在日志页看OCR/识别上下文，重启 CSP 后重试。游戏更新可能要重新适配 |
 | 采集路线走完仍 0 拾取 | 已知限制：接近/点击/延迟提示识别已修，但现有地面 2D 路线不能可靠到达屋顶等立体节点，未验证路线不内置 |
 | 多副本或新角色策略与预期不符 | 先按「仅离线验证」看待；建议先用一局/一档手动确认，保留精力，不要把重要资源全交给自动计划 |
-| 界面字体/主题看起来仍是旧版 | 关闭所有旧 CSP 进程，确认运行目录与左下角版本为 v1.5.0；不要从旧压缩包叠加覆盖，先解压到新空目录 |
-| 找不到日间/夜间（白天/黑夜）主题切换 | v1.5.0 延续默认原生窗口右上角「外观主题：☀ 日间 / ☾ 夜间」与设置页同名卡片，两处均可点击并同步。v1.1.0 及更早的正式包没有原生入口，请从新版 Release 升级；不需要启用可选 HTML |
-| 文字显示不全或窗口不能缩放 | v1.5.0 延续可拖四边/四角或右下角手柄；内容超出时会出现可见的横/纵滚动条，中文页面按宽度换行。若刚升级仍异常，先确认未从旧安装目录叠加文件，并反馈页面、窗口尺寸与缩放比例 |
+| 界面字体/主题看起来仍是旧版 | 关闭所有旧 CSP 进程，确认运行目录与左下角版本为 v1.5.1；不要从旧压缩包叠加覆盖，先解压到新空目录 |
+| 找不到日间/夜间（白天/黑夜）主题切换 | v1.5.1 延续默认原生窗口右上角「外观主题：☀ 日间 / ☾ 夜间」与设置页同名卡片，两处均可点击并同步。v1.1.0 及更早的正式包没有原生入口，请从新版 Release 升级；不需要启用可选 HTML |
+| 文字显示不全或窗口不能缩放 | v1.5.1 延续可拖四边/四角或右下角手柄；内容超出时会出现可见的横/纵滚动条，中文页面按宽度换行。若刚升级仍异常，先确认未从旧安装目录叠加文件，并反馈页面、窗口尺寸与缩放比例 |
 | 杀毒软件提示未知发布者 | 发布包没有代码签名证书，可能出现 SmartScreen 提示；请从本仓库 Releases 下载并核对 SHA-256，不要把安全软件加入永久白名单来绕过检查 |
 
 更多排查步骤：[docs/TROUBLESHOOTING.md](./docs/TROUBLESHOOTING.md)。开发与离线/实机验证记录：[docs/DEVELOPMENT.md](./docs/DEVELOPMENT.md)、[docs/RELEASE_DEPLOYMENT.md](./docs/RELEASE_DEPLOYMENT.md)。下一阶段先做哪些实机验收、各项判据与当前状态见 **[实机验收矩阵](./docs/VERIFICATION_MATRIX.md)**；只读识别诊断用 `python -X utf8 main.py diagnose [截图路径]`。
@@ -218,16 +228,16 @@ CSP 参考了同类自动化工具在界面可读性、更新说明、状态表�
 <details>
 <summary><b>English Quick Start</b></summary>
 
-**Convenient Silver Palace (CSP) v1.5.0** is an unofficial Windows 11 x64 assistant for *Silver Palace*, using screen recognition and ordinary mouse/keyboard simulation. **It is not affiliated with or endorsed by the game's rights holders. Third-party automation is prohibited by the in-game Fair Operation Notice; use may lead to suspension or a permanent ban. Use at your own risk.** CSP does not modify game memory/files, bypass ACE, or buy/sell/convert anything.
+**Convenient Silver Palace (CSP) v1.5.1** is an unofficial Windows 11 x64 assistant for *Silver Palace*, using screen recognition and ordinary mouse/keyboard simulation. **It is not affiliated with or endorsed by the game's rights holders. Third-party automation is prohibited by the in-game Fair Operation Notice; use may lead to suspension or a permanent ban. Use at your own risk.** CSP does not modify game memory/files, bypass ACE, or buy/sell/convert anything.
 
-1. Download `CSP-v1.5.0-win64.zip` and its `.sha256` from [GitHub Releases](https://github.com/leerogerstheman/convenient-silver-palace/releases/latest); extract the **whole `ConvenientSilverPalace` folder** to a simple path.
+1. Download `CSP-v1.5.1-win64.zip` and its `.sha256` from [GitHub Releases](https://github.com/leerogerstheman/convenient-silver-palace/releases/latest); extract the **whole `ConvenientSilverPalace` folder** to a simple path.
 2. Start the game, log in and place it in windowed mode (16:9, at least 1538×870 is recommended; do not minimize or use exclusive fullscreen). Then run `ConvenientSilverPalace.exe` **as administrator**.
 3. Read the beginner guide first if you can read Chinese. The GUI defaults are **not read-only**: clear the ticks and select only a free step you understand before your first run. Press `F8` to stop.
 4. Switch the interface to English in **Settings → Interface language → English**, then restart. The six pages are Overview, Daily Tasks, Gacha Records, Independent Tasks, Logs and Settings.
 
 **Known limitations:** actual tasks steal foreground and inject system mouse/keyboard input; reliable background operation is **not implemented**. Don't touch the computer while a task runs. Multi-dungeon stamina auto plans and several new character policies are offline-tested only. Gathering routes are experimental (zero new pickups verified). Hotel difficulty III/IV self-selection is not automated. Tested target: Windows 11 x64; Windows 10 and other display/DPI/multi-monitor setups are unverified. No code-signing certificate is included.
 
-**v1.5.0:** adds a local-picture backdrop for the default native Qt pages (preview/save/rollback, opacity, scrim, fit and anchor controls), an opt-in Stabilizer recovery flow for fixed-run stamina shortfalls (off by default; per-task and per-day caps), and native Windows 11 Snap caption dragging/hover layouts for the frameless CSP window. **v1.4.2:** speeds up the native Day/Night switch by applying the theme QSS to the main window instead of resetting the application-wide stylesheet; palette, visual result, persistence and failure rollback are unchanged. In isolated desktop measurements the core style refresh dropped from about 1.44–2.65 s to 0.38–0.40 s, with the full switch taking about 0.58 s. **v1.4.1:** adds strict error-80 disconnect recovery with re-login/world confirmation, early-stop pagination for gacha history when a fully matched old page is reached, and 67 newly filled motive thumbnails from nod.wiki. Manual retest confirmed the real page sequence; fully automatic recovery has not yet been end-to-end verified in-game. **v1.4.0:** adds configurable daily Coffee House session/claim budgets and multi-session handling, two-stage estate assistance flow, direct “Again” continuation between budgeted training rounds, corrected x60 double-reward stamina accounting, safer hotel/combat overlay handoff, and monthly-card/network guards. The overnight hotel run reached the weekly 3000/3000 cap. **v1.3.0:** native brand icons, responsive resizable/scrollable pages, numeric drop-downs and initial auto-max/independent controls. See the Chinese notes above and the GitHub Release for exact validation scope and limits.
+**v1.5.1:** fixes mouse-wheel changes to native form controls (the wheel now scrolls only the page), makes Stabilizer recovery prioritize completing explicit fixed-run targets (projecting the last item after the 240 cap), credits only the observed effective arrival (e.g. 182→240 credits 58) and reports insufficient quota vs insufficient capacity separately; it also clarifies stage vs run-count labels and locked-stage reports. High-stamina real-game overflow/cap/reject behavior remains to be verified. **v1.5.0:** adds a local-picture backdrop for the default native Qt pages (preview/save/rollback, opacity, scrim, fit and anchor controls), an opt-in Stabilizer recovery flow for fixed-run stamina shortfalls (off by default; per-task and per-day caps), and native Windows 11 Snap caption dragging/hover layouts for the frameless CSP window. **v1.4.2:** speeds up the native Day/Night switch by applying the theme QSS to the main window instead of resetting the application-wide stylesheet; palette, visual result, persistence and failure rollback are unchanged. In isolated desktop measurements the core style refresh dropped from about 1.44–2.65 s to 0.38–0.40 s, with the full switch taking about 0.58 s. **v1.4.1:** adds strict error-80 disconnect recovery with re-login/world confirmation, early-stop pagination for gacha history when a fully matched old page is reached, and 67 newly filled motive thumbnails from nod.wiki. Manual retest confirmed the real page sequence; fully automatic recovery has not yet been end-to-end verified in-game. **v1.4.0:** adds configurable daily Coffee House session/claim budgets and multi-session handling, two-stage estate assistance flow, direct “Again” continuation between budgeted training rounds, corrected x60 double-reward stamina accounting, safer hotel/combat overlay handoff, and monthly-card/network guards. The overnight hotel run reached the weekly 3000/3000 cap. **v1.3.0:** native brand icons, responsive resizable/scrollable pages, numeric drop-downs and initial auto-max/independent controls. See the Chinese notes above and the GitHub Release for exact validation scope and limits.
 
 Licence and source-material notes: [THIRD_PARTY_NOTICES.md](./THIRD_PARTY_NOTICES.md) · [docs/CREDITS.md](./docs/CREDITS.md). Project-specific source has no open-source licence at present.
 

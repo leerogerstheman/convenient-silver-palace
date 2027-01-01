@@ -2,7 +2,7 @@
 
 面向想从源码运行、修改或构建 CSP 的用户。普通使用者请看 [README](../README.md) 和 [USER_GUIDE](USER_GUIDE.md)。
 
-## 2027-01-01：稳定剂“补齐目标优先”修复（未发布，分支 `fix/stamina-recovery-fill-20270101`）
+## 2027-01-01：稳定剂“补齐目标优先”修复（v1.5.1，分支 `fix/stamina-recovery-fill-20270101`）
 
 - **背景：** 安装版 v1.5.0 最新任务日志（2027-01-01 17:33:56–17:35:12）中固定 4 轮×60、起始 OCR 精力 2、恢复开启上限 4/4，却报 `budget_insufficient` 且 confirmed/used 0。根因是旧 `recovery_units_for_progress` 的 `fits=(240-2)//60=3` 只试 k=1..3，而 fixed 条目补到 240 才完整；属策略边界，不是额度真的不足，文案误导。
 - **实现：** `tasks/stamina_recovery.py` 纯策略改为目标优先：k 只到剩余额度，投影 `min(STAMINA_CAP, raw+k*60)` 后与 base 比较启用 fixed 行 planned，取最小 k；不再被 fits 挡最后一枚。新增/区分 `capacity_insufficient` 与 `budget_insufficient`、`stamina_unknown`、`no_fixed_target`、`no_gap`；`overflow_risk` 从核心状态/文案移除；`config_summary`/`report_text`/控制器日志同步，GUI tooltip/摘要、中英 `sc/i18n_catalog.py`、可选 Web `daily.html/daily.js` 提示更新为“目标优先 + 实际有效入账”，不再有“溢出风险不使用”。auto/auto60 预算仍冻结、reserve 仍保护、不增加浪费阈值；每轮确认前仍用新鲜地图读数重算。

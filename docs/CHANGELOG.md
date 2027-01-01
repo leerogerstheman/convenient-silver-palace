@@ -1,6 +1,6 @@
 # 更新日志
 
-## 未发布 — 2027-01-01：滚轮防护、阶位诊断与稳定剂补齐目标修复（仅源码）
+## v1.5.1 — 2027-01-01：滚轮防护、阶位诊断与稳定剂补齐目标修复
 
 ### 阶位/次数防混淆与 stage_locked 回报
 
@@ -9,6 +9,7 @@
 - **运行/报告：** 计划摘要与日志分开打印「阶位=…；次数模式=…」；全部启用条目在进入前因 `stage_locked` 被拦截且实际 0 战 0 领奖时，`DailyRunner` 改为直接说明哪个阶位未解锁、本次识别到哪些已解锁档、未消耗精力，并给出应改的字段，不再拿计划 120 精力与实际未扣做误导性的扣费差异告警；`stage_locked` 仍保留在 detail 供排障；提示同时说明若并非有意指定高阶，可能是鼠标滚轮滑过普通下拉框误改了选项并已自动保存，应先点击核对整条计划。此诊断只解释风险，不等同于修复滚轮。
 - **离线回归：** 新增 `tools/test_stage_mode_independence_20270101_offline.py`（隔离临时配置 + 合成帧 + 记录型假 Live/假回传，绝不发实机输入、不读真实配置、不耗真实精力）：覆盖 `auto`/各别名在三种次数模式下保持 `auto`，显式六阶配 `auto60` 原样保存/重启/表格显示，六阶上锁零点击仅 ESC，自动阶位选识别到的四阶，Runner 不产生虚假扣费警告，以及英文翻译。相关既有回归同步更新并通过。
 ### 原生表单控件滚轮防护：只滚页面，不再误改选项/数值
+
 - **确认的交互层根因：** 默认原生界面此前只给有限数值下拉 `NumericDropdown` 加了 `wheelEvent ignore()`；13 个主窗口普通 `QComboBox`（分类、副本、**阶数**、次数模式、领奖档、精力不足/条目失败策略、红藤角色、礼物模式、旅馆难度、抽卡时间范围、日志级别、界面语言）和原生外观面板的 2 个 `QComboBox`（铺放方式、对齐位置）仍是 Qt 原生控件，聚焦或鼠标经过时滚轮会直接推进 `currentIndex` 并照常发出 `currentIndexChanged`/保存信号；外观面板 3 个 `QSlider`（背景图/面板/遮罩不透明度）同样会被滚轮改值。原 `test_gui_value_dropdowns_offline` 只向 `NumericDropdown` 发滚轮，未覆盖这些兄弟控件。此处只确认交互层可复现，不承担对真实用户当日配置成因的取证，也未读取或改写其真实阶位。
 - **系统修复：** 新增 `gui/qt_wheel_guard.py`，提供可复用的 `WheelSafeComboBox`、`WheelSafeFontComboBox`、`WheelSafeSlider`、`WheelSafeDial`、`WheelSafeSpinBox`、`WheelSafeDoubleSpinBox`、`WheelSafeDateEdit`、`WheelSafeDateTimeEdit`、`WheelSafeTimeEdit`；`wheelEvent` 统一 `ignore()`，不依赖焦点、hover、滚轮方向或 `angleDelta/pixelDelta`。事件不被吞掉而由 Qt 正常冒泡给外层 `QScrollArea`。`QScrollBar`（含下拉列表内部滚动条）刻意不拦截，保留正常滚动能力。
 - **覆盖范围：** `gui/qt_app.py` 13 个普通下拉全部替换为 `WheelSafeComboBox`；`gui/native_appearance.py` 2 个下拉和 3 个滑块替换为 `WheelSafeComboBox`/`WheelSafeSlider`；`NumericDropdown` 改为继承 `WheelSafeComboBox`（16 个实例含定时小时/分钟）。默认原生六页共 **31 个 QComboBox（15 普通 + 16 数值）+ 3 个 QSlider = 34 个既有可被滚轮改值的控件全部受保护**；原生页没有 `QSpinBox/QDoubleSpinBox/QTimeEdit/QDateEdit/QDateTimeEdit/QDial/QFontComboBox` 实例，但已提供对应安全基类供后续使用。未修改阶位/奖励/次数等业务逻辑、配置键或默认值，未升版本。
@@ -18,6 +19,7 @@
 - **真实 Windows QPA 冒烟：** 非离屏 `QT_QPA_PLATFORM=windows` 新进程、仅展示自己临时配置窗口：31 个下拉均为安全类、3 个滑块安全；阶位 `auto` 在未聚焦/聚焦下 ±120/±15 均不改值而外层滚动条实际移动；闭框数值下拉(45)与遮罩滑块(50)聚焦滚轮不改值且页面移动；打开阶位/数值弹窗后真实窗口滚轮保持 `auto`/7 与高亮不变、临时配置字节不变，数值弹窗内部滚动条移动。冒烟在独立证据目录留档，未注入系统键鼠、未动游戏/安装版/真实配置。
 - **范围边界：** 默认原生纯 Qt 六页与原生外观面板已覆盖。可选 `SP_WEB_UI` HTML 页本次仅静态查看：`daily.html` 有原生 `select/number/time`，`settings.html` 有原生 `select/range`，仍依赖 Chromium 默认行为，本次未改也未做真实 WebEngine 验证（本机 `D:\Python312` 无 `QtWebEngine`/`QtWebChannel`）；真实触控板仅 `pixelDelta` 的系统级连续滚动未在实体设备上测，离屏合成像素事件已验证不改值、细粒度角度滚轮已验证页面继续滚动。本次修复不替用户恢复或改动任何真实配置；若实际配置仍停在受影响的未解锁阶位，需要在界面显式选择「自动阶位（最高已解锁）」或已解锁的 ≤四阶并确认保存。
 ### 稳定剂“补齐目标优先”修复（2027-01-01）
+
 
 - **问题与只读事实：** 安装版 v1.5.0 的最新任务日志（2027-01-01 17:33:56–17:35:12）里，固定 4 轮×60=240 精力、起始 OCR 精力 2、恢复 enabled、每次/每日上限 4、reserve 0，却在读库存/开弹窗前就报 `budget_insufficient`，confirmed/used 均为 0。原因是旧纯策略用 `fits=(240-2)//60=3` 只试 k=1..3，而 fixed 条目只有补到 240 才 planned，于是永远“不足”；这是“严格完整 + 名义 +60 不许越过 240”的策略边界，不是使用额度真的不够。
 - **补齐目标优先：** 固定显式目标仍优先且仍是唯一使用理由；候选 k 只到剩余额度，把每枚名义 +60 投影到封顶后的有效值 `min(240, raw + k*60)`，取最小 k 使某个启用的 fixed 行 planned 相比 base 增加/完成。固定 4×60：raw2/mx4→4、raw2/mx3→0、raw181/182/239/mx1→1、raw180/mx1→1、raw59/mx3→0、raw59/mx4→4、raw0/mx4→4、raw60/mx3→3、raw120/mx2→2、raw240/242→no_gap；固定 2×60：raw0/mx1→0（不烧半途无效）、mx2→2。auto/auto60 仍不因道具加轮次，reserve 仍保护，多固定条目继续走 `allocate` 原优先级语义。不新增“浪费阈值”；raw239 最后一枚只增 1 也按用户选择补齐并透明记账。

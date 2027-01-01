@@ -355,7 +355,7 @@ class BridgeContract(unittest.TestCase):
         snap = bridge.get_snapshot()
         self.assertTrue(snap["ok"])
         self.assertEqual(snap["language"], "en")
-        self.assertEqual(snap["version"], "v1.5.0")
+        self.assertEqual(snap["version"], "v1.5.1")
         self.assertEqual(snap["policy"], {"pools": list(POOL_FILTERS), "ranges": list(RANGE_FILTERS),
                                           "formats": ["json", "csv"]})
         self.assertIn("gacha.view", snap["capabilities"])
