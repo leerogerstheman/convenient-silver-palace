@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import os
 import sys
+from unittest import mock
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
@@ -58,8 +59,10 @@ class RefillMenuReplayLive:
     """Replays the observed two-stage confirm, reward card, first-layer menu return,
     cancel/M world return and patched backpack stock read. Records every input."""
 
-    def __init__(self):
+    def __init__(self, after_tokens=None, emit_reward=True):
         self.phase = "before"
+        self.after_tokens = list(after_tokens) if after_tokens is not None else AFTER
+        self.emit_reward = bool(emit_reward)
         self.actions = []
         self.counts = {"first_confirm": 0, "final_confirm": 0, "reward_blank": 0,
                        "cancel": 0, "item_select": 0}
@@ -82,7 +85,7 @@ class RefillMenuReplayLive:
         if p == "reward_full":
             return REWARD_FULL
         if p == "refill_after":
-            return AFTER
+            return self.after_tokens
         if p == "map_after_cancel":
             return MAP_AFTER_CANCEL
         if p == "world":
@@ -98,7 +101,8 @@ class RefillMenuReplayLive:
         if p == "before" and abs(x - 907) < 2 and abs(y - 615) < 2:
             self.phase = "after_first_click"; self.counts["first_confirm"] += 1
         elif p == "final" and abs(x - 907) < 2 and abs(y - 579) < 2:
-            self.phase = "reward_partial"; self.counts["final_confirm"] += 1
+            self.phase = "reward_partial" if self.emit_reward else "refill_after"
+            self.counts["final_confirm"] += 1
         elif p == "reward_full" and abs(x - 300) < 2 and abs(y - 300) < 2:
             self.phase = "refill_after"; self.counts["reward_blank"] += 1
         elif p == "refill_after" and abs(x - 632) < 2 and abs(y - 615.5) < 2:
@@ -149,6 +153,7 @@ def test_real_sequence_replay_now_confirms_and_credits_60():
     assert out["reward_obtained_seen"] is True
     assert out["before_offer_quantity"] == 19 and out["after_offer_quantity"] == 18, out
     assert out["accepted_hud"] is True and out["accepted_via_refill_menu"] is True, out
+    assert out["accepted_raw_credit"] == 60, out
     assert out["dialog_gone_observed"] is False and out["world"] is True, out
     assert out["before_stamina"] == 18 and out["after_stamina"] == 78, out
     assert out["before_stock"] == 19 and out["after_stock"] == 18 and out["reason"] == "", out
@@ -173,9 +178,125 @@ def test_real_sequence_replay_now_confirms_and_credits_60():
     print("PASS real UI replay: reward dismissed -> first-layer refill menu q19->18, HUD 18->78, cancel/world, stock 19->18 => confirmed +60")
 
 
+def _tokens_with_stamina(stamina_text):
+    toks = list(AFTER)
+    toks[0] = (stamina_text, .999, [1322, 37, 67, 25])
+    return toks
+
+
+def _gate_out(before_stamina=18, before_q=19):
+    return {"final_confirmation_clicked": True, "reward_obtained_seen": True,
+            "before_stamina": before_stamina, "before_offer_quantity": before_q}
+
+
+def test_post_reward_gate_uses_raw_credit_rule_and_accepts_capped_B():
+    after = sr.parse_dialog_state(AFTER)
+    # Real low-stamina first-layer return: HUD 18->78, card 19->18 accepted via menu.
+    assert sr._post_reward_arrival_verified(_gate_out(18), after, 78, True) == (True, True)
+    # Also accepts natural +1: 179->240 => item credit 60, natural excluded by raw helper.
+    capped61 = _tokens_with_stamina("240/240")
+    assert sr._post_reward_arrival_verified(_gate_out(179), sr.parse_dialog_state(capped61), 240, True) == (True, True)
+    assert sr._post_reward_arrival_verified(_gate_out(180), sr.parse_dialog_state(capped61), 240, True) == (True, True)
+    # Capped B: actual gain 1..59 (<60) must be accepted by the DRIVER too, not timed out.
+    for before, expected_credit in ((181, 59), (182, 58), (183, 57), (200, 40), (239, 1)):
+        ds_menu = sr.parse_dialog_state(capped61)
+        assert ds_menu["offer_quantity"] == 18 and ds_menu["stamina"] == 240
+        assert sr._post_reward_arrival_verified(_gate_out(before), ds_menu, 240, True) == (True, True), before
+        raw = sr._recovery_credit_from_raw(before, 240)
+        assert raw["accepted"] is True and raw["credit"] == expected_credit
+        ev = sr.StaminaRecoveryController._make_event(
+            {"dispatched": True, "before_stock": 19, "after_stock": 18,
+             "before_stamina": before, "after_stamina": 240, "reason": ""}, 1, 19, before)
+        assert ev["confirmed"] is True and ev["restored"] == expected_credit and ev["observed_gain"] == 240 - before
+        assert ev["cap_loss"] == 60 - expected_credit and ev["natural_gain"] == 0, ev
+        v = sr.verified_recovery_credit({"events": [ev], "confirmed_uses": 1, "restored_total": expected_credit})
+        assert v["credit"] == expected_credit and v["uses"] == 1
+    # Bare map HUD also accepted for normal +60 and capped B +58 after reward dismissal.
+    bare78 = sr.parse_dialog_state([("78/240", .999, [1323, 37, 66, 25])])
+    bare240 = sr.parse_dialog_state([("240/240", .999, [1323, 37, 66, 25])])
+    assert sr._post_reward_arrival_verified(_gate_out(18), bare78, 78, True) == (True, False)
+    assert sr._post_reward_arrival_verified(_gate_out(182), bare240, 240, True) == (True, False)
+    # Overflow A 242 with observed +60 is accepted (raw helper full credit 60).
+    overflow242 = sr.parse_dialog_state(_tokens_with_stamina("242/240"))
+    assert sr._post_reward_arrival_verified(_gate_out(182), overflow242, 242, True) == (True, True)
+    # Old/unchanged readings, short/excess/C outcomes are rejected.
+    for before, now in ((18, 18), (18, 60), (182, 182), (182, 239), (200, 220), (200, 241),
+                        (200, 242), (240, 240), (18, None), (True, 78)):
+        ds = sr.parse_dialog_state([(("%s/240" % now), .999, [1323, 37, 66, 25])]) if now is not None else {}
+        assert sr._post_reward_arrival_verified(_gate_out(before), ds, now, True) == (False, False), (before, now)
+    # Missing reward / reward not dismissed / no final confirm / missing or unchanged card count rejected.
+    assert sr._post_reward_arrival_verified({**_gate_out(18), "reward_obtained_seen": False}, after, 78, True) == (False, False)
+    assert sr._post_reward_arrival_verified(_gate_out(18), after, 78, False) == (False, False)
+    assert sr._post_reward_arrival_verified({**_gate_out(18), "final_confirmation_clicked": False}, after, 78, True) == (False, False)
+    for bad_q in (19, 17, None, True, 18.0):
+        toks = list(AFTER)
+        if bad_q is None:
+            toks = [x for x in toks if not (x[0] == "18" and x[2][0] == 700)]
+        else:
+            toks = [((str(bad_q) if x[0] == "18" and x[2][0] == 700 else x[0]), x[1], x[2]) for x in toks]
+        ds_bad = sr.parse_dialog_state(toks)
+        assert sr._post_reward_arrival_verified(_gate_out(18), ds_bad, 78, True) == (False, False), bad_q
+    print("PASS raw arrival gate: capped B gains 1..59 accepted with real credit; short/old/no-reward/bad-quantity rejected")
+
+
+class _Clock:
+    def __init__(self):
+        self.t = 1000.0
+
+    def __call__(self):
+        self.t += 0.5
+        return self.t
+
+
+def test_no_reward_or_stale_value_times_out_without_retry_or_confirm():
+    # No reward page observed: even though the HUD later shows 78 and card 18, the
+    # post-reward gate stays closed -> timeout, no cancel, no stock credit, no retry.
+    fake = RefillMenuReplayLive(emit_reward=False)
+    drv = sr.MapStaminaRecoveryUI(fake, sleep=lambda *a: None, evidence_dir="")
+    with mock.patch.object(sr.time, "time", side_effect=_Clock()):
+        out = drv.confirm_use(before_stock=19, before_stamina=18)
+    assert out["dispatched"] is True and out["confirm_clicks"] == 2 and out["final_confirmation_clicked"] is True
+    assert out["reward_obtained_seen"] is False and out["accepted_hud"] is False
+    assert out["accepted_via_refill_menu"] is False and out["accepted_raw_credit"] is None
+    assert out["after_stamina"] == 78 and out["after_offer_quantity"] == 18
+    assert out["world"] is False and out["dialog_gone_observed"] is False
+    assert out["reason"] == "world_not_confirmed_after_use", out
+    assert fake.counts == {"first_confirm": 1, "final_confirm": 1, "reward_blank": 0,
+                           "cancel": 0, "item_select": 0}, fake.counts
+    clicks = [a[1:] for a in fake.actions if a[0] == "click"]
+    assert clicks == [(907.0, 615.0), (907.0, 579.0)], clicks
+    assert [a for a in fake.actions if a[0] == "press"] == []
+    ev = sr.StaminaRecoveryController._make_event(out, 1, 19, 18)
+    assert ev["confirmed"] is False and ev["restored"] == 0 and ev["after_stock"] is None
+    assert sr.verified_recovery_credit({"events": [ev], "confirmed_uses": 0, "restored_total": 0})["credit"] == 0
+
+    # Reward seen+dismissed and card 19->18, but map HUD still shows the OLD value 18
+    # (no gain). Raw rule rejects; timeout again leaves no cancel/retry/stock result.
+    stale = _tokens_with_stamina("18/240")
+    fake2 = RefillMenuReplayLive(after_tokens=stale, emit_reward=True)
+    drv2 = sr.MapStaminaRecoveryUI(fake2, sleep=lambda *a: None, evidence_dir="")
+    with mock.patch.object(sr.time, "time", side_effect=_Clock()):
+        out2 = drv2.confirm_use(before_stock=19, before_stamina=18)
+    assert out2["dispatched"] is True and out2["confirm_clicks"] == 2 and out2["reward_obtained_seen"] is True
+    assert out2["accepted_hud"] is False and out2["accepted_via_refill_menu"] is False
+    assert out2["after_stamina"] == 18 and out2["after_offer_quantity"] == 18
+    assert out2["after_stock"] is None and out2["world"] is False and out2["accepted_raw_credit"] is None
+    assert out2["reason"] == "world_not_confirmed_after_use", out2
+    assert fake2.counts == {"first_confirm": 1, "final_confirm": 1, "reward_blank": 1,
+                            "cancel": 0, "item_select": 0}, fake2.counts
+    clicks2 = [a[1:] for a in fake2.actions if a[0] == "click"]
+    assert clicks2 == [(907.0, 615.0), (907.0, 579.0), (300.0, 300.0)], clicks2
+    assert [a for a in fake2.actions if a[0] == "press"] == []
+    ev2 = sr.StaminaRecoveryController._make_event(out2, 1, 19, 18)
+    assert ev2["confirmed"] is False and ev2["restored"] == 0
+    print("PASS no-reward and stale-value replays time out unverified: only two confirms once/one blank, no cancel/retry/use/stock credit")
+
+
 def main():
     test_dialog_quantity_parser_and_decrement_guard()
     test_real_sequence_replay_now_confirms_and_credits_60()
+    test_post_reward_gate_uses_raw_credit_rule_and_accepts_capped_B()
+    test_no_reward_or_stale_value_times_out_without_retry_or_confirm()
     print("test_stamina_recovery_refill_menu_20270101_offline OK")
 
 

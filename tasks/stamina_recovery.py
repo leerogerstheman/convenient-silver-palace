@@ -564,6 +564,43 @@ def _refill_menu_decrement_verified(after_offer_quantity, before_offer_quantity)
     return after_offer_quantity >= 0 and after_offer_quantity == before_offer_quantity - 1
 
 
+def _post_reward_arrival_verified(out, dialog_state, st_now, reward_dismissed):
+    """Return (settled, via_refill_menu) for a post-final-confirm observation.
+
+    Only after the final confirmation click AND reward「已获得60」was seen and its
+    blank card dismissed. The map HUD reading is judged by the same raw arrival rule
+    used for accounting (``_recovery_credit_from_raw``):
+      * normal/overflow gain 60, or 61 with one natural tick -> accepted, credit 60;
+      * capped B after==240 with before<240 and real gain 1..59 -> accepted, credit gap;
+      * unchanged/old/short/excess/unreadable readings -> rejected (keep waiting).
+    Two stable shapes are accepted: bare map HUD (dialog absent), or the first-layer
+    refill menu returned after reward dismissal, which must also show the stabilizer
+    card quantity decreased by exactly one. Missing/mismatched quantity is rejected.
+    """
+    if not isinstance(out, dict) or out.get("final_confirmation_clicked") is not True:
+        return False, False
+    if out.get("reward_obtained_seen") is not True or reward_dismissed is not True:
+        return False, False
+    if st_now is None or not _is_plain_int(st_now):
+        return False, False
+    raw = _recovery_credit_from_raw(out.get("before_stamina"), st_now)
+    if not raw["accepted"]:
+        return False, False
+    present = bool(dialog_state.get("present"))
+    if not present:
+        return True, False
+    refill_ready = bool(dialog_state.get("present") and dialog_state.get("phrase")
+                        and dialog_state.get("title") and dialog_state.get("ready")
+                        and dialog_state.get("confirm") is not None
+                        and dialog_state.get("cancel") is not None)
+    if not refill_ready:
+        return False, False
+    if not _refill_menu_decrement_verified(dialog_state.get("offer_quantity"),
+                                           out.get("before_offer_quantity")):
+        return False, False
+    return True, True
+
+
 def _world_markers(text: str) -> bool:
     s = str(text or "")
     return any(w in s for w in ("召唤马匹", "功能轮盘", "缓行Shift", "缓行Ctr"))
@@ -805,7 +842,7 @@ class MapStaminaRecoveryUI:
                "after_stamina": None, "after_stock": None, "reason": "", "history": [],
                "evidence_before": "", "evidence_after": "", "world": False,
                "before_offer_quantity": None, "after_offer_quantity": None,
-               "accepted_via_refill_menu": False}
+               "accepted_via_refill_menu": False, "accepted_raw_credit": None}
         items = self._observe()
         ds = parse_dialog_state(items)
         if not ds.get("ready"):
@@ -888,26 +925,23 @@ class MapStaminaRecoveryUI:
             if self.evidence_dir:
                 self._snapshot(f"confirm_observe_{poll_i:02d}", items)
             poll_i += 1
-            increased = (st_now is not None and int(st_now) >= int(out["before_stamina"]) + RESTORE_PER_USE)
-            # Real 2027-01-01 controlled sequence: after the reward card is dismissed,
-            # the game returns to the FIRST-LAYER「选择精力补充方式」dialog (not bare map
-            # HUD). Arrival is accepted there only when all of these hold simultaneously:
-            # final confirm was clicked, reward「已获得60」was seen and dismissed, map
-            # HUD stamina rose by at least +60, the first-layer offer dialog is fully
-            # ready, and its stabilizer-card quantity is exactly before-1 (19->18 live).
-            refill_menu_settled = bool(
-                second_clicked_at and reward_dismissed and increased
-                and ds2.get("present") and ds2.get("phrase") and ds2.get("title")
-                and ds2.get("ready") and ds2.get("confirm") is not None and ds2.get("cancel") is not None
-                and _refill_menu_decrement_verified(ds2.get("offer_quantity"),
-                                                     out.get("before_offer_quantity")))
-            bare_map_settled = bool((not ds2["present"]) and st_now is not None and increased)
-            if bare_map_settled or refill_menu_settled:
+            # Real 2027-01-01 controlled sequence: after the reward card is seen and
+            # blank-dismissed, the game returns to the FIRST-LAYER refill dialog (not
+            # bare map HUD). Both stable shapes are judged using the SAME raw arrival
+            # rule as accounting (normal/overflow 60/61 OR capped B real gain 1..59),
+            # never a hard-coded ">= before+60" which would reject capped B and wait
+            # until timeout. Unchanged/short/excess readings, missing reward, missing
+            # final confirm or a bad/missing quantity remain rejected.
+            settled, via_refill_menu = _post_reward_arrival_verified(
+                out, ds2, st_now, reward_dismissed)
+            if settled:
                 stable_clear += 1
                 if stable_clear >= 2:
                     accepted_hud = True
                     dialog_gone = bool(not ds2["present"])
-                    out["accepted_via_refill_menu"] = refill_menu_settled
+                    out["accepted_via_refill_menu"] = bool(via_refill_menu)
+                    out["accepted_raw_credit"] = _recovery_credit_from_raw(
+                        out.get("before_stamina"), st_now).get("credit")
                     break
             else:
                 stable_clear = 0
