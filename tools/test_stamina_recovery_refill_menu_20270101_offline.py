@@ -59,10 +59,11 @@ class RefillMenuReplayLive:
     """Replays the observed two-stage confirm, reward card, first-layer menu return,
     cancel/M world return and patched backpack stock read. Records every input."""
 
-    def __init__(self, after_tokens=None, emit_reward=True):
+    def __init__(self, after_tokens=None, emit_reward=True, inventory_tokens=None):
         self.phase = "before"
         self.after_tokens = list(after_tokens) if after_tokens is not None else AFTER
         self.emit_reward = bool(emit_reward)
+        self.inventory_tokens = list(inventory_tokens) if inventory_tokens is not None else INVENTORY_AFTER
         self.actions = []
         self.counts = {"first_confirm": 0, "final_confirm": 0, "reward_blank": 0,
                        "cancel": 0, "item_select": 0}
@@ -91,7 +92,7 @@ class RefillMenuReplayLive:
         if p == "world":
             return WORLD
         if p == "inventory":
-            return INVENTORY_AFTER
+            return self.inventory_tokens
         raise AssertionError(p)
 
     def click(self, x, y, *a, **k):
@@ -182,6 +183,21 @@ def _tokens_with_stamina(stamina_text):
     toks = list(AFTER)
     toks[0] = (stamina_text, .999, [1322, 37, 67, 25])
     return toks
+
+
+def _tokens_with_stamina_offer(stamina_text, offer_text="18"):
+    toks = _tokens_with_stamina(stamina_text)
+    out = []
+    for tok in toks:
+        if tok[0] == "18" and tok[2][0] == 700:
+            out.append((offer_text, tok[1], tok[2]))
+        else:
+            out.append(tok)
+    return out
+
+
+def _tokens_inventory_stock(stock_text):
+    return [(stock_text if tok[0] == "x18" else tok[0], tok[1], tok[2]) for tok in INVENTORY_AFTER]
 
 
 def _gate_out(before_stamina=18, before_q=19):
@@ -292,11 +308,64 @@ def test_no_reward_or_stale_value_times_out_without_retry_or_confirm():
     print("PASS no-reward and stale-value replays time out unverified: only two confirms once/one blank, no cancel/retry/use/stock credit")
 
 
+def test_driver_level_negative_timeouts_and_wrong_stock_zero_credit():
+    # Driver-level timeout replays: reward seen+dismissed, but the settled reading
+    # must still pass the raw rule and card decrement. All must time out unverified
+    # with only the two confirm clicks once, no retry/cancel/use, zero stock credit.
+    variants = [
+        ("quantity_not_decremented", _tokens_with_stamina_offer("78/240", "19"), 18, 78, 19),
+        ("uncapped_short_gain_42", _tokens_with_stamina_offer("60/240", "18"), 18, 60, 18),
+        ("near_cap_182_to_239_gain_57", _tokens_with_stamina_offer("239/240", "18"), 182, 239, 18),
+    ]
+    for label, toks, before, expected_hud, expected_offer in variants:
+        fake = RefillMenuReplayLive(after_tokens=toks, emit_reward=True)
+        drv = sr.MapStaminaRecoveryUI(fake, sleep=lambda *a: None, evidence_dir="")
+        with mock.patch.object(sr.time, "time", side_effect=_Clock()):
+            out = drv.confirm_use(before_stock=19, before_stamina=before)
+        assert out["dispatched"] is True and out["confirm_clicks"] == 2 and out["reward_obtained_seen"] is True, (label, out)
+        assert out["accepted_hud"] is False and out["accepted_via_refill_menu"] is False, (label, out)
+        assert out["accepted_raw_credit"] is None and out["after_stock"] is None and out["world"] is False, (label, out)
+        assert out["after_stamina"] == expected_hud and out["after_offer_quantity"] == expected_offer, (label, out)
+        assert out["reason"] == "world_not_confirmed_after_use", (label, out)
+        # A reward blank was clicked once; NO cancel/grid click and NO M/B press.
+        assert fake.counts == {"first_confirm": 1, "final_confirm": 1, "reward_blank": 1,
+                               "cancel": 0, "item_select": 0}, (label, fake.counts)
+        clicks = [a[1:] for a in fake.actions if a[0] == "click"]
+        assert clicks == [(907.0, 615.0), (907.0, 579.0), (300.0, 300.0)], (label, clicks)
+        assert [a for a in fake.actions if a[0] == "press"] == [], label
+        ev = sr.StaminaRecoveryController._make_event(out, 1, 19, before)
+        assert ev["confirmed"] is False and ev["restored"] == 0 and ev["after_stock"] is None, (label, ev)
+        assert sr.verified_recovery_credit({"events": [ev], "confirmed_uses": 0, "restored_total": 0})["credit"] == 0
+
+    # UI arrival is credible and accepted, but post inventory read returns WRONG
+    # stock (unchanged x19 or deducted twice x17). Driver does not retry; accounting
+    # _make_event must reject stock delta != -1 with zero credit -> controller
+    # unverified, no further confirm.
+    for stock_text, expected_token in (("x19", "stock_delta_+0_not_-1"), ("x17", "stock_delta_+2_not_-1")):
+        fake = RefillMenuReplayLive(inventory_tokens=_tokens_inventory_stock(stock_text))
+        drv = sr.MapStaminaRecoveryUI(fake, sleep=lambda *a: None, evidence_dir="")
+        out = drv.confirm_use(before_stock=19, before_stamina=18)
+        assert out["accepted_hud"] is True and out["accepted_via_refill_menu"] is True
+        assert out["accepted_raw_credit"] == 60 and out["world"] is True
+        assert out["after_stamina"] == 78 and out["after_stock"] == int(stock_text[1:])
+        assert fake.counts == {"first_confirm": 1, "final_confirm": 1, "reward_blank": 1,
+                               "cancel": 1, "item_select": 1}, (stock_text, fake.counts)
+        ev = sr.StaminaRecoveryController._make_event(out, 1, 19, 18)
+        assert ev["dispatched"] is True and ev["confirmed"] is False and ev["restored"] == 0, (stock_text, ev)
+        assert ev["before_stock"] == 19 and ev["after_stock"] == int(stock_text[1:])
+        assert ev["observed_gain"] == 60 and ev["reason"] == expected_token, (stock_text, ev)
+        assert sr.verified_recovery_credit({"events": [ev], "confirmed_uses": 0, "restored_total": 0})["credit"] == 0
+        clicks = [a[1:] for a in fake.actions if a[0] == "click"]
+        assert clicks == [(907.0, 615.0), (907.0, 579.0), (300.0, 300.0), (632.0, 615.5), (783.0, 421.0)], clicks
+    print("PASS driver-level negatives: no-decrement/short/near-cap time out unverified; wrong stock delta -> confirmed false/credit0 no retry")
+
+
 def main():
     test_dialog_quantity_parser_and_decrement_guard()
     test_real_sequence_replay_now_confirms_and_credits_60()
     test_post_reward_gate_uses_raw_credit_rule_and_accepts_capped_B()
     test_no_reward_or_stale_value_times_out_without_retry_or_confirm()
+    test_driver_level_negative_timeouts_and_wrong_stock_zero_credit()
     print("test_stamina_recovery_refill_menu_20270101_offline OK")
 
 

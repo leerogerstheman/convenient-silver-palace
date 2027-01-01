@@ -584,7 +584,10 @@ def _post_reward_arrival_verified(out, dialog_state, st_now, reward_dismissed):
     if st_now is None or not _is_plain_int(st_now):
         return False, False
     raw = _recovery_credit_from_raw(out.get("before_stamina"), st_now)
-    if not raw["accepted"]:
+    # accepted already implies a provable positive credit (60 normal/overflow, or
+    # the real 1..59 capped gap); keep the explicit positive-credit guard in one
+    # place for both the bare-HUD and refill-menu paths.
+    if not raw["accepted"] or int(raw.get("credit") or 0) <= 0:
         return False, False
     present = bool(dialog_state.get("present"))
     if not present:
