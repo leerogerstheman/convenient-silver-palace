@@ -1441,7 +1441,7 @@ class MainWindow(QMainWindow):
         self.btn_admin.setObjectName("Ghost")
         self.btn_admin.clicked.connect(self.elevate)
         lay.addWidget(self.btn_admin)
-        ver = QLabel("v1.4.2 · Python + Qt")
+        ver = QLabel("v1.5.0 · Python + Qt")
         ver.setObjectName("SidebarVer")
         lay.addWidget(ver)
         return side

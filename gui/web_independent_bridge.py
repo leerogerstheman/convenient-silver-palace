@@ -33,7 +33,7 @@ from PySide6.QtCore import QObject, QTimer, Signal, Slot
 
 from sc import i18n
 
-APP_VERSION = "v1.4.2"
+APP_VERSION = "v1.5.0"
 
 # --------------------------------------------------------------------------
 # Action registry (the single source of truth for what the page may request)
