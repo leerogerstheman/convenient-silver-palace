@@ -2,11 +2,11 @@
 
 面向想从源码运行、修改或构建 CSP 的用户。普通使用者请看 [README](../README.md) 和 [USER_GUIDE](USER_GUIDE.md)。
 
-## 2027-01-01：主分支整合包已替换本机安装版
+## 2027-01-01：v1.5.0 发布构建与本机安装版
 
-- **源码/主线：** main 包含恢复体力道具（`bf995f4`）、原生图片背景（`c90d3cc` / 合并 `1e950f3`；补齐入库测试 `4780ff1`）、布局测试期望更新（`131ab29`）与 CSP 原生 Windows Snap（`9cb2906` 移植为 `88b3c16`）。背景测试 30+10+3、Snap 离线 9、布局 6、主题/入口/标题图标、体力 11 组及 Web 桥接/任务回归通过；合并后又在 `main@88b3c16` 用真实窗口复测了标题栏/底部状态栏拖顶 Snap 栏、最大化、最小化、边缘缩放与背景激活态。
-- **构建：** 从干净提交 `88b3c16` 用新隔离 venv 安装固定版本 `requirements-build.txt`（完整 PySide6 Addons/WebEngine + PyInstaller 6.22.3）构建 one-folder；冻结候选与部署后安装版均 `--selftest` 退出 0、`frozen=True`、OCR ok，并保留完整 WebEngine 文件。
-- **本机替换：** 安装目录 `F:\bsp\ConvenientSilverPalace`；新版 exe SHA-256 `4AD3F312ED88A903F85832A940A775DC730DBF85ADCA241C51E6C0DE6DBEC829`。旧版完整备份在 `F:\bsp\_research\update-20270101-main88b3c16\rollback\ConvenientSilverPalace_before`。用户 `_internal/config.json`、`data/gacha_history.json`、旧日志与截图在替换及首次启动后哈希保持不变；本机锁为空闲。该包是本机更新，不是新的 GitHub Release 附件。
+- **功能/主线：** v1.5.0 包含恢复体力道具（`bf995f4`）、原生图片背景（`c90d3cc` / 合并 `1e950f3`；补齐入库测试 `4780ff1`）、布局测试期望更新（`131ab29`）、CSP 原生 Windows Snap（`9cb2906` 移植为 `88b3c16`），以及发布用的版本标识/文档更新。背景测试 30+10+3、Snap 离线 9、布局 6、主题/入口/标题图标、体力 11 组及 Web 桥接/任务回归通过；合并后在 `main@88b3c16` 真实窗口复测标题栏/底部状态栏拖顶 Snap 栏、最大化、最小化、边缘缩放与背景激活态。
+- **构建：** 从 v1.5.0 干净提交用新隔离 venv 安装固定版本 `requirements-build.txt`（PySide6 6.12.1 完整 Addons/WebEngine、PyInstaller 6.22.3；依赖自检 native/html 均 READY）构建 one-folder；冻结候选与部署后安装版均 `--selftest` 退出 0、报告首行 `CSP Convenient Silver Palace v1.5.0`、`frozen=True`、OCR ok，保留完整 WebEngine 文件。发布压缩包 `CSP-v1.5.0-win64.zip` 622 个文件、SHA-256 `AF17397FBB802C92D86C7A1C4AC92CC757401460DE2D109268295EB7441EE109`（完整性检查通过，无个人配置/抽卡历史/日志/截图）。
+- **本机替换：** 安装目录 `F:\bsp\ConvenientSilverPalace`，进程已按 v1.5.0 启动；exe SHA-256 `EDCC3C94DEF8E36E9EA6B2B137476723DF3F006765F188BEB6D213BB640A736D`。替换前旧 idle helper 被正常停止并完整备份至 `F:\bsp\_research\release-v1.5.0-20270101\rollback\live_before_swap`；用户 `_internal/config.json`（`4BEF4C6D…`）、`data/gacha_history.json`（`6B2449E6…`）、既有 30 份日志与 24 张/项截图在替换及首次启动后保持原哈希。构建/部署详情见该目录的 `deploy_result.json`。
 
 ## 2026-12-31 晚：稳定剂恢复精力（默认关闭，可选接入耗精力自动任务）
 
