@@ -2,10 +2,18 @@
 
 The visible CSP window stays a Qt frameless translucent rounded window.  On
 real Windows we additionally opt the top-level HWND into the native caption
-contract: WS_THICKFRAME + WS_MAXIMIZEBOX are present, draggable Qt regions are
-reported as HTCAPTION/HTMAXBUTTON from WM_NCHITTEST, and Windows itself then
-owns caption moves/snapping (including the top Snap layouts bar).  No synthetic
-overlay or synthetic mouse movement is generated here.
+contract: WS_THICKFRAME + WS_MAXIMIZEBOX + WS_MINIMIZEBOX are present,
+draggable Qt regions are reported as HTCAPTION/HTMAXBUTTON from WM_NCHITTEST,
+and Windows itself then owns caption moves/snapping (including the top Snap
+layouts bar).  No synthetic overlay or synthetic mouse movement is generated
+here.
+
+WS_MINIMIZEBOX is required by the Windows taskbar contract, not just by the
+native title bar: Explorer only sends WM_SYSCOMMAND/SC_MINIMIZE when the
+button of an already-active application is clicked if the target HWND advertises
+a minimize box.  Qt clears that bit for FramelessWindowHint; the taskbar can
+still restore a minimized window without it, which hides the asymmetry.  None
+of these style bits paint native chrome (there is no WS_CAPTION/WS_SYSMENU).
 """
 from __future__ import annotations
 
@@ -15,6 +23,10 @@ import sys
 GWL_STYLE = -16
 WS_THICKFRAME = 0x00040000
 WS_MAXIMIZEBOX = 0x00010000
+WS_MINIMIZEBOX = 0x00020000
+# Exactly the three non-client bits the frameless Qt shell needs: resizable +
+# native Snap (already since v1.5.0), plus the taskbar's minimize capability.
+NATIVE_FRAME_STYLE_BITS = WS_THICKFRAME | WS_MAXIMIZEBOX | WS_MINIMIZEBOX
 SWP_NOSIZE = 0x0001
 SWP_NOMOVE = 0x0002
 SWP_NOZORDER = 0x0004
@@ -40,17 +52,28 @@ def native_windows_qpa(window) -> bool:
         return False
 
 
-def enable_native_snap_frame(window) -> dict:
-    """Best-effort, idempotent: add the native styles required for Aero Snap.
+def native_frame_style(style: int) -> int:
+    """Return the GWL_STYLE value with the three required native bits set.
 
-    Qt clears WS_THICKFRAME/WS_MAXIMIZEBOX for FramelessWindowHint.  Adding only
-    these two bits keeps WS_POPUP, WA_TranslucentBackground and the exact HWND
-    rectangle/DWM extended bounds (no native title bar is drawn), while Windows
-    again treats the HWND as a normal movable, maximizable, snappable window.
-    Never raises; returns diagnostics suitable for tests/diagnostics.
+    Pure helper so the exact bit contract is locked by offscreen tests even
+    where no real HWND exists.  Unknown/other style bits are preserved.
     """
-    info = {"applied": False, "changed": False, "style_before": None,
-            "style_after": None, "error": None}
+    return (int(style) | NATIVE_FRAME_STYLE_BITS) & 0xFFFFFFFF
+
+
+def enable_native_snap_frame(window) -> dict:
+    """Best-effort, idempotent: add the native styles required for Snap/taskbar.
+
+    Qt clears WS_THICKFRAME/WS_MAXIMIZEBOX/WS_MINIMIZEBOX for FramelessWindowHint.
+    Adding only these three bits keeps WS_POPUP, WA_TranslucentBackground and the
+    exact HWND rectangle/DWM extended bounds (no native title bar is drawn),
+    while Windows again treats the HWND as a normal movable, snappable window
+    and Explorer's taskbar button gives the standard active-click minimize /
+    next-click restore toggle.  Never raises; returns diagnostics suitable for
+    tests/diagnostics.
+    """
+    info = {"applied": False, "changed": False, "required_bits": hex(NATIVE_FRAME_STYLE_BITS),
+            "style_before": None, "style_after": None, "error": None}
     if not native_windows_qpa(window):
         return info
     try:
@@ -70,7 +93,7 @@ def enable_native_snap_frame(window) -> dict:
                             ctypes.c_int, ctypes.c_int, wintypes.UINT]
         set_pos.restype = wintypes.BOOL
         before = int(get_style(hwnd, GWL_STYLE)) & 0xFFFFFFFFFFFFFFFF
-        wanted = before | WS_THICKFRAME | WS_MAXIMIZEBOX
+        wanted = native_frame_style(before)
         info["style_before"] = hex(before)
         info["applied"] = True
         if wanted != before:
@@ -79,7 +102,7 @@ def enable_native_snap_frame(window) -> dict:
             err = ctypes.get_last_error()
             after = int(get_style(hwnd, GWL_STYLE)) & 0xFFFFFFFFFFFFFFFF
             info["style_after"] = hex(after)
-            if (after & (WS_THICKFRAME | WS_MAXIMIZEBOX)) != (WS_THICKFRAME | WS_MAXIMIZEBOX):
+            if (after & NATIVE_FRAME_STYLE_BITS) != NATIVE_FRAME_STYLE_BITS:
                 info["error"] = "SetWindowLongPtrW style did not stick (previous=%s gle=%s)" % (hex(previous), err)
                 info["applied"] = False
                 return info
@@ -96,7 +119,9 @@ def enable_native_snap_frame(window) -> dict:
 
 
 __all__ = [
-    "GWL_STYLE", "WS_THICKFRAME", "WS_MAXIMIZEBOX", "WM_NCHITTEST",
+    "GWL_STYLE", "WS_THICKFRAME", "WS_MAXIMIZEBOX", "WS_MINIMIZEBOX",
+    "NATIVE_FRAME_STYLE_BITS", "WM_NCHITTEST",
     "WM_NCLBUTTONDOWN", "WM_NCLBUTTONUP", "WM_NCLBUTTONDBLCLK", "HTCAPTION",
-    "HTMAXBUTTON", "native_windows_qpa", "enable_native_snap_frame",
+    "HTMAXBUTTON", "native_windows_qpa", "native_frame_style",
+    "enable_native_snap_frame",
 ]

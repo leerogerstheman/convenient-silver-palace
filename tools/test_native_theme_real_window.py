@@ -182,6 +182,7 @@ def _window_meta(win, hwnd: int) -> dict:
         "ws_caption": bool(style & 0x00C00000), "ws_sysmenu": bool(style & 0x00080000),
         "ws_thickframe": bool(style & 0x00040000),
         "ws_maximizebox": bool(style & 0x00010000),
+        "ws_minimizebox": bool(style & 0x00020000),
         "window_rect_physical": r, "dwm_extended_bounds": _dwm_extended_bounds(hwnd),
         "dwm_attr_20_readback": _dwm_get(hwnd, 20), "dwm_attr_19_readback": _dwm_get(hwnd, 19),
         "qt_size_logical": [win.width(), win.height()], "qt_dpr": win.devicePixelRatioF(),
@@ -532,11 +533,13 @@ def run_parent(outdir: Path, temp_cfg_dir: Path) -> int:
         meta0 = _window_meta(win, hwnd)
         checks.require(meta0["visible"] and not meta0["iconic"], "own top-level MainWindow is visible and not minimized")
         # The visible chrome stays custom Qt (no native CAPTION/SYSMENU).  On
-        # real Windows the HWND now opts into WS_THICKFRAME/WS_MAXIMIZEBOX so
-        # Windows itself runs caption drags/Snap (see win_native_frame).
+        # real Windows the HWND now opts into WS_THICKFRAME/WS_MAXIMIZEBOX and
+        # WS_MINIMIZEBOX so Windows itself runs caption drags/Snap and the
+        # standard taskbar minimize/restore toggle (see win_native_frame).
         checks.require(not meta0["ws_caption"] and not meta0["ws_sysmenu"] and
-                       meta0["ws_thickframe"] and meta0["ws_maximizebox"],
-                       "MainWindow keeps no native CAPTION/SYSMENU but exposes WS_THICKFRAME/WS_MAXIMIZEBOX for native Snap",
+                       meta0["ws_thickframe"] and meta0["ws_maximizebox"] and
+                       meta0["ws_minimizebox"],
+                       "MainWindow keeps no native CAPTION/SYSMENU but exposes WS_THICKFRAME/WS_MAXIMIZEBOX/WS_MINIMIZEBOX for native Snap and taskbar minimize",
                        {"style": meta0["style"], "exstyle": meta0["exstyle"]})
         checks.require(meta0["dwm_extended_bounds"].get("width") == meta0["window_rect_physical"]["width"] and
                        meta0["dwm_extended_bounds"].get("height") == meta0["window_rect_physical"]["height"],

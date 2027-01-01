@@ -83,12 +83,33 @@ class NativeSnapHitContractTests(unittest.TestCase):
         self.assertEqual(win_native_frame.WM_NCLBUTTONDBLCLK, 0x00A3)
         self.assertEqual(win_native_frame.WS_THICKFRAME, 0x00040000)
         self.assertEqual(win_native_frame.WS_MAXIMIZEBOX, 0x00010000)
+        self.assertEqual(win_native_frame.WS_MINIMIZEBOX, 0x00020000)
+        self.assertEqual(win_native_frame.NATIVE_FRAME_STYLE_BITS,
+                         win_native_frame.WS_THICKFRAME | win_native_frame.WS_MAXIMIZEBOX
+                         | win_native_frame.WS_MINIMIZEBOX)
         self.assertTrue(win_native_frame.native_windows_qpa.__doc__)
+
+    def test_native_frame_style_includes_taskbar_minimize_box(self):
+        add_bits = win_native_frame.native_frame_style
+        # Actual v1.5.1-baseline real-HWND observations: Qt's frameless style and the
+        # old two-bit Snap style.  Both must gain WS_MINIMIZEBOX; dropping it
+        # makes Explorer ignore an active taskbar-button click completely.
+        self.assertEqual(add_bits(0x96000000), 0x96070000)
+        self.assertEqual(add_bits(0x96050000), 0x96070000)
+        self.assertEqual(add_bits(0x96070000), 0x96070000)  # idempotent
+        styled = add_bits(0x96050000 | 0x00000080)        # unknown bit preserved
+        self.assertEqual(styled & 0x00000080, 0x00000080)
+        self.assertEqual(styled & win_native_frame.NATIVE_FRAME_STYLE_BITS, 0x00070000)
+        # No native chrome is requested: CAPTION/SYSMENU still absent.
+        self.assertEqual(styled & (0x00C00000 | 0x00080000), 0)
+        self.assertIn("taskbar", (win_native_frame.enable_native_snap_frame.__doc__ or "").lower())
+        self.assertIn("minimize", (win_native_frame.enable_native_snap_frame.__doc__ or "").lower())
 
     def test_offscreen_does_not_claim_native_style(self):
         info = win_native_frame.enable_native_snap_frame(self.win)
         self.assertFalse(info["applied"])
         self.assertIsNone(info["error"])
+        self.assertEqual(info["required_bits"], "0x70000")
 
     def test_titlebar_blank_and_decorative_widgets_are_caption(self):
         tb = self.win._titlebar

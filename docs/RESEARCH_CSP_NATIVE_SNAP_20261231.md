@@ -85,3 +85,7 @@
 - **回滚系统任务栏**：已回到原生底部；若未来再次误切顶部，只需原生设置位置点回底部。本分支代码完全不读写任务栏设置。
 - **未覆盖/边界**：只在主屏 2560×1440、125% DPI 真点；未另测副屏/不同 DPI 缩放/不同 Windows 构建/触控笔。纯 offscreen不能证明系统 Snap，本报告真实验收靠§4的真实 main window + OS 输入与截图。没有自写贴靠浮层或伪造 Windows UI。用户若要求触碰实际运行中的正式 CSP 进程（旧已启动版本不会热加载本分支），需由 lead 合并并重启发布；本分支不重启、不替换用户正在使用的程序。没有 push、没有碰游戏输入锁或项目正式配置。
 - **已知设计**：底部状态栏作为原生 caption 后，单击已激活窗口的 caption 不会“最小化”（普通原生标题栏也如此；单次点击只用于激活/拖动，双击 caption 为 Windows 默认最大/还原手势）。最小化请用自绘最小化按钮，实测正常；这是按用户“像原生标题栏一样拖动/顶部出栏”做的正确语义，没有把 caption 单击伪造成最小化按钮。
+
+## 6. 后续勘误（2027-01-01）：原生样式合同补入 WS_MINIMIZEBOX
+
+v1.5.0 本报告 §3.1/§4 的两位样式 `WS_THICKFRAME | WS_MAXIMIZEBOX`（`0x96050000`）对 Snap 足够，但对 Windows 任务栏应用按钮不完整：`FramelessWindowHint` 同时清掉了 `WS_MINIMIZEBOX (0x00020000)`，导致点击**已激活** CSP 的任务栏按钮被 Explorer 吞掉、无法最小化（最小化态点击恢复仍可用，自绘最小化按钮也不用该位）。修复分支 `fix/taskbar-minimize-20270101` 在 `gui/win_native_frame.py` 的必补位加入 `WS_MINIMIZEBOX`，真实 HWND 变为 `0x96070000`（最小化态 `0xb6070000`、最大化态仍三位齐全）；仍无 `WS_CAPTION/WS_SYSMENU`，`WM_NCHITTEST`/`HTCAPTION`/`HTMAXBUTTON`/边缘缩放/`toggle_max`/主题逻辑均未改。上文本报告保留为 v1.5.0 当时实测记录；新合同、真实任务栏物理点击前后消息与回归退出码见 [`RESEARCH_CSP_TASKBAR_MINIMIZE_20270101.md`](RESEARCH_CSP_TASKBAR_MINIMIZE_20270101.md)。最小化/还原仍可用自绘按钮或 tray 的显示路径；任务栏按钮现在与标准 Windows 应用一致：后台首次点击激活/置前，已激活点击最小化，最小化后点击恢复。

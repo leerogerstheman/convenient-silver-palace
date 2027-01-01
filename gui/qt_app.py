@@ -1114,7 +1114,7 @@ class MainWindow(QMainWindow):
             pass
 
     def _ensure_native_snap_frame(self) -> dict | None:
-        """Re-assert real Win32 caption/snap style bits after Qt's style sync."""
+        """Re-assert real Win32 caption/Snap/minimize-box style bits after Qt sync."""
         try:
             self._native_frame = win_native_frame.enable_native_snap_frame(self)
         except Exception as exc:  # noqa: BLE001 - best effort; never break the shell
@@ -1248,13 +1248,16 @@ class MainWindow(QMainWindow):
         """Real Windows caption hit-testing for the frameless Qt shell.
 
         Qt's FramelessWindowHint normally clears the caption/thick-frame bits,
-        leaving mouse input as pure client events.  We add WS_THICKFRAME and
-        WS_MAXIMIZEBOX after show (see win_native_frame) and classify points in
-        WM_NCHITTEST: resize edges as before, draggable TitleBar/status regions
-        as HTCAPTION, and the custom maximize glyph as HTMAXBUTTON.  Returning
-        HTCAPTION lets USER32/DefWindowProc run the authentic caption drag loop,
-        so Windows -- not Qt mouseMove -- decides to show its top Snap layouts
-        bar, edge snapping, and maximize/restore gestures.
+        leaving mouse input as pure client events.  We add WS_THICKFRAME,
+        WS_MAXIMIZEBOX and WS_MINIMIZEBOX after show (see win_native_frame) and
+        classify points in WM_NCHITTEST: resize edges as before, draggable
+        TitleBar/status regions as HTCAPTION, and the custom maximize glyph as
+        HTMAXBUTTON.  Returning HTCAPTION lets USER32/DefWindowProc run the
+        authentic caption drag loop, so Windows -- not Qt mouseMove -- decides
+        to show its top Snap layouts bar, edge snapping, and maximize/restore
+        gestures.  WS_MINIMIZEBOX does not add native chrome; it keeps Explorer's
+        taskbar button contract so clicking the active app's button really
+        delivers WM_SYSCOMMAND/SC_MINIMIZE instead of being ignored.
         """
         if sys.platform == "win32" and eventType in (b"windows_generic_MSG",
                                                      b"windows_dispatcher_MSG"):
